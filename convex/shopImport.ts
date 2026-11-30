@@ -23,11 +23,9 @@ import { audit, staff } from "./registrationHelpers";
 const GOODS_TAX_CODE = "txcd_99999999";
 const MAX_ATTEMPTS = 6;
 
+/** What was found; products finish importing in scheduled actions. */
 const summary = v.object({
   products: v.number(),
-  created: v.number(),
-  updated: v.number(),
-  images: v.number(),
   categories: v.number(),
 });
 
@@ -110,16 +108,30 @@ async function runImport(ctx: ActionCtx, domainInput: string | undefined) {
     categoryIds.set(collection.handle, id);
   }
   const members = await memberships(domain, visible);
-  const result = {
-    products: products.length,
-    created: 0,
-    updated: 0,
-    images: 0,
-    categories: visible.length,
-  };
-  for (const product of products) {
+  // Each product's images download in their own action, so a slow or
+  // rate-limited CDN never runs one action into its time limit.
+  await Promise.all(
+    products.map((product, index) =>
+      ctx.scheduler.runAfter(index * 1000, internal.shopImport.importProduct, {
+        product: JSON.stringify(product),
+        categoryIds: (members.get(product.handle) ?? [])
+          .map((handle) => categoryIds.get(handle))
+          .filter((id): id is Id<"shopCategories"> => id !== undefined),
+      })
+    )
+  );
+  return { products: products.length, categories: visible.length };
+}
+
+export const importProduct = internalAction({
+  args: {
+    product: v.string(),
+    categoryIds: v.array(v.id("shopCategories")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const product = JSON.parse(args.product) as ShopifyProduct;
     const fields = fromShopify(product);
-    // biome-ignore lint/performance/noAwaitInLoops: images download one product at a time
     const stored = await ctx.runQuery(internal.shopImport.storedImages, {
       shopifyId: fields.shopify.id,
     });
@@ -131,6 +143,7 @@ async function runImport(ctx: ActionCtx, domainInput: string | undefined) {
     const ordered = [...product.images].sort(
       (a, b) => (a.position ?? 0) - (b.position ?? 0)
     );
+    let downloaded = 0;
     for (const image of ordered) {
       const source = imageSource(image.src);
       let storageId = known.get(source);
@@ -138,7 +151,7 @@ async function runImport(ctx: ActionCtx, domainInput: string | undefined) {
         // biome-ignore lint/performance/noAwaitInLoops: one download at a time stays under Shopify's rate limit
         const blob = await (await fetchWithRetry(image.src)).blob();
         storageId = await ctx.storage.store(blob);
-        result.images += 1;
+        downloaded += 1;
       }
       images.push({
         storageId,
@@ -149,14 +162,15 @@ async function runImport(ctx: ActionCtx, domainInput: string | undefined) {
     const created = await ctx.runMutation(internal.shopImport.upsertProduct, {
       ...fields,
       images,
-      categoryIds: (members.get(product.handle) ?? [])
-        .map((handle) => categoryIds.get(handle))
-        .filter((id): id is Id<"shopCategories"> => id !== undefined),
+      categoryIds: args.categoryIds,
     });
-    result[created ? "created" : "updated"] += 1;
-  }
-  return result;
-}
+    await ctx.runMutation(internal.shopImport.recordImport, {
+      actor: "system",
+      detail: `${created ? "Created" : "Updated"} ${fields.title}; ${downloaded} new images`,
+    });
+    return null;
+  },
+});
 
 export const requireAdmin = internalQuery({
   args: {},

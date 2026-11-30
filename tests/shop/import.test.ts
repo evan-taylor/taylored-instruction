@@ -161,13 +161,8 @@ describe("Shopify import", () => {
     const requests: string[] = [];
     vi.stubGlobal("fetch", shopify(requests, true));
     const first = await t.action(internal.shopImport.run, {});
-    expect(first).toEqual({
-      products: 2,
-      created: 2,
-      updated: 0,
-      images: 2,
-      categories: 1,
-    });
+    expect(first).toEqual({ products: 2, categories: 1 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(requests[0]).toBe(
       "https://taylored-instruction.myshopify.com/products.json?limit=250&page=1"
     );
@@ -204,13 +199,13 @@ describe("Shopify import", () => {
       });
     });
     const again = await t.action(internal.shopImport.run, {});
-    expect(again).toEqual({
-      products: 2,
-      created: 0,
-      updated: 2,
-      images: 0,
-      categories: 1,
-    });
+    expect(again).toEqual({ products: 2, categories: 1 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const imageRequests = requests.filter((url) => url.startsWith(CDN));
+    expect(imageRequests).toHaveLength(2);
+    expect(
+      await t.run((ctx) => ctx.db.query("shopProducts").collect())
+    ).toHaveLength(2);
     const after = await t.run((ctx) =>
       ctx.db.get(imported?._id ?? products[0]._id)
     );
