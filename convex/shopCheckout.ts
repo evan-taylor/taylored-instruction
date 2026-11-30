@@ -172,6 +172,80 @@ export const cancelCheckout = action({
   },
 });
 
+type ShippingAddress = Parameters<typeof shippingDetailsFor>[0];
+
+/**
+ * Creates and finalizes the shipping invoice: charged to the saved card, or
+ * sent for the buyer to pay when there is none. A failure leaves nothing open.
+ */
+async function createShippingInvoice(
+  client: Stripe,
+  order: {
+    _id: string;
+    number: string;
+    customer: string;
+    paymentMethod?: string;
+    shippingAddress?: ShippingAddress;
+    cents: number;
+    at: number;
+  }
+) {
+  const card = order.paymentMethod;
+  const shippingDetails = order.shippingAddress
+    ? shippingDetailsFor(order.shippingAddress)
+    : undefined;
+  const key = `shop-shipping:${order._id}:${order.at}`;
+  let invoice: Stripe.Invoice | undefined;
+  try {
+    if (shippingDetails) {
+      await client.customers.update(order.customer, {
+        shipping: shippingDetails,
+      });
+    }
+    invoice = await client.invoices.create(
+      {
+        customer: order.customer,
+        ...(card
+          ? {
+              collection_method: "charge_automatically" as const,
+              default_payment_method: card,
+            }
+          : {
+              collection_method: "send_invoice" as const,
+              days_until_due: SHIPPING_DAYS_DUE,
+            }),
+        auto_advance: false,
+        automatic_tax: { enabled: true },
+        description: `Shipping for order ${order.number}`,
+        metadata: { shopOrder: order._id },
+        pending_invoice_items_behavior: "exclude",
+        shipping_details: shippingDetails,
+      },
+      { idempotencyKey: `${key}:invoice` }
+    );
+    await client.invoiceItems.create(
+      {
+        customer: order.customer,
+        invoice: invoice.id,
+        amount: order.cents,
+        currency: "usd",
+        description: `Shipping for order ${order.number}`,
+        tax_behavior: "exclusive",
+        tax_code: SHIPPING_TAX_CODE,
+      },
+      { idempotencyKey: `${key}:item` }
+    );
+    return await client.invoices.finalizeInvoice(invoice.id, {
+      auto_advance: false,
+    });
+  } catch (error) {
+    if (invoice) {
+      await discardInvoice(client, invoice.id);
+    }
+    throw error;
+  }
+}
+
 /**
  * Bills shipping as a Stripe invoice so Stripe Tax applies to it and the
  * buyer gets a receipt, then pays it off-session with the card saved at
@@ -190,7 +264,6 @@ export const chargeShipping = internalAction({
     if (!(shipping && order.stripeCustomerId)) {
       throw new ConvexError("This order has no Stripe customer");
     }
-    const card = order.paymentMethod;
     if (!shipping.invoiceId) {
       const notice = await ctx.runQuery(
         internal.shopFulfillment.shippingNotice,
@@ -213,57 +286,15 @@ export const chargeShipping = internalAction({
       }
     }
     const client = stripe();
-    const shippingDetails = order.shippingAddress
-      ? shippingDetailsFor(order.shippingAddress)
-      : undefined;
-    const key = `shop-shipping:${order._id}:${shipping.at ?? 0}`;
-    let invoice: Stripe.Invoice | undefined;
+    let invoice: Stripe.Invoice;
     try {
-      if (shippingDetails) {
-        await client.customers.update(order.stripeCustomerId, {
-          shipping: shippingDetails,
-        });
-      }
-      invoice = await client.invoices.create(
-        {
-          customer: order.stripeCustomerId,
-          ...(card
-            ? {
-                collection_method: "charge_automatically" as const,
-                default_payment_method: card,
-              }
-            : {
-                collection_method: "send_invoice" as const,
-                days_until_due: SHIPPING_DAYS_DUE,
-              }),
-          auto_advance: false,
-          automatic_tax: { enabled: true },
-          description: `Shipping for order ${order.number}`,
-          metadata: { shopOrder: order._id },
-          pending_invoice_items_behavior: "exclude",
-          shipping_details: shippingDetails,
-        },
-        { idempotencyKey: `${key}:invoice` }
-      );
-      await client.invoiceItems.create(
-        {
-          customer: order.stripeCustomerId,
-          invoice: invoice.id,
-          amount: shipping.cents ?? 0,
-          currency: "usd",
-          description: `Shipping for order ${order.number}`,
-          tax_behavior: "exclusive",
-          tax_code: SHIPPING_TAX_CODE,
-        },
-        { idempotencyKey: `${key}:item` }
-      );
-      invoice = await client.invoices.finalizeInvoice(invoice.id, {
-        auto_advance: false,
+      invoice = await createShippingInvoice(client, {
+        ...order,
+        customer: order.stripeCustomerId,
+        cents: shipping.cents ?? 0,
+        at: shipping.at ?? 0,
       });
     } catch (error) {
-      if (invoice) {
-        await discardInvoice(client, invoice.id);
-      }
       await ctx.runMutation(internal.shopFulfillment.shippingFailed, {
         orderId: order._id,
         error: stripeMessage(error),
@@ -275,7 +306,7 @@ export const chargeShipping = internalAction({
       invoiceId: invoice.id,
       hostedUrl: invoice.hosted_invoice_url ?? undefined,
     });
-    if (!card) {
+    if (!order.paymentMethod) {
       await ctx.runMutation(internal.shopFulfillment.shippingNeedsPayment, {
         orderId: order._id,
         invoiceId: invoice.id,
@@ -288,7 +319,7 @@ export const chargeShipping = internalAction({
       invoice = await client.invoices.pay(
         invoice.id,
         { off_session: true },
-        { idempotencyKey: `${key}:pay` }
+        { idempotencyKey: `shop-shipping:${order._id}:${shipping.at ?? 0}:pay` }
       );
     } catch (error) {
       await ctx.runMutation(internal.shopFulfillment.shippingNeedsPayment, {

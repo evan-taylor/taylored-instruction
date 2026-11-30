@@ -246,6 +246,27 @@ export const continueCodes = internalMutation({
   },
 });
 
+/** The receipt's shipping note: what happens next, and where it ships. */
+function receiptShipping(order: Doc<"shopOrders">) {
+  if (!needsShipping(order.lines)) {
+    return "";
+  }
+  const address = order.shippingAddress;
+  const lines = [
+    order.shipping?.state === "paid" ? "" : laterShippingNote(order),
+    address
+      ? `Shipping to: ${address.name}, ${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}, ${address.state} ${address.postalCode}`
+      : "",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+function laterShippingNote(order: Doc<"shopOrders">) {
+  return order.paymentMethod
+    ? "Shipping is calculated after we order from our distributor and will be charged to the card you used. We'll email you the amount first."
+    : "Shipping is calculated after we order from our distributor. We'll email you the amount and a link to pay it.";
+}
+
 async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const downloads = await orderDownloads(ctx, order);
   const grants = await ctx.db
@@ -255,12 +276,8 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const ready = grants.filter((grant) => grant.state === "ready");
   const waiting = grants.length - ready.length;
   const manual = order.lines.some((line) => line.kind === "manual");
-  const address = order.shippingAddress;
   const billedShipping =
     order.shipping?.state === "paid" ? order.shipping : undefined;
-  const laterShipping = order.paymentMethod
-    ? "Shipping is calculated after we order from our distributor and will be charged to the card you used. We'll email you the amount first."
-    : "Shipping is calculated after we order from our distributor. We'll email you the amount and a link to pay it.";
   const body = [
     `Thank you for your order, ${order.name}. Keep this receipt for your records.`,
     itemSummary(order.lines),
@@ -268,9 +285,7 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
     billedShipping ? `Shipping: ${formatMoney(billedShipping.cents ?? 0)}` : "",
     `Sales tax: ${formatMoney(order.tax + (billedShipping?.tax ?? 0))}`,
     `Total paid: ${formatMoney(order.subtotal + order.tax + (billedShipping ? (billedShipping.cents ?? 0) + (billedShipping.tax ?? 0) : 0))}`,
-    needsShipping(order.lines)
-      ? `${billedShipping ? "" : laterShipping}${address ? `\nShipping to: ${address.name}, ${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}, ${address.state} ${address.postalCode}` : ""}`.trim()
-      : "",
+    receiptShipping(order),
     ready.length || downloads.length
       ? [
           "Your materials:",

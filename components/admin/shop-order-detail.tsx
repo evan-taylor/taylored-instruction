@@ -573,6 +573,102 @@ function TrackingCard({ order, report }: { order: Order; report: Report }) {
   );
 }
 
+const INVOICE_STATE: Record<
+  NonNullable<Order["staffCreated"]>["state"],
+  { label: string; tone: BadgeTone }
+> = {
+  sending: { label: "Sending", tone: "info" },
+  open: { label: "Waiting for payment", tone: "warning" },
+  paid: { label: "Paid", tone: "success" },
+  voiding: { label: "Voiding", tone: "info" },
+  void: { label: "Void", tone: "neutral" },
+  failed: { label: "Not sent", tone: "danger" },
+};
+
+function StaffInvoiceCard({ order, report }: { order: Order; report: Report }) {
+  const voidOrder = useMutation(api.shopStaffOrders.voidStaffOrder);
+  const retry = useMutation(api.shopStaffOrders.retryStaffInvoice);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  const created = order.staffCreated;
+  if (!created) {
+    return null;
+  }
+  const state = INVOICE_STATE[created.state];
+  const voidable = created.state === "open" || created.state === "failed";
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Staff invoice</CardTitle>
+          <CardDescription>
+            Created {formatDateTime(created.at)}. Due {created.daysUntilDue}{" "}
+            days after sending.
+            {created.shippingCents === undefined
+              ? ""
+              : ` Includes ${formatMoney(created.shippingCents)} shipping.`}
+          </CardDescription>
+        </div>
+        <Badge tone={state.tone}>{state.label}</Badge>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {created.error ? <Notice tone="warning">{created.error}</Notice> : null}
+        {created.hostedUrl && created.state !== "void" ? (
+          <a
+            className="inline-flex items-center gap-1.5 text-primary underline-offset-2 hover:underline"
+            href={created.hostedUrl}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Open the payment page
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          </a>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {created.state === "failed" ? (
+            <Button
+              onClick={async () => {
+                setError("");
+                try {
+                  await retry({ id: order._id });
+                  report("Sending the invoice again.", "success");
+                } catch (failure) {
+                  setError(errorText(failure));
+                }
+              }}
+              size="sm"
+            >
+              Send again
+            </Button>
+          ) : null}
+          {voidable ? (
+            <Button
+              onClick={() => setConfirm(true)}
+              size="sm"
+              variant="secondary"
+            >
+              Void invoice
+            </Button>
+          ) : null}
+        </div>
+        <ResultNotice message={error} tone="danger" />
+        <ConfirmDialog
+          confirmLabel="Void invoice"
+          description={`The payment link stops working and order ${order.number} is canceled. ${order.name} isn't emailed.`}
+          onClose={() => setConfirm(false)}
+          onConfirm={async () => {
+            await voidOrder({ id: order._id });
+            report("Voiding the invoice.", "success");
+            setConfirm(false);
+          }}
+          open={confirm}
+          title="Void this invoice?"
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 function StaffDeliveryCard({
   order,
   report,
@@ -1074,6 +1170,7 @@ export function ShopOrderDetail({ id }: { id: Id<"shopOrders"> }) {
       <ResultNotice message={message} tone={tone} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="min-w-0 space-y-6">
+          <StaffInvoiceCard order={order} report={report} />
           <ItemsCard detail={detail} />
           <ShippingCard order={order} report={report} />
           <TrackingCard
@@ -1089,3 +1186,8 @@ export function ShopOrderDetail({ id }: { id: Id<"shopOrders"> }) {
           <BuyerCard order={order} />
           <NotesCard order={order} />
           <ActivityCard activity={detail.activity} />
+        </div>
+      </div>
+    </div>
+  );
+}

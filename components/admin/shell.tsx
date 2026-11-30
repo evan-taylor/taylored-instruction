@@ -10,6 +10,7 @@ import {
   Bot,
   Building2,
   CalendarDays,
+  ChartColumn,
   ExternalLink,
   GraduationCap,
   KeyRound,
@@ -68,6 +69,7 @@ const NAV: { group?: string; items: NavItem[] }[] = [
     items: [
       { label: "Orders", href: "/admin/shop/orders", icon: Receipt },
       { label: "Products", href: "/admin/shop", icon: Package },
+      { label: "Profit", href: "/admin/shop/profit", icon: ChartColumn },
     ],
   },
   {

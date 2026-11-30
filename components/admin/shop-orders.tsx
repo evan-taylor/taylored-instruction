@@ -1,7 +1,7 @@
 "use client";
 import { useConvex, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Download, Receipt } from "lucide-react";
+import { Download, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ORDER_STATUS, orderTotal } from "@/components/admin/shop-format";
@@ -122,8 +122,16 @@ export function ShopOrders() {
   return (
     <div className="space-y-6">
       <PageHeader
-        actions={<ExportButton onError={setMessage} />}
-        description="Paid shop orders. Class registrations are under Registrations."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportButton onError={setMessage} />
+            <Button href="/admin/shop/orders/new" size="sm">
+              <Plus aria-hidden="true" className="h-4 w-4" />
+              New order
+            </Button>
+          </div>
+        }
+        description="Paid shop orders and staff invoices. Class registrations are under Registrations."
         eyebrow="Shop"
         title="Orders"
       />
@@ -185,6 +193,11 @@ export function ShopOrders() {
                         >
                           {order.number}
                         </Link>
+                        {order.staffCreated ? (
+                          <span className="block text-slate-500 text-xs">
+                            Staff invoice
+                          </span>
+                        ) : null}
                       </TD>
                       <TD className="whitespace-nowrap">
                         {formatDateTime(order.paidAt ?? order._creationTime)}
