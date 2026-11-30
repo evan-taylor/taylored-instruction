@@ -1,14 +1,15 @@
 import { ConvexError, v } from "convex/values";
 import { doc } from "convex-helpers/validators";
+import { ADMIN_EMAILS } from "../shared/adminEmails";
 import { BATCH, formatMoney } from "../shared/registration/domain";
 import { assertRegistrationPaymentMode } from "../shared/registration/environment";
 import { needsShipping } from "../shared/shop/domain";
 import { shippingAddress } from "../shared/shop/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { audit } from "./registrationHelpers";
+import { audit, enqueue } from "./registrationHelpers";
 import schema from "./schema";
 import { orderDownloads } from "./shop";
 import {
@@ -134,11 +135,27 @@ async function record(
 }
 
 /** One pending grant per keycode bought, then fill what the pool holds. */
+/** The materials on these lines that hand out keycodes from a pool. */
+async function keycodePools(ctx: QueryCtx, lines: Doc<"shopOrders">["lines"]) {
+  const ids = [
+    ...new Set(
+      lines.flatMap((line) =>
+        line.kind === "keycode" && line.materialId ? [line.materialId] : []
+      )
+    ),
+  ];
+  const materials = await Promise.all(ids.map((id) => ctx.db.get(id)));
+  return new Set(
+    materials.flatMap((m) => (m?.kind === "keycode" ? [m._id] : []))
+  );
+}
+
 async function grantCodes(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const paidAt = order.paidAt ?? Date.now();
+  const pools = await keycodePools(ctx, order.lines);
   const keycodeLines = order.lines
     .map((line, index) => ({ line, index }))
-    .filter(({ line }) => line.kind === "keycode" && line.materialId);
+    .filter(({ line }) => line.materialId && pools.has(line.materialId));
   let total = 0;
   for (const { line, index } of keycodeLines) {
     const materialId = line.materialId as Id<"registrationMaterials">;
@@ -167,7 +184,7 @@ async function grantCodes(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const continuing = new Set<Id<"registrationMaterials">>();
   for (const materialId of materials) {
     // biome-ignore lint/performance/noAwaitInLoops: each pool is filled after the last one wrote
-    if ((await fillShopCodes(ctx, materialId)) === BATCH) {
+    if ((await fillShopCodes(ctx, materialId, order._id)) === BATCH) {
       continuing.add(materialId);
       await ctx.scheduler.runAfter(0, internal.shopFulfillment.continueCodes, {
         orderId: order._id,
@@ -231,7 +248,13 @@ export const continueCodes = internalMutation({
 
 async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const downloads = await orderDownloads(ctx, order);
-  const keycodes = order.lines.some((line) => line.kind === "keycode");
+  const grants = await ctx.db
+    .query("shopCodeGrants")
+    .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+    .collect();
+  const ready = grants.filter((grant) => grant.state === "ready");
+  const waiting = grants.length - ready.length;
+  const manual = order.lines.some((line) => line.kind === "manual");
   const address = order.shippingAddress;
   const body = [
     `Thank you for your order, ${order.name}. Keep this receipt for your records.`,
@@ -242,14 +265,21 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
     needsShipping(order.lines)
       ? `Shipping is calculated after we order from our distributor and will be charged to the card you used. We'll email you the amount first.${address ? `\nShipping to: ${address.name}, ${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}, ${address.state} ${address.postalCode}` : ""}`
       : "",
-    keycodes
-      ? "Your keycodes arrive in a separate email as soon as they're assigned."
-      : "",
-    downloads.length
+    ready.length || downloads.length
       ? [
-          "Your downloads:",
+          "Your materials:",
+          ...ready.map((grant) => `- ${grant.title}: ${grant.url}`),
           ...downloads.map((d) => `- ${d.title}: ${d.url}`),
         ].join("\n")
+      : "",
+    waiting
+      ? `${waiting} more ${waiting === 1 ? "keycode is" : "keycodes are"} on the way. We'll email ${waiting === 1 ? "it" : "them"} as soon as ${waiting === 1 ? "it's" : "they're"} ready.`
+      : "",
+    manual
+      ? "We deliver your eCards by hand and will email you once they're in your account."
+      : "",
+    ready.length || downloads.length
+      ? "Everything is also saved in your order history when you sign in with this email address."
       : "",
   ].filter(Boolean);
   await shopEmail(
@@ -259,6 +289,25 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
     `Order ${order.number} confirmed`,
     body.join("\n")
   );
+}
+
+/** Asks staff to deliver the items nobody can send automatically, like eCards. */
+async function staffDeliveryNotice(ctx: MutationCtx, order: Doc<"shopOrders">) {
+  const manual = order.lines.filter((line) => line.kind === "manual");
+  if (!manual.length) {
+    return;
+  }
+  await enqueue(ctx, {
+    key: `shop-deliver:${order._id}`,
+    kind: "email",
+    recipient: process.env.REGISTRATION_ADMIN_EMAIL ?? ADMIN_EMAILS[0] ?? "",
+    subject: `Deliver order ${order.number} for ${order.name}`,
+    body: [
+      `${order.name} (${order.email}) paid for shop order ${order.number}. Deliver these by hand, then mark the order delivered in Admin → Shop → Orders:`,
+      itemSummary(manual),
+    ].join("\n"),
+    due: Date.now(),
+  });
 }
 
 async function trackPaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
@@ -361,6 +410,7 @@ export const paid = internalMutation({
     await grantCodes(ctx, settled);
     await refreshStatus(ctx, order._id);
     await receipt(ctx, settled);
+    await staffDeliveryNotice(ctx, settled);
     await audit(
       ctx,
       "system",

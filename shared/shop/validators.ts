@@ -2,8 +2,11 @@ import { type Infer, v } from "convex/values";
 
 export const productKind = v.union(
   v.literal("physical"),
+  /** A course material from registration: a keycode pool, PDF, or link. */
   v.literal("keycode"),
-  v.literal("file")
+  v.literal("file"),
+  /** Delivered by staff by hand after payment, such as AHA eCards. */
+  v.literal("manual")
 );
 export type ProductKind = Infer<typeof productKind>;
 
@@ -26,6 +29,8 @@ export const productVariant = v.object({
   options: v.array(v.string()),
   cents: v.number(),
   sku: v.optional(v.string()),
+  /** What this variant costs us. Admin-only; never sent to the storefront. */
+  costCents: v.optional(v.number()),
   /** Physical products only. Absent means stock is not tracked. */
   stock: v.optional(v.number()),
   /** Index into the product's images shown when this variant is chosen. */
@@ -49,7 +54,10 @@ export const productFields = {
   sortOrder: v.number(),
   /** Only signed-in instructors and aligned instructors can buy it. */
   instructorsOnly: v.boolean(),
-  /** Keycode products: the shared keycode pool codes are drawn from. */
+  /**
+   * Material products: the registration material sold, drawn from the same
+   * keycode pool, PDF, or link that class registrations use.
+   */
   materialId: v.optional(v.id("registrationMaterials")),
   /** File products: an uploaded file or an HTTPS link. */
   file: v.optional(
@@ -75,6 +83,8 @@ export const orderLine = v.object({
   quantity: v.number(),
   taxCode: v.optional(v.string()),
   materialId: v.optional(v.id("registrationMaterials")),
+  /** Our cost per unit when the order was placed; absent when unknown. */
+  costCents: v.optional(v.number()),
 });
 export type OrderLine = Infer<typeof orderLine>;
 

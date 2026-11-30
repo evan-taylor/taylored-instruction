@@ -57,6 +57,7 @@ type StatusInput = {
   shipping?: { state: string };
   shippedAt?: number;
   deliveredAt?: number;
+  staffDelivery?: { at: number };
   /** Keycodes still waiting for stock. */
   waitingCodes: number;
   paid: number;
@@ -74,18 +75,22 @@ export function shopOrderStatus(order: StatusInput): ShopOrderStatus {
   if (order.paid > 0 && order.refunded >= order.paid) {
     return "refunded";
   }
+  const digitalPending =
+    order.waitingCodes > 0 ||
+    (order.lines.some((line) => line.kind === "manual") &&
+      order.staffDelivery === undefined);
   if (needsShipping(order.lines)) {
     if (order.shippedAt !== undefined) {
       if (order.deliveredAt === undefined) {
         return "shipped";
       }
-      return order.waitingCodes > 0 ? "paid" : "fulfilled";
+      return digitalPending ? "paid" : "fulfilled";
     }
     const settled =
       order.shipping?.state === "paid" || order.shipping?.state === "waived";
     return settled ? "paid" : "awaiting_shipping";
   }
-  return order.waitingCodes > 0 ? "paid" : "fulfilled";
+  return digitalPending ? "paid" : "fulfilled";
 }
 
 const TAGS = /<[^>]+>/gu;

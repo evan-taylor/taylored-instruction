@@ -75,6 +75,14 @@ export const shopTables = {
     ),
     shippedAt: v.optional(v.number()),
     deliveredAt: v.optional(v.number()),
+    /** Staff delivered the order's hand-delivered items, such as eCards. */
+    staffDelivery: v.optional(
+      v.object({
+        at: v.number(),
+        actor: v.string(),
+        note: v.optional(v.string()),
+      })
+    ),
     /** Keycodes still waiting for stock in their pool. */
     waitingCodes: v.number(),
     /**

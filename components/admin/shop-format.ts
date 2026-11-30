@@ -6,8 +6,9 @@ import type { ProductKind, ShopOrderStatus } from "@/shared/shop/validators";
 
 export const KIND_LABELS: Record<ProductKind, string> = {
   physical: "Physical",
-  keycode: "Digital keycode",
+  keycode: "Course material",
   file: "Digital file or link",
+  manual: "Delivered by staff",
 };
 
 export const ORDER_STATUS: Record<
