@@ -9,6 +9,7 @@ export default defineConfig({
       "tests/blog/**/*.test.{ts,tsx}",
       "tests/registration/**/*.test.{ts,tsx}",
       "tests/seo/**/*.test.{ts,tsx}",
+      "tests/shop/**/*.test.{ts,tsx}",
     ],
     server: { deps: { inline: ["convex-test"] } },
   },
