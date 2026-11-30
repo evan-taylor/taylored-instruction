@@ -1,5 +1,6 @@
 "use cache";
 
+import { captureException } from "@sentry/nextjs";
 import { fetchQuery } from "convex/nextjs";
 import { cacheLife } from "next/cache";
 import {
@@ -34,9 +35,17 @@ export const metadata = buildPageMetadata({
 
 export default async function ShopPage() {
   cacheLife("minutes");
+  // The build prerenders this before Convex deploys the shop functions, so a
+  // missing or unreachable backend renders an empty shop that revalidates.
   const [catalog, categories] = await Promise.all([
-    fetchQuery(api.shop.catalog, {}),
-    fetchQuery(api.shop.categories, {}),
+    fetchQuery(api.shop.catalog, {}).catch((error) => {
+      captureException(error);
+      return null;
+    }),
+    fetchQuery(api.shop.categories, {}).catch((error) => {
+      captureException(error);
+      return [];
+    }),
   ]);
   const schemas = [
     getWebPageSchema({ name: title, description, path: "/shop" }),
