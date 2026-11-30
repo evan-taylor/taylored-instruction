@@ -28,8 +28,6 @@ import { csv, formatMoney } from "@/shared/registration/domain";
 type Report = FunctionReturnType<typeof api.shopReports.profitReport>;
 type OrderRow = Report["orders"][number];
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function units(count: number) {
   return count === 1 ? "1 unit" : `${count} units`;
 }
@@ -38,10 +36,10 @@ function isoDay(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** Local midnight of a yyyy-mm-dd day. */
-function startOf(day: string) {
+/** Local midnight of a yyyy-mm-dd day, or of the day after it. */
+function midnight(day: string, after = 0) {
   const [year, month, date] = day.split("-").map(Number);
-  return new Date(year ?? 0, (month ?? 1) - 1, date ?? 1).getTime();
+  return new Date(year ?? 0, (month ?? 1) - 1, (date ?? 1) + after).getTime();
 }
 
 function defaultRange() {
@@ -313,8 +311,8 @@ export function ShopProfit() {
     api.shopReports.profitReport,
     valid
       ? {
-          from: startOf(range.from),
-          to: startOf(range.to) + DAY_MS,
+          from: midnight(range.from),
+          to: midnight(range.to, 1),
           live: mode === "live",
         }
       : "skip"

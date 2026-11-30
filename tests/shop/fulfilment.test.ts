@@ -19,6 +19,7 @@ const stripe = vi.hoisted(() => ({
   voided: [] as string[],
   voidError: undefined as string | undefined,
   invoiceStatus: "open",
+  noHostedUrl: false,
   refundStatus: "succeeded",
   refundThrow: undefined as "before" | "after" | undefined,
   sessionError: undefined as string | undefined,
@@ -103,7 +104,9 @@ vi.mock("stripe", async (original) => {
           subtotal,
           total_excluding_tax: subtotal,
           total: subtotal + 80,
-          hosted_invoice_url: `https://invoice.stripe.test/${id}`,
+          hosted_invoice_url: stripe.noHostedUrl
+            ? null
+            : `https://invoice.stripe.test/${id}`,
         };
       },
       pay: (id: string) => {
@@ -181,6 +184,7 @@ beforeEach(() => {
   stripe.voided.length = 0;
   stripe.voidError = undefined;
   stripe.invoiceStatus = "open";
+  stripe.noHostedUrl = false;
   stripe.refundStatus = "succeeded";
   stripe.refundThrow = undefined;
   stripe.sessionError = undefined;
@@ -1350,7 +1354,7 @@ describe("staff-created invoice orders", () => {
       (job) => job.key === "shop-staff-invoice:in_1"
     );
     expect(invoiceEmail?.recipient).toBe("clinic@example.test");
-    expect(await manikinStock(f)).toBe(5);
+    expect(await manikinStock(f)).toBe(3);
 
     await expect(
       f.t.mutation(internal.shopStaffOrders.invoicePaid, {
@@ -1465,5 +1469,60 @@ describe("staff-created invoice orders", () => {
     expect(list.page.map((o) => o._id)).toEqual(
       expect.arrayContaining([first, second])
     );
+  });
+
+  it("holds stock while the invoice is payable and gives it back when voided", async () => {
+    const f = await setup();
+    const create = () =>
+      f.admin.mutation(api.shopStaffOrders.createStaffOrder, {
+        email: "clinic@example.test",
+        name: "Riverside Clinic",
+        lines: [{ productId: f.manikin, variantId: "single", quantity: 4 }],
+        shippingAddress: ADDRESS,
+        daysUntilDue: 14,
+      });
+    const id = await create();
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await manikinStock(f)).toBe(1);
+    await expect(create()).rejects.toThrow("Only 1 of");
+    await f.admin.mutation(api.shopStaffOrders.voidStaffOrder, { id });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await manikinStock(f)).toBe(5);
+  });
+
+  it("keeps an invoice Stripe couldn't close, so paying it still settles the order", async () => {
+    const f = await setup();
+    stripe.noHostedUrl = true;
+    stripe.voidError = "Stripe is unreachable";
+    const id = await f.admin.mutation(api.shopStaffOrders.createStaffOrder, {
+      email: "clinic@example.test",
+      name: "Riverside Clinic",
+      lines: [{ productId: f.manikin, variantId: "single", quantity: 1 }],
+      shippingAddress: ADDRESS,
+      daysUntilDue: 14,
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await load(f, id)).toMatchObject({
+      staffCreated: { state: "failed", invoiceId: "in_1" },
+    });
+
+    await f.admin.mutation(api.shopStaffOrders.retryStaffInvoice, { id });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(stripe.invoices).toHaveLength(1);
+    expect(await load(f, id)).toMatchObject({
+      staffCreated: { state: "failed", invoiceId: "in_1" },
+    });
+
+    await f.t.mutation(internal.shopStaffOrders.invoicePaid, {
+      invoiceId: "in_1",
+      amount: 19_500 + 80,
+      tax: 80,
+      shippingTax: 0,
+      currency: "usd",
+      live: false,
+      paidAt: Date.now(),
+    });
+    expect((await load(f, id)).paidAt).toBeDefined();
+    expect(await manikinStock(f)).toBe(4);
   });
 });

@@ -413,6 +413,17 @@ export const sendStaffInvoice = internalAction({
       return null;
     }
     const client = stripe();
+    if (order.invoiceId && !(await discardInvoice(client, order.invoiceId))) {
+      if ((await invoiceStatus(client, order.invoiceId)) !== "paid") {
+        await ctx.runMutation(internal.shopStaffOrders.invoiceFailed, {
+          orderId: order._id,
+          invoiceId: order.invoiceId,
+          error:
+            "The earlier invoice is still payable in Stripe. Void it there, then send again.",
+        });
+      }
+      return null;
+    }
     const key = `shop-staff-invoice:${order._id}:${order.at}`;
     const shippingDetails = order.shippingAddress
       ? shippingDetailsFor(order.shippingAddress)
@@ -499,11 +510,13 @@ export const sendStaffInvoice = internalAction({
         total: invoice.total,
       });
     } catch (error) {
-      if (invoice) {
-        await discardInvoice(client, invoice.id);
-      }
+      const kept =
+        invoice && !(await discardInvoice(client, invoice.id))
+          ? invoice.id
+          : undefined;
       await ctx.runMutation(internal.shopStaffOrders.invoiceFailed, {
         orderId: order._id,
+        invoiceId: kept,
         error: stripeMessage(error),
       });
     }
@@ -543,16 +556,21 @@ export const voidStaffInvoice = internalAction({
  * Removes a shipping invoice that never got as far as a payment attempt, so
  * a retry doesn't leave it behind: drafts are deleted, finalized ones voided.
  */
+/** Deletes a draft or voids a finalized invoice; true once Stripe confirms it can't be paid. */
 async function discardInvoice(client: Stripe, invoiceId: string) {
   try {
     await client.invoices.del(invoiceId);
+    return true;
   } catch {
-    try {
-      await client.invoices.voidInvoice(invoiceId);
-    } catch {
-      /* Already gone, or Stripe is unreachable; staff can void it in Stripe. */
-    }
+    /* Finalized invoices can't be deleted; void it instead. */
   }
+  try {
+    await client.invoices.voidInvoice(invoiceId);
+    return true;
+  } catch {
+    /* Already closed, or Stripe is unreachable. */
+  }
+  return (await invoiceStatus(client, invoiceId)) === "void";
 }
 
 async function invoiceStatus(client: Stripe, invoiceId: string) {

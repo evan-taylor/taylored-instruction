@@ -67,7 +67,12 @@ Admin → Shop → Orders → New order bills a customer (an existing account fo
 by email, or a new name and email) for any products, hidden and
 instructor-only ones included, with optional per-line prices. Physical orders
 need a US shipping address, and shipping is either added to the invoice now or
-charged later from the order as usual. The order is sent as a Stripe invoice
+charged later from the order as usual. Orders where nothing ships need a US
+billing address instead, so Stripe Tax can locate the buyer. Tracked stock is
+held from creation until the invoice is paid or voided. If Stripe can't close
+an invoice that failed partway, the order keeps its ID so a payment still
+settles it, and "Send again" refuses until it's voided in Stripe. The order is
+sent as a Stripe invoice
 (`send_invoice`, Stripe Tax on, tax code per item) with metadata
 `shopInvoice: order`, and the customer is emailed its hosted payment page.
 Paying it (`invoice.paid`) fulfils the order exactly like checkout: stock,

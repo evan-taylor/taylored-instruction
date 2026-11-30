@@ -61,15 +61,27 @@ export type OrderProfit = ReturnType<typeof orderProfit>;
 
 /** Splits an order's refunded revenue across its lines by their share of sales. */
 export function lineRevenue(order: ProfitOrder, profit: OrderProfit) {
-  return order.lines.map((line) => {
+  const shares = order.lines.map((line) => {
     const sales = line.cents * line.quantity;
-    const refunds =
-      order.subtotal > 0
-        ? Math.round((profit.refunds * sales) / order.subtotal)
-        : 0;
+    return order.subtotal > 0
+      ? Math.round((profit.refunds * sales) / order.subtotal)
+      : 0;
+  });
+  const largest = order.lines.reduce(
+    (best, line, index) =>
+      line.cents * line.quantity >
+      (order.lines[best]?.cents ?? 0) * (order.lines[best]?.quantity ?? 0)
+        ? index
+        : best,
+    0
+  );
+  const remainder =
+    profit.refunds - shares.reduce((sum, share) => sum + share, 0);
+  return order.lines.map((line, index) => {
+    const refunds = (shares[index] ?? 0) + (index === largest ? remainder : 0);
     return {
       line,
-      revenue: sales - refunds,
+      revenue: line.cents * line.quantity - refunds,
       cost:
         line.costCents === undefined ? null : line.costCents * line.quantity,
     };

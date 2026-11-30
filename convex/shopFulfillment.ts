@@ -253,7 +253,9 @@ function receiptShipping(order: Doc<"shopOrders">) {
   }
   const address = order.shippingAddress;
   const lines = [
-    order.shipping?.state === "paid" ? "" : laterShippingNote(order),
+    order.shipping?.state === "paid" || order.shipping?.state === "waived"
+      ? ""
+      : laterShippingNote(order),
     address
       ? `Shipping to: ${address.name}, ${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}, ${address.state} ${address.postalCode}`
       : "",

@@ -22,7 +22,12 @@ import {
 import { audit, staff } from "./registrationHelpers";
 import { nextOrderNumber } from "./shop";
 import { settlePaid } from "./shopFulfillment";
-import { shopEmail, variantLabel } from "./shopHelpers";
+import {
+  adjustStock,
+  releaseStock,
+  shopEmail,
+  variantLabel,
+} from "./shopHelpers";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const MAX_DAYS_DUE = 60;
@@ -235,6 +240,7 @@ export const createStaffOrder = mutation({
       .withIndex("email", (q) => q.eq("email", email))
       .first();
     const now = Date.now();
+    const held = await adjustStock(ctx, lines, -1);
     const id = await ctx.db.insert("shopOrders", {
       number: await nextOrderNumber(ctx),
       email,
@@ -249,6 +255,7 @@ export const createStaffOrder = mutation({
       live: registrationIsLive(),
       shippingAddress: physical ? args.shippingAddress : undefined,
       waitingCodes: 0,
+      heldStock: held.length ? held : undefined,
       refunded: 0,
       refundReserved: 0,
       notes: args.notes?.trim().slice(0, 4000) || undefined,
@@ -350,6 +357,7 @@ async function markVoid(
     status: "voided",
     staffCreated: { ...order.staffCreated, state: "void", error: undefined },
   });
+  await releaseStock(ctx, order);
 }
 
 export const invoiceOrder = internalQuery({
@@ -457,7 +465,12 @@ export const invoiceOpen = internalMutation({
 });
 
 export const invoiceFailed = internalMutation({
-  args: { orderId: v.id("shopOrders"), error: v.string() },
+  args: {
+    orderId: v.id("shopOrders"),
+    error: v.string(),
+    /** An invoice Stripe couldn't close: kept so a payment on it still settles this order. */
+    invoiceId: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const order = await staffOrder(ctx, args.orderId);
@@ -465,8 +478,8 @@ export const invoiceFailed = internalMutation({
       staffCreated: {
         ...order.staffCreated,
         state: "failed",
-        invoiceId: undefined,
-        hostedUrl: undefined,
+        invoiceId: args.invoiceId,
+        hostedUrl: args.invoiceId ? order.staffCreated.hostedUrl : undefined,
         error: args.error.slice(0, 500),
       },
     });
@@ -523,7 +536,11 @@ export const invoiceClosed = internalMutation({
         q.eq("staffCreated.invoiceId", args.invoiceId)
       )
       .unique();
-    if (found?.staffCreated && found.paidAt === undefined) {
+    if (
+      found?.staffCreated &&
+      found.paidAt === undefined &&
+      found.staffCreated.state !== "sending"
+    ) {
       await markVoid(ctx, { ...found, staffCreated: found.staffCreated });
     }
     return null;
