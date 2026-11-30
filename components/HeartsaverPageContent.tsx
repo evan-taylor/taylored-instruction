@@ -2,6 +2,7 @@ import Link from "next/link";
 import ClassPageLayout, {
   ClassPageSection,
 } from "@/components/ClassPageLayout";
+import { ClassesNearYou } from "@/components/locations/ClassesNearYou";
 import {
   CERTIFICATION_FACTS,
   ComparisonTable,
@@ -138,7 +139,7 @@ export default function HeartsaverPageContent() {
         </p>
       </ClassPageSection>
 
-      <ClassPageSection title="Where we teach">
+      <ClassesNearYou>
         <p>
           We teach Heartsaver in Vancouver, WA, and serve Camas, Portland, San
           Luis Obispo and the surrounding areas. Each class on the schedule
@@ -149,7 +150,7 @@ export default function HeartsaverPageContent() {
           </Link>
           .
         </p>
-      </ClassPageSection>
+      </ClassesNearYou>
 
       <FaqSection faqs={heartsaverFAQs} />
     </ClassPageLayout>

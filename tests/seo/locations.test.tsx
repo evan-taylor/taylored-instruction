@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { LocationsSection } from "@/components/home/LocationsSection";
 import CityLandingPage from "@/components/locations/CityLandingPage";
+import { ClassesNearYou } from "@/components/locations/ClassesNearYou";
 import {
   findLocation,
   LOCATIONS,
@@ -95,6 +97,27 @@ describe("city landing pages", () => {
         "components/locations/CityLandingPage.tsx",
       ])
     );
+  });
+
+  it("links every city page with its own descriptive anchor", () => {
+    expect(new Set(LOCATIONS.map((city) => city.anchor)).size).toBe(
+      LOCATIONS.length
+    );
+    for (const html of [
+      renderToStaticMarkup(<LocationsSection />),
+      renderToStaticMarkup(
+        <ClassesNearYou>
+          <p>Intro</p>
+        </ClassesNearYou>
+      ),
+    ]) {
+      expect(html).toContain("Classes near you");
+      for (const city of LOCATIONS) {
+        expect(html).toContain(
+          `href="${locationPath(city)}">${city.anchor}</a>`
+        );
+      }
+    }
   });
 
   it("only points nearby fallbacks at real city pages", () => {

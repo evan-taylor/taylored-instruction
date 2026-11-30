@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { relatedCourseForPost } from "@/lib/related-course";
+import { isLocalClassPost, relatedCourseForPost } from "@/lib/related-course";
 
 const hrefFor = (slug: string, title = "") =>
   relatedCourseForPost({ slug, title }).href;
@@ -51,5 +51,28 @@ describe("relatedCourseForPost", () => {
   it("does not match keywords inside other words", () => {
     expect(hrefFor("blessings-and-cpr")).toBe("/classes");
     expect(hrefFor("raed-saves-a-life")).toBe("/classes");
+  });
+});
+
+describe("isLocalClassPost", () => {
+  it("flags BLS, CPR and first aid posts", () => {
+    expect(
+      isLocalClassPost({ slug: "how-to-renew-bls-certification", title: "" })
+    ).toBe(true);
+    expect(
+      isLocalClassPost({ slug: "how-to-perform-infant-cpr", title: "" })
+    ).toBe(true);
+    expect(isLocalClassPost({ slug: "guide", title: "First Aid basics" })).toBe(
+      true
+    );
+  });
+
+  it("leaves other topics alone", () => {
+    expect(
+      isLocalClassPost({ slug: "how-to-become-a-lifeguard", title: "" })
+    ).toBe(false);
+    expect(
+      isLocalClassPost({ slug: "choosing-aeds-for-schools", title: "" })
+    ).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { cacheLife } from "next/cache";
 import { AboutSection } from "@/components/home/AboutSection";
 import { CertificationsSection } from "@/components/home/CertificationsSection";
 import { Hero } from "@/components/home/Hero";
+import { LocationsSection } from "@/components/home/LocationsSection";
 import { ServicesSection } from "@/components/home/ServicesSection";
 import { ACCREDITATION_SHORT } from "@/lib/business";
 import { buildPageMetadata } from "@/lib/seo";
@@ -57,6 +58,7 @@ export default async function Home() {
       />
       <Hero />
       <ServicesSection />
+      <LocationsSection />
       <CertificationsSection />
       <AboutSection />
     </>

@@ -75,6 +75,8 @@ export type CityPage = {
   title: string;
   description: string;
   heading: string;
+  /** Link text other pages use when they point here. */
+  anchor: string;
   lede: string;
   intro: string[];
   /** Localities whose public classes count as "in" this city. */
@@ -97,6 +99,7 @@ export const LOCATIONS: CityPage[] = [
     description:
       "CPR, BLS, first aid and lifeguard classes in Vancouver, WA from a Red Cross and AHA training provider based downtown. Small classes, same-day eCards.",
     heading: "CPR, BLS and first aid classes in Vancouver, WA",
+    anchor: "BLS and CPR classes in Vancouver, WA",
     lede: "Taylored Instruction is a Vancouver business. Evan Taylor runs it from downtown and teaches most of the public classes on the schedule here in Clark County.",
     intro: [
       "The office is at CoLab Coworking, 915 Broadway Street in downtown Vancouver, a few blocks from Esther Short Park. Evan started Taylored Instruction in 2023, and Vancouver has been home base since. Call (360) 685-8199 between 9 AM and 7 PM any day of the week if you're not sure which course you need.",
@@ -165,6 +168,7 @@ export const LOCATIONS: CityPage[] = [
     description:
       "CPR, BLS and first aid training for Portland, OR: public classes just across the river in Vancouver, WA, and on-site group training at your workplace.",
     heading: "CPR and first aid training for Portland, OR",
+    anchor: "CPR and BLS training for Portland, OR",
     lede: "Taylored Instruction is based in Vancouver, Washington, across the Columbia River from Portland. Portland students either drive over for a public class or book a group class at their own workplace.",
     intro: [
       "Public classes are scheduled in Clark County, Washington. Downtown Vancouver is a short drive from North and Northeast Portland over the I-5 Interstate Bridge, and east Clark County is easy to reach from the airport area on I-205. If a Portland date is ever posted, it shows up in the list on this page first. Otherwise you'll see the closest Clark County classes.",
@@ -242,6 +246,7 @@ export const LOCATIONS: CityPage[] = [
     description:
       "Red Cross lifeguarding, CPR and first aid classes in Camas, WA, plus on-site training for Camas and Washougal schools, gyms and employers.",
     heading: "Lifeguard, CPR and first aid classes in Camas, WA",
+    anchor: "Lifeguard, CPR and first aid classes in Camas, WA",
     lede: "Camas sits about 20 minutes east of downtown Vancouver on SR-14, and Taylored Instruction runs lifeguarding, CPR and first aid classes for Camas and Washougal at local partner pools and facilities.",
     intro: [
       "Public classes are held at local partner pools and facilities that have room for the course, in Camas when space is available and otherwise nearby in Vancouver. Red Cross Lifeguarding is a mix of pool and classroom work, so where it meets matters more than for a CPR class. Each date in the schedule below shows its exact location, so you can see which ones meet in Camas and which meet in Vancouver.",
@@ -295,6 +300,7 @@ export const LOCATIONS: CityPage[] = [
     description:
       "Red Cross and AHA CPR, BLS, first aid and lifeguard classes in San Luis Obispo, CA on a seasonal schedule, plus group training on the Central Coast.",
     heading: "CPR, BLS and lifeguard classes in San Luis Obispo, CA",
+    anchor: "CPR and BLS classes in San Luis Obispo, CA",
     lede: "Evan Taylor goes to school in San Luis Obispo, so Taylored Instruction teaches on the Central Coast for part of the year. Public classes here run on a seasonal schedule rather than every week.",
     intro: [
       "The business is based in Vancouver, Washington, but its founder spends the school year in San Luis Obispo. When Evan is on the Central Coast, he schedules public classes and takes group bookings here. Dates are posted on the class schedule as soon as they are set, and any San Luis Obispo County date appears in the list on this page.",
