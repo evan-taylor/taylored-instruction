@@ -100,7 +100,9 @@ export const shippingState = v.union(
   v.literal("paid"),
   v.literal("waived"),
   /** The saved card failed or needs authentication; a payment link was emailed. */
-  v.literal("link_sent")
+  v.literal("link_sent"),
+  /** Staff waived shipping after a payment link; its invoice is being voided. */
+  v.literal("voiding")
 );
 
 export const shippingAddress = v.object({

@@ -31,6 +31,7 @@ import {
   paidTotal,
   refreshStatus,
   shopEmail,
+  waiveShippingCharge,
 } from "./shopHelpers";
 
 async function admin(ctx: QueryCtx) {
@@ -596,41 +597,41 @@ export const chargeShipping = mutation({
   },
 });
 
+/**
+ * Makes shipping free. After a payment link went out, the open Stripe invoice
+ * is voided first so the buyer can't pay it, and shipping is marked waived
+ * once Stripe confirms.
+ */
 export const waiveShipping = mutation({
   args: { id: v.id("shopOrders"), note: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const actor = await admin(ctx);
     const order = await paidPhysicalOrder(ctx, args.id);
-    if (order.shipping.state !== "pending") {
+    const note = args.note.trim() || undefined;
+    const { shipping } = order;
+    if (shipping.state === "link_sent" && shipping.invoiceId) {
+      await ctx.db.patch(order._id, {
+        shipping: { ...shipping, state: "voiding", actor: actor.userId, note },
+      });
+      await audit(
+        ctx,
+        actor.userId,
+        "shop-shipping-void-requested",
+        order._id,
+        shipping.invoiceId
+      );
+      await ctx.scheduler.runAfter(0, internal.shopCheckout.voidShipping, {
+        orderId: order._id,
+      });
+      return null;
+    }
+    if (shipping.state !== "pending") {
       throw new ConvexError(
         "Shipping is already charged, waived, or in progress"
       );
     }
-    await ctx.db.patch(order._id, {
-      shipping: {
-        state: "waived",
-        cents: 0,
-        at: Date.now(),
-        actor: actor.userId,
-        note: args.note.trim() || undefined,
-      },
-    });
-    await refreshStatus(ctx, order._id);
-    await shopEmail(
-      ctx,
-      order,
-      `shop-shipping-waived:${order._id}`,
-      `Free shipping on order ${order.number}`,
-      `Good news: there's no shipping charge on order ${order.number}. We'll email you tracking details when it ships.`
-    );
-    await audit(
-      ctx,
-      actor.userId,
-      "shop-shipping-waived",
-      order._id,
-      args.note
-    );
+    await waiveShippingCharge(ctx, order, actor.userId, note);
     return null;
   },
 });

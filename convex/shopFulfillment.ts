@@ -17,6 +17,7 @@ import {
   refreshStatus,
   reportShortage,
   shopEmail,
+  waiveShippingCharge,
 } from "./shopHelpers";
 
 export const checkoutOrder = internalQuery({
@@ -407,7 +408,7 @@ export const shippingNeedsPayment = internalMutation({
     if (!(order && shipping) || shipping.invoiceId !== args.invoiceId) {
       throw new ConvexError("Shipping charge does not match the order");
     }
-    if (shipping.state === "paid" || shipping.state === "link_sent") {
+    if (shipping.state !== "charging") {
       return null;
     }
     await ctx.db.patch(order._id, {
@@ -433,6 +434,66 @@ export const shippingNeedsPayment = internalMutation({
       ctx,
       "system",
       "shop-shipping-link-sent",
+      order._id,
+      args.error
+    );
+    return null;
+  },
+});
+
+export const voidingOrder = internalQuery({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.object({ invoiceId: v.string() }),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    const shipping = order?.shipping;
+    if (shipping?.state !== "voiding" || !shipping.invoiceId) {
+      throw new ConvexError("No shipping invoice is being voided");
+    }
+    return { invoiceId: shipping.invoiceId };
+  },
+});
+
+/** Stripe voided the shipping invoice, so the waiver can take effect. */
+export const shippingVoided = internalMutation({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    const shipping = order?.shipping;
+    if (!(order && shipping?.state === "voiding" && shipping.actor)) {
+      return null;
+    }
+    await waiveShippingCharge(ctx, order, shipping.actor, shipping.note);
+    return null;
+  },
+});
+
+/**
+ * Stripe would not void the invoice, usually because the buyer just paid it.
+ * The payment link stays in place; a payment settles through `invoice.paid`.
+ */
+export const shippingVoidFailed = internalMutation({
+  args: { orderId: v.id("shopOrders"), error: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    const shipping = order?.shipping;
+    if (!(order && shipping?.state === "voiding")) {
+      return null;
+    }
+    await ctx.db.patch(order._id, {
+      shipping: {
+        ...shipping,
+        state: "link_sent",
+        error: `Couldn't waive shipping: ${args.error}`,
+        note: undefined,
+      },
+    });
+    await audit(
+      ctx,
+      "system",
+      "shop-shipping-void-failed",
       order._id,
       args.error
     );

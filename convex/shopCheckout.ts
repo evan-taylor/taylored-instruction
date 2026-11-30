@@ -231,6 +231,43 @@ export const chargeShipping = internalAction({
   },
 });
 
+/**
+ * Voids the open shipping invoice before a waiver, so the emailed payment
+ * link stops working. An invoice that is already void counts as success.
+ */
+export const voidShipping = internalAction({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { invoiceId } = await ctx.runQuery(
+      internal.shopFulfillment.voidingOrder,
+      args
+    );
+    const client = stripe();
+    try {
+      await client.invoices.voidInvoice(invoiceId);
+    } catch (error) {
+      if ((await invoiceStatus(client, invoiceId)) !== "void") {
+        await ctx.runMutation(internal.shopFulfillment.shippingVoidFailed, {
+          orderId: args.orderId,
+          error: stripeMessage(error),
+        });
+        return null;
+      }
+    }
+    await ctx.runMutation(internal.shopFulfillment.shippingVoided, args);
+    return null;
+  },
+});
+
+async function invoiceStatus(client: Stripe, invoiceId: string) {
+  try {
+    return (await client.invoices.retrieve(invoiceId)).status;
+  } catch {
+    return null;
+  }
+}
+
 function invoiceTax(invoice: Stripe.Invoice) {
   const preTax = invoice.total_excluding_tax ?? invoice.subtotal;
   return Math.max(0, invoice.total - preTax);

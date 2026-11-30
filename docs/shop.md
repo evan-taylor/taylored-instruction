@@ -49,6 +49,11 @@ days, which is shorter than distributor lead times. So:
    `invoice.paid` webhook.
 4. Staff can instead waive shipping (free shipping or local pickup), then add
    tracking, which emails the buyer, and finally mark the order delivered.
+   Waiving after a payment link went out first voids the open invoice
+   ([void an invoice](https://docs.stripe.com/invoicing/overview#void)), so the
+   link stops working; the order shows "Waiving" until Stripe confirms. If
+   Stripe refuses because the buyer already paid, the order returns to
+   "Payment link sent" with the error and `invoice.paid` settles it.
 
 ## Statuses
 

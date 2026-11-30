@@ -16,6 +16,9 @@ const stripe = vi.hoisted(() => ({
   refunds: [] as Params[],
   paid: [] as string[],
   payError: undefined as { code: string; message: string } | undefined,
+  voided: [] as string[],
+  voidError: undefined as string | undefined,
+  invoiceStatus: "open",
   refundStatus: "succeeded",
 }));
 
@@ -60,6 +63,17 @@ vi.mock("stripe", async (original) => {
         stripe.invoices.push(params);
         return { id: `in_${stripe.invoices.length}` };
       },
+      voidInvoice: (id: string) => {
+        if (stripe.voidError) {
+          throw new actual.default.errors.StripeInvalidRequestError({
+            type: "invalid_request_error",
+            message: stripe.voidError,
+          });
+        }
+        stripe.voided.push(id);
+        return { id, status: "void" };
+      },
+      retrieve: (id: string) => ({ id, status: stripe.invoiceStatus }),
       finalizeInvoice: (id: string) => ({
         id,
         status: "open",
@@ -121,6 +135,9 @@ beforeEach(() => {
   stripe.refunds.length = 0;
   stripe.paid.length = 0;
   stripe.payError = undefined;
+  stripe.voided.length = 0;
+  stripe.voidError = undefined;
+  stripe.invoiceStatus = "open";
   stripe.refundStatus = "succeeded";
 });
 afterEach(() => {
@@ -555,6 +572,68 @@ describe("shipping charge", () => {
     await expect(
       f.t.mutation(api.shopAdmin.waiveShipping, { id, note: "" })
     ).rejects.toThrow();
+  });
+
+  it("voids the open invoice when staff waive shipping after a payment link", async () => {
+    const f = await setup();
+    const id = await shippedOrder(f);
+    stripe.payError = {
+      code: "authentication_required",
+      message: "This payment requires authentication",
+    };
+    await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await f.admin.mutation(api.shopAdmin.waiveShipping, {
+      id,
+      note: "Buyer picked up",
+    });
+    expect((await load(f, id)).shipping?.state).toBe("voiding");
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(stripe.voided).toEqual(["in_1"]);
+    const stored = await load(f, id);
+    expect(stored.shipping).toMatchObject({
+      state: "waived",
+      cents: 0,
+      note: "Buyer picked up",
+    });
+    expect(stored.status).toBe("paid");
+    const waived = (await jobs(f)).find((job) =>
+      job.key.startsWith("shop-shipping-waived:")
+    );
+    expect(waived?.body).toContain("no longer works");
+    await f.t.mutation(internal.shopFulfillment.shippingNeedsPayment, {
+      orderId: id,
+      invoiceId: "in_1",
+      hostedUrl: "https://invoice.stripe.test/in_1",
+      error: "invoice.payment_failed",
+    });
+    expect((await load(f, id)).shipping?.state).toBe("waived");
+  });
+
+  it("keeps the payment link when Stripe refuses to void a paid invoice", async () => {
+    const f = await setup();
+    const id = await shippedOrder(f);
+    stripe.payError = {
+      code: "authentication_required",
+      message: "This payment requires authentication",
+    };
+    await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    stripe.voidError = "You can only void open invoices";
+    stripe.invoiceStatus = "paid";
+    await f.admin.mutation(api.shopAdmin.waiveShipping, { id, note: "" });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await load(f, id)).shipping).toMatchObject({
+      state: "link_sent",
+      error: "Couldn't waive shipping: You can only void open invoices",
+    });
+    await f.t.mutation(internal.shopFulfillment.shippingPaid, {
+      orderId: id,
+      invoiceId: "in_1",
+      amount: 2400,
+      tax: 0,
+    });
+    expect((await load(f, id)).shipping?.state).toBe("paid");
   });
 });
 

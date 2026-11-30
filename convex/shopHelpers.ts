@@ -95,6 +95,34 @@ export async function shopEmail(
   });
 }
 
+/** Marks shipping free, emails the buyer, and logs who waived it. */
+export async function waiveShippingCharge(
+  ctx: MutationCtx,
+  order: Doc<"shopOrders">,
+  actor: string,
+  note: string | undefined
+) {
+  await ctx.db.patch(order._id, {
+    shipping: {
+      state: "waived",
+      cents: 0,
+      at: Date.now(),
+      actor,
+      note,
+      invoiceId: order.shipping?.invoiceId,
+    },
+  });
+  await refreshStatus(ctx, order._id);
+  await shopEmail(
+    ctx,
+    order,
+    `shop-shipping-waived:${order._id}`,
+    `Free shipping on order ${order.number}`,
+    `Good news: there's no shipping charge on order ${order.number}. ${order.shipping?.invoiceId ? "The payment link we sent earlier no longer works and there's nothing to pay. " : ""}We'll email you tracking details when it ships.`
+  );
+  await audit(ctx, actor, "shop-shipping-waived", order._id, note ?? "");
+}
+
 export function itemSummary(lines: Doc<"shopOrders">["lines"]) {
   return lines
     .map(

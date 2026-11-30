@@ -33,6 +33,7 @@ const SHIPPING: Record<string, string> = {
   paid: "Shipping paid",
   waived: "Free shipping",
   link_sent: "We emailed you a link to pay for shipping.",
+  voiding: "Updating your shipping charge.",
 };
 
 function shippingText(shipping: NonNullable<Order["shipping"]>) {

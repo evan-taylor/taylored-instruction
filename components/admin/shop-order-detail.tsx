@@ -84,6 +84,7 @@ const SHIPPING_STATE: Record<
   paid: { label: "Paid", tone: "success" },
   waived: { label: "Waived", tone: "neutral" },
   link_sent: { label: "Payment link sent", tone: "warning" },
+  voiding: { label: "Waiving", tone: "info" },
 };
 
 const REFUND_TONE: Record<string, BadgeTone> = {
@@ -206,10 +207,8 @@ function ItemsCard({ detail }: { detail: Detail }) {
 
 function ShippingCharge({ order, report }: { order: Order; report: Report }) {
   const charge = useMutation(api.shopAdmin.chargeShipping);
-  const waive = useMutation(api.shopAdmin.waiveShipping);
   const [cents, setCents] = useState(0);
-  const [note, setNote] = useState("");
-  const [confirm, setConfirm] = useState<"charge" | "waive" | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const savedCard = Boolean(order.stripeCustomerId && order.paymentMethod);
   return (
     <div className="space-y-4">
@@ -223,7 +222,7 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          setConfirm("charge");
+          setConfirm(true);
         }}
       >
         <Field className="w-40" label="Shipping cost">
@@ -232,13 +231,7 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
         <Button disabled={!savedCard || cents <= 0} size="sm" type="submit">
           Charge shipping
         </Button>
-        <Button
-          onClick={() => setConfirm("waive")}
-          size="sm"
-          variant="secondary"
-        >
-          Waive shipping
-        </Button>
+        <WaiveShipping order={order} report={report} />
       </form>
       <p className="text-slate-500 text-xs">
         Charging emails the buyer the amount, then charges the card saved at
@@ -247,25 +240,46 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
       <ConfirmDialog
         confirmLabel={`Charge ${formatMoney(cents)}`}
         description={`${order.name} gets an email with the amount, then the card from checkout is charged ${formatMoney(cents)} plus tax.`}
-        onClose={() => setConfirm(null)}
+        onClose={() => setConfirm(false)}
         onConfirm={async () => {
           await charge({ id: order._id, cents });
           report(`Charging ${formatMoney(cents)} for shipping.`, "success");
-          setConfirm(null);
+          setConfirm(false);
         }}
-        open={confirm === "charge"}
+        open={confirm}
         title={`Charge ${formatMoney(cents)} for shipping?`}
       />
+    </div>
+  );
+}
+
+function WaiveShipping({ order, report }: { order: Order; report: Report }) {
+  const waive = useMutation(api.shopAdmin.waiveShipping);
+  const [note, setNote] = useState("");
+  const [open, setOpen] = useState(false);
+  const linkSent = order.shipping?.state === "link_sent";
+  return (
+    <>
+      <Button onClick={() => setOpen(true)} size="sm" variant="secondary">
+        Waive shipping
+      </Button>
       <ConfirmDialog
         confirmLabel="Waive shipping"
-        description={`${order.name} gets an email saying there's no shipping charge.`}
-        onClose={() => setConfirm(null)}
+        description={
+          linkSent
+            ? `The payment link stops working and ${order.name} gets an email saying there's nothing to pay.`
+            : `${order.name} gets an email saying there's no shipping charge.`
+        }
+        onClose={() => setOpen(false)}
         onConfirm={async () => {
           await waive({ id: order._id, note });
-          report("Shipping waived.", "success");
-          setConfirm(null);
+          report(
+            linkSent ? "Waiving shipping." : "Shipping waived.",
+            "success"
+          );
+          setOpen(false);
         }}
-        open={confirm === "waive"}
+        open={open}
         title="Waive shipping?"
       >
         <Field hint="Only staff see this." label="Note">
@@ -279,6 +293,36 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
           )}
         </Field>
       </ConfirmDialog>
+    </>
+  );
+}
+
+function PaymentLinkSent({ order, report }: { order: Order; report: Report }) {
+  const { shipping } = order;
+  if (!shipping) {
+    return null;
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-slate-600">
+        The buyer was emailed a payment page because the saved card couldn't be
+        charged <Money cents={shipping.cents ?? 0} />.
+      </p>
+      {shipping.error ? <Notice tone="warning">{shipping.error}</Notice> : null}
+      {shipping.hostedUrl ? (
+        <a
+          className="inline-flex items-center gap-1.5 text-primary underline-offset-2 hover:underline"
+          href={shipping.hostedUrl}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          Open the payment page
+          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+        </a>
+      ) : null}
+      <div>
+        <WaiveShipping order={order} report={report} />
+      </div>
     </div>
   );
 }
@@ -310,6 +354,12 @@ function ShippingCard({ order, report }: { order: Order; report: Report }) {
             This updates on its own.
           </p>
         ) : null}
+        {shipping.state === "voiding" ? (
+          <p className="text-slate-600">
+            Canceling the payment link in Stripe before waiving shipping. This
+            updates on its own.
+          </p>
+        ) : null}
         {shipping.state === "paid" ? (
           <p className="text-slate-600">
             <Money cents={shipping.cents ?? 0} /> plus{" "}
@@ -324,27 +374,7 @@ function ShippingCard({ order, report }: { order: Order; report: Report }) {
           </p>
         ) : null}
         {shipping.state === "link_sent" ? (
-          <div className="space-y-2">
-            <p className="text-slate-600">
-              The saved card couldn't be charged{" "}
-              <Money cents={shipping.cents ?? 0} />, so the buyer was emailed a
-              payment page.
-            </p>
-            {shipping.error ? (
-              <Notice tone="warning">{shipping.error}</Notice>
-            ) : null}
-            {shipping.hostedUrl ? (
-              <a
-                className="inline-flex items-center gap-1.5 text-primary underline-offset-2 hover:underline"
-                href={shipping.hostedUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                Open the payment page
-                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-              </a>
-            ) : null}
-          </div>
+          <PaymentLinkSent order={order} report={report} />
         ) : null}
       </CardContent>
     </Card>
