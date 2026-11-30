@@ -381,28 +381,45 @@ const ADDRESS_FIELDS: {
   { key: "phone", label: "Phone", autoComplete: "shipping tel" },
 ];
 
-function ShippingCard({
+const BILLING_FIELDS = new Set<keyof Address>([
+  "line1",
+  "line2",
+  "city",
+  "state",
+  "postalCode",
+]);
+
+function AddressCard({
+  physical,
   address,
   setAddress,
   shippingCents,
   setShippingCents,
 }: {
+  physical: boolean;
   address: Address;
   setAddress: (address: Address) => void;
   shippingCents: number | undefined;
   setShippingCents: (cents: number | undefined) => void;
 }) {
+  const fields = physical
+    ? ADDRESS_FIELDS
+    : ADDRESS_FIELDS.filter((field) => BILLING_FIELDS.has(field.key));
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>Shipping</CardTitle>
-          <CardDescription>US addresses only.</CardDescription>
+          <CardTitle>{physical ? "Shipping" : "Billing address"}</CardTitle>
+          <CardDescription>
+            {physical
+              ? "US addresses only."
+              : "Nothing ships, but Stripe needs the buyer's address to work out sales tax. US addresses only."}
+          </CardDescription>
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          {ADDRESS_FIELDS.map((field) => (
+          {fields.map((field) => (
             <Field
               className={field.wide ? "sm:col-span-2" : undefined}
               key={field.key}
@@ -412,7 +429,11 @@ function ShippingCard({
               {(p) => (
                 <TextInput
                   {...p}
-                  autoComplete={field.autoComplete}
+                  autoComplete={
+                    physical
+                      ? field.autoComplete
+                      : field.autoComplete.replace("shipping", "billing")
+                  }
                   onChange={(e) =>
                     setAddress({ ...address, [field.key]: e.target.value })
                   }
@@ -422,32 +443,49 @@ function ShippingCard({
             </Field>
           ))}
         </div>
-        <fieldset className="space-y-3 border-slate-100 border-t pt-4">
-          <legend className="sr-only">Shipping charge</legend>
-          <Toggle
-            checked={shippingCents !== undefined}
-            description="Otherwise charge it later from the order, once you know the cost."
-            label="Add shipping to this invoice"
-            onChange={(now) => setShippingCents(now ? 0 : undefined)}
+        {physical ? (
+          <ShippingCharge
+            setShippingCents={setShippingCents}
+            shippingCents={shippingCents}
           />
-          {shippingCents === undefined ? null : (
-            <Field
-              className="w-40"
-              hint="$0.00 means free shipping."
-              label="Shipping"
-            >
-              {(p) => (
-                <MoneyInput
-                  {...p}
-                  onChange={setShippingCents}
-                  value={shippingCents}
-                />
-              )}
-            </Field>
-          )}
-        </fieldset>
+        ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+function ShippingCharge({
+  shippingCents,
+  setShippingCents,
+}: {
+  shippingCents: number | undefined;
+  setShippingCents: (cents: number | undefined) => void;
+}) {
+  return (
+    <fieldset className="space-y-3 border-slate-100 border-t pt-4">
+      <legend className="sr-only">Shipping charge</legend>
+      <Toggle
+        checked={shippingCents !== undefined}
+        description="Otherwise charge it later from the order, once you know the cost."
+        label="Add shipping to this invoice"
+        onChange={(now) => setShippingCents(now ? 0 : undefined)}
+      />
+      {shippingCents === undefined ? null : (
+        <Field
+          className="w-40"
+          hint="$0.00 means free shipping."
+          label="Shipping"
+        >
+          {(p) => (
+            <MoneyInput
+              {...p}
+              onChange={setShippingCents}
+              value={shippingCents}
+            />
+          )}
+        </Field>
+      )}
+    </fieldset>
   );
 }
 
@@ -482,6 +520,15 @@ export function NewStaffOrder() {
     event.preventDefault();
     setError("");
     setSaving(true);
+    const postal = {
+      name: address.name,
+      line1: address.line1,
+      line2: address.line2.trim() || undefined,
+      city: address.city,
+      state: address.state,
+      postalCode: address.postalCode,
+      country: "US",
+    };
     try {
       const id = await create({
         email,
@@ -492,14 +539,14 @@ export function NewStaffOrder() {
           quantity,
           cents,
         })),
-        shippingAddress: physical
+        ...(physical
           ? {
-              ...address,
-              line2: address.line2.trim() || undefined,
-              phone: address.phone.trim() || undefined,
-              country: "US",
+              shippingAddress: {
+                ...postal,
+                phone: address.phone.trim() || undefined,
+              },
             }
-          : undefined,
+          : { billingAddress: { ...postal, name } }),
         shippingCents: physical ? shippingCents : undefined,
         daysUntilDue: days,
         notes: notes.trim() || undefined,
@@ -531,9 +578,10 @@ export function NewStaffOrder() {
             setName={setName}
           />
           <ItemsCard lines={lines} products={products} setLines={setLines} />
-          {physical ? (
-            <ShippingCard
+          {lines.length ? (
+            <AddressCard
               address={address}
+              physical={physical}
               setAddress={setAddress}
               setShippingCents={setShippingCents}
               shippingCents={shippingCents}

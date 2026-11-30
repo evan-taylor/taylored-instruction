@@ -17,7 +17,7 @@ export const ORDER_STATUS: Record<
 > = {
   checkout: { label: "Checkout open", tone: "neutral" },
   expired: { label: "Expired", tone: "neutral" },
-  invoiced: { label: "Invoice sent", tone: "warning" },
+  invoiced: { label: "Invoiced", tone: "warning" },
   voided: { label: "Voided", tone: "neutral" },
   paid: { label: "Paid", tone: "info" },
   awaiting_shipping: { label: "Awaiting shipping", tone: "attention" },

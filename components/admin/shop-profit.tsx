@@ -23,12 +23,16 @@ import {
 } from "@/components/ui/page-header";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api } from "@/convex/_generated/api";
-import { csv } from "@/shared/registration/domain";
+import { csv, formatMoney } from "@/shared/registration/domain";
 
 type Report = FunctionReturnType<typeof api.shopReports.profitReport>;
 type OrderRow = Report["orders"][number];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function units(count: number) {
+  return count === 1 ? "1 unit" : `${count} units`;
+}
 
 function isoDay(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -130,13 +134,13 @@ function Summary({ report }: { report: Report }) {
     {
       label: "Revenue",
       value: <Money cents={total.revenue} />,
-      hint: `${report.orders.length} orders, after refunds`,
+      hint: `${report.orders.length === 1 ? "1 order" : `${report.orders.length} orders`}, after refunds`,
     },
     {
       label: "Our cost",
       value: <Amount cents={total.cost} />,
       hint: total.unknownUnits
-        ? `${total.unknownUnits} units have no cost; known costs total ${(total.knownCost / 100).toFixed(2)}`
+        ? `${units(total.unknownUnits)} with no cost; known costs total ${formatMoney(total.knownCost)}`
         : "Every unit has a cost",
     },
     {
@@ -206,7 +210,7 @@ function ProductTable({ products }: { products: Report["products"] }) {
                   </Link>
                   {product.unknownUnits ? (
                     <span className="block text-slate-500 text-xs">
-                      {product.unknownUnits} units sold without a cost
+                      {units(product.unknownUnits)} sold without a cost
                     </span>
                   ) : null}
                 </TD>

@@ -1426,16 +1426,28 @@ describe("staff-created invoice orders", () => {
 
   it("voids an unpaid invoice, and a void from Stripe cancels the order too", async () => {
     const f = await setup();
-    const create = () =>
+    const create = (billingAddress?: typeof ADDRESS) =>
       f.admin.mutation(api.shopStaffOrders.createStaffOrder, {
         email: "clinic@example.test",
         name: "Riverside Clinic",
         lines: [{ productId: f.guide, variantId: "pdf", quantity: 1 }],
+        billingAddress,
         daysUntilDue: 14,
       });
-    const first = await create();
-    const second = await create();
+    await expect(create()).rejects.toThrow("Enter the full billing address");
+    const first = await create(ADDRESS);
+    const second = await create(ADDRESS);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(stripe.customerUpdates).toContainEqual({
+      address: {
+        line1: "1 Main St",
+        line2: undefined,
+        city: "Vancouver",
+        state: "WA",
+        postal_code: "98660",
+        country: "US",
+      },
+    });
     await f.admin.mutation(api.shopStaffOrders.voidStaffOrder, { id: first });
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(stripe.voided).toEqual(["in_1"]);

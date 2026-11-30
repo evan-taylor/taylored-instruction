@@ -162,7 +162,10 @@ async function orderLines(
   );
 }
 
-function checkAddress(address: Doc<"shopOrders">["shippingAddress"]) {
+function checkAddress(
+  address: Doc<"shopOrders">["shippingAddress"],
+  kind: "shipping" | "billing"
+) {
   if (
     !(
       address?.name.trim() &&
@@ -172,10 +175,10 @@ function checkAddress(address: Doc<"shopOrders">["shippingAddress"]) {
       address.postalCode.trim()
     )
   ) {
-    throw new ConvexError("Enter the full shipping address");
+    throw new ConvexError(`Enter the full ${kind} address`);
   }
   if (address.country !== "US") {
-    throw new ConvexError("We ship to US addresses only");
+    throw new ConvexError("Use a US address");
   }
 }
 
@@ -189,6 +192,8 @@ export const createStaffOrder = mutation({
     name: v.string(),
     lines: v.array(staffLine),
     shippingAddress: v.optional(shippingAddress),
+    /** Required when nothing ships, so Stripe Tax can locate the buyer. */
+    billingAddress: v.optional(shippingAddress),
     /** Shipping billed on the invoice; absent to charge it later. */
     shippingCents: v.optional(v.number()),
     daysUntilDue: v.number(),
@@ -215,7 +220,9 @@ export const createStaffOrder = mutation({
     const lines = await orderLines(ctx, args.lines);
     const physical = needsShipping(lines);
     if (physical) {
-      checkAddress(args.shippingAddress);
+      checkAddress(args.shippingAddress, "shipping");
+    } else {
+      checkAddress(args.billingAddress, "billing");
     }
     if (args.shippingCents !== undefined) {
       cents(args.shippingCents);
@@ -250,6 +257,7 @@ export const createStaffOrder = mutation({
         at: now,
         state: "sending",
         shippingCents: physical ? args.shippingCents : undefined,
+        billingAddress: physical ? undefined : args.billingAddress,
         daysUntilDue: args.daysUntilDue,
       },
     });
@@ -362,6 +370,7 @@ export const invoiceOrder = internalQuery({
     ),
     subtotal: v.number(),
     shippingAddress: v.optional(shippingAddress),
+    billingAddress: v.optional(shippingAddress),
     shippingCents: v.optional(v.number()),
     daysUntilDue: v.number(),
     at: v.number(),
@@ -384,6 +393,7 @@ export const invoiceOrder = internalQuery({
       })),
       subtotal: order.subtotal,
       shippingAddress: order.shippingAddress,
+      billingAddress: order.staffCreated.billingAddress,
       shippingCents: order.staffCreated.shippingCents,
       daysUntilDue: order.staffCreated.daysUntilDue,
       at: order.staffCreated.at,

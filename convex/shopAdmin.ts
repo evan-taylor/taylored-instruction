@@ -939,7 +939,7 @@ export const requestRefund = mutation({
 const STATUS_LABELS: Record<Doc<"shopOrders">["status"], string> = {
   checkout: "Checkout open",
   expired: "Expired",
-  invoiced: "Invoice sent",
+  invoiced: "Invoiced",
   voided: "Voided",
   paid: "Paid",
   awaiting_shipping: "Awaiting shipping charge",

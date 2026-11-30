@@ -107,6 +107,8 @@ export const shopTables = {
         state: staffInvoiceState,
         /** Shipping billed on the invoice; absent when charged later or not shipped. */
         shippingCents: v.optional(v.number()),
+        /** Where Stripe Tax locates the buyer when nothing ships. */
+        billingAddress: v.optional(shippingAddress),
         daysUntilDue: v.number(),
         invoiceId: v.optional(v.string()),
         hostedUrl: v.optional(v.string()),

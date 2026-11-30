@@ -1143,7 +1143,7 @@ function DeliveryCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        <fieldset className="grid gap-2 sm:grid-cols-3">
+        <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="sr-only">Product type</legend>
           {(Object.keys(KIND_LABELS) as ProductKind[]).map((kind) => (
             <label
@@ -1398,7 +1398,7 @@ function ProductForm({
                 {(p) => (
                   <div className="flex items-stretch">
                     <span className="inline-flex items-center rounded-l-md border border-slate-300 border-r-0 bg-slate-50 px-3 text-slate-500 text-sm">
-                      /shop/
+                      {draft.instructorsOnly ? "/instructor/shop/" : "/shop/"}
                     </span>
                     <TextInput
                       {...p}

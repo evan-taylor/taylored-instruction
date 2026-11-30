@@ -425,6 +425,10 @@ export const sendStaffInvoice = internalAction({
       });
       if (shippingDetails) {
         await client.customers.update(customer, { shipping: shippingDetails });
+      } else if (order.billingAddress) {
+        await client.customers.update(customer, {
+          address: shippingDetailsFor(order.billingAddress).address,
+        });
       }
       invoice = await client.invoices.create(
         {

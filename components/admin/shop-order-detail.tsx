@@ -370,9 +370,12 @@ function ShippingCard({ order, report }: { order: Order; report: Report }) {
         ) : null}
         {shipping.state === "charging" ? (
           <p className="text-slate-600">
-            Emailing the buyer the amount, then charging{" "}
-            <Money cents={shipping.cents ?? 0} /> to the saved card. This
-            updates on its own.
+            Emailing the buyer the amount, then billing{" "}
+            <Money cents={shipping.cents ?? 0} />
+            {order.paymentMethod
+              ? " to the saved card"
+              : " as a Stripe invoice"}
+            . This updates on its own.
           </p>
         ) : null}
         {shipping.state === "voiding" ? (
