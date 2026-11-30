@@ -87,7 +87,8 @@ seat stops owing it before class starts: an abandoned or expired checkout, a
 canceled registration (with or without a refund), or a material removed from
 the registration. Once the class has started, or staff record the handoff, the unit
 has left storage and is never given back; every 15 minutes a scheduled job marks
-units for classes whose date has passed as used. A transfer carries set-aside
+units for classes whose date has passed as used, except for canceled classes,
+whose units stay returnable. A transfer carries set-aside
 and handed-out items to the new seat, so it never takes a second unit. Add-ons bought after registration take their unit when they're paid.
 
 When none are left, registration still succeeds. The attendee's item is marked

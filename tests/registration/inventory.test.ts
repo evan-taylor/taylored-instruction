@@ -370,6 +370,30 @@ describe("Unified physical inventory", () => {
     expect(data.items[0]).toMatchObject({ reserved: 0, available: 4 });
   });
 
+  it("leaves units returnable when the class was canceled before it ran", async () => {
+    const f = await fixture();
+    await reserve(f);
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.session, {
+        state: "canceled",
+        firstStart: Date.now() - 1000,
+      })
+    );
+    await f.t.mutation(internal.inventory.settleStarted, {
+      state: "held",
+      cursor: null,
+    });
+    expect((await holds(f)).map((hold) => hold.state)).toEqual(["held"]);
+    const seat = await onlySeat(f);
+    await f.admin.mutation(api.registrationOperations.cancelSeat, {
+      seatId: seat._id,
+      reason: "Class canceled",
+      notify: false,
+    });
+    expect(await stockOf(f)).toBe(5);
+    expect((await holds(f)).map((hold) => hold.state)).toEqual(["released"]);
+  });
+
   it("carries a handed-out item through a transfer without taking another unit", async () => {
     const f = await fixture();
     await reserve(f);

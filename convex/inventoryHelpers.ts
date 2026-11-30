@@ -111,15 +111,18 @@ export async function recordMovement(
 }
 
 /**
- * Whether a seat's class date has passed, so a unit set aside for it is gone.
- * A session canceled after its date still counts: the class already used it.
+ * Whether a seat's class ran, so a unit set aside for it is gone. A canceled
+ * class never used its units. A class canceled after it ran keeps them because
+ * `settleStartedHolds` already marked them consumed once its date passed.
  */
 async function classStarted(
   ctx: QueryCtx,
   seat: Doc<"registrationSeats"> | null
 ) {
   const session = seat?.sessionId ? await ctx.db.get(seat.sessionId) : null;
-  return Boolean(session && session.firstStart <= Date.now());
+  return Boolean(
+    session && session.state !== "canceled" && session.firstStart <= Date.now()
+  );
 }
 
 /** The class is still ahead, or the seat has no class and the item is owed. */
