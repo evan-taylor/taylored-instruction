@@ -26,9 +26,12 @@ const PAGE = 25;
 /** The server counts this many orders per status, plus one to show "+". */
 const ORDER_COUNT_CAP = 1000;
 const EXPORT_PAGE = 200;
-type Filter = "all" | Exclude<ShopOrderStatus, "checkout" | "expired">;
+type Filter =
+  | "all"
+  | Exclude<ShopOrderStatus, "checkout" | "expired" | "voided">;
 const FILTERS: Filter[] = [
   "all",
+  "invoiced",
   "awaiting_shipping",
   "paid",
   "shipped",

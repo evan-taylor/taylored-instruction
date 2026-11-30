@@ -413,7 +413,7 @@ export const quote = query({
   },
 });
 
-async function nextOrderNumber(ctx: MutationCtx) {
+export async function nextOrderNumber(ctx: MutationCtx) {
   const counter = await ctx.db
     .query("registrationCounters")
     .withIndex("by_key", (q) => q.eq("key", "shop-order"))

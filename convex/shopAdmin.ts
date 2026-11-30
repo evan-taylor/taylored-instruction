@@ -567,6 +567,7 @@ export const orderCounts = query({
   handler: async (ctx) => {
     await admin(ctx);
     const statuses = [
+      "invoiced",
       "paid",
       "awaiting_shipping",
       "shipped",
@@ -652,7 +653,9 @@ export const chargeShipping = mutation({
         "Shipping is already charged, waived, or in progress"
       );
     }
-    if (!(order.stripeCustomerId && order.paymentMethod)) {
+    if (
+      !(order.stripeCustomerId && (order.paymentMethod || order.staffCreated))
+    ) {
       throw new ConvexError(
         "No saved card on this order. Waive shipping or contact the buyer."
       );
@@ -676,7 +679,9 @@ export const chargeShipping = mutation({
       `Shipping for order ${order.number}: ${formatMoney(args.cents)}`,
       [
         `We've ordered your items from our distributor. Shipping for order ${order.number} is ${formatMoney(args.cents)}, plus any sales tax that applies.`,
-        "As agreed at checkout, we're charging it to the card you used. You'll get a receipt once the charge goes through.",
+        order.paymentMethod
+          ? "As agreed at checkout, we're charging it to the card you used. You'll get a receipt once the charge goes through."
+          : "You'll get a separate email with a secure link to pay it.",
       ].join("\n")
     );
     await audit(
@@ -934,6 +939,8 @@ export const requestRefund = mutation({
 const STATUS_LABELS: Record<Doc<"shopOrders">["status"], string> = {
   checkout: "Checkout open",
   expired: "Expired",
+  invoiced: "Invoice sent",
+  voided: "Voided",
   paid: "Paid",
   awaiting_shipping: "Awaiting shipping charge",
   shipped: "Shipped",

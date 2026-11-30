@@ -256,14 +256,20 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const waiting = grants.length - ready.length;
   const manual = order.lines.some((line) => line.kind === "manual");
   const address = order.shippingAddress;
+  const billedShipping =
+    order.shipping?.state === "paid" ? order.shipping : undefined;
+  const laterShipping = order.paymentMethod
+    ? "Shipping is calculated after we order from our distributor and will be charged to the card you used. We'll email you the amount first."
+    : "Shipping is calculated after we order from our distributor. We'll email you the amount and a link to pay it.";
   const body = [
     `Thank you for your order, ${order.name}. Keep this receipt for your records.`,
     itemSummary(order.lines),
     `Subtotal: ${formatMoney(order.subtotal)}`,
-    `Sales tax: ${formatMoney(order.tax)}`,
-    `Total paid: ${formatMoney(order.subtotal + order.tax)}`,
+    billedShipping ? `Shipping: ${formatMoney(billedShipping.cents ?? 0)}` : "",
+    `Sales tax: ${formatMoney(order.tax + (billedShipping?.tax ?? 0))}`,
+    `Total paid: ${formatMoney(order.subtotal + order.tax + (billedShipping ? (billedShipping.cents ?? 0) + (billedShipping.tax ?? 0) : 0))}`,
     needsShipping(order.lines)
-      ? `Shipping is calculated after we order from our distributor and will be charged to the card you used. We'll email you the amount first.${address ? `\nShipping to: ${address.name}, ${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}, ${address.state} ${address.postalCode}` : ""}`
+      ? `${billedShipping ? "" : laterShipping}${address ? `\nShipping to: ${address.name}, ${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}, ${address.state} ${address.postalCode}` : ""}`.trim()
       : "",
     ready.length || downloads.length
       ? [
@@ -276,7 +282,7 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
       ? `${waiting} more ${waiting === 1 ? "keycode is" : "keycodes are"} on the way. We'll email ${waiting === 1 ? "it" : "them"} as soon as ${waiting === 1 ? "it's" : "they're"} ready.`
       : "",
     manual
-      ? "We deliver your eCards by hand and will email you once they're in your account."
+      ? "Our staff deliver some of your items by hand, such as eCards, and will email you once they're delivered."
       : "",
     ready.length || downloads.length
       ? "Everything is also saved in your order history when you sign in with this email address."
@@ -335,6 +341,32 @@ async function trackPaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
       },
     }
   );
+}
+
+/**
+ * Fulfils an order just marked paid, by checkout or by a staff invoice: takes
+ * stock it didn't hold, grants codes, and sends the receipt and staff notices.
+ */
+export async function settlePaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
+  if (!order.heldStock) {
+    const taken = await adjustStock(ctx, order.lines, -1);
+    await ctx.db.patch(order._id, {
+      heldStock: taken.length ? taken : undefined,
+    });
+  }
+  const settled = (await ctx.db.get(order._id)) as Doc<"shopOrders">;
+  await grantCodes(ctx, settled);
+  await refreshStatus(ctx, order._id);
+  await receipt(ctx, settled);
+  await staffDeliveryNotice(ctx, settled);
+  await audit(
+    ctx,
+    "system",
+    "shop-order-paid",
+    order._id,
+    formatMoney(settled.subtotal + settled.tax)
+  );
+  await trackPaid(ctx, settled);
 }
 
 /** Settles a paid Checkout Session; duplicate and replayed events do nothing. */
@@ -400,25 +432,7 @@ export const paid = internalMutation({
       shippingAddress: args.shippingAddress,
       shipping: needsShipping(order.lines) ? { state: "pending" } : undefined,
     });
-    if (!order.heldStock) {
-      const taken = await adjustStock(ctx, order.lines, -1);
-      await ctx.db.patch(order._id, {
-        heldStock: taken.length ? taken : undefined,
-      });
-    }
-    const settled = (await ctx.db.get(order._id)) as Doc<"shopOrders">;
-    await grantCodes(ctx, settled);
-    await refreshStatus(ctx, order._id);
-    await receipt(ctx, settled);
-    await staffDeliveryNotice(ctx, settled);
-    await audit(
-      ctx,
-      "system",
-      "shop-order-paid",
-      order._id,
-      formatMoney(settled.subtotal + settled.tax)
-    );
-    await trackPaid(ctx, settled);
+    await settlePaid(ctx, order);
     return null;
   },
 });
@@ -581,7 +595,9 @@ export const shippingNeedsPayment = internalMutation({
       shippingLinkKey(order._id, args.invoiceId),
       `Action needed: shipping payment for order ${order.number}`,
       [
-        `Shipping for order ${order.number} is ${formatMoney(shipping.cents ?? 0)} plus any sales tax, but we couldn't charge the card you used at checkout.`,
+        order.paymentMethod
+          ? `Shipping for order ${order.number} is ${formatMoney(shipping.cents ?? 0)} plus any sales tax, but we couldn't charge the card you used at checkout.`
+          : `Shipping for order ${order.number} is ${formatMoney(shipping.cents ?? 0)} plus any sales tax.`,
         "Pay securely with the button below. We'll ship your order once it's paid.",
       ].join("\n"),
       { label: "Pay for shipping", url: args.hostedUrl }

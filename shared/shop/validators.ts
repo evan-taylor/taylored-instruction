@@ -93,6 +93,10 @@ export const shopOrderStatus = v.union(
   v.literal("checkout"),
   /** Checkout expired or was abandoned before payment. */
   v.literal("expired"),
+  /** Staff created the order and its Stripe invoice is waiting for payment. */
+  v.literal("invoiced"),
+  /** Staff voided the order's unpaid invoice. */
+  v.literal("voided"),
   /** Paid; digital items are still being delivered or shipping is settled. */
   v.literal("paid"),
   /** Items are paid; staff still owe the shipping charge or waiver. */
@@ -113,6 +117,17 @@ export const shippingState = v.union(
   v.literal("link_sent"),
   /** Staff waived shipping after a payment link; its invoice is being voided. */
   v.literal("voiding")
+);
+
+export const staffInvoiceState = v.union(
+  /** The Stripe invoice is being created and sent. */
+  v.literal("sending"),
+  v.literal("open"),
+  v.literal("paid"),
+  v.literal("voiding"),
+  v.literal("void"),
+  /** Creating or sending the invoice failed; staff can retry or void. */
+  v.literal("failed")
 );
 
 export const shippingAddress = v.object({

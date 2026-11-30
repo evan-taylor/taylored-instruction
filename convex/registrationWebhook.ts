@@ -133,6 +133,44 @@ function invoiceTax(invoice: Stripe.Invoice) {
   return Math.max(0, invoice.total - preTax);
 }
 
+/** Tax Stripe charged on the shipping item of a staff order's invoice. */
+async function shippingTax(client: Stripe, invoiceId: string) {
+  let tax = 0;
+  for await (const line of client.invoices.listLineItems(invoiceId)) {
+    if (line.metadata?.shopShipping === "true") {
+      tax += (line.taxes ?? []).reduce((sum, t) => sum + t.amount, 0);
+    }
+  }
+  return tax;
+}
+
+/** A staff-created shop order's invoice was paid or closed. */
+async function handleStaffInvoice(
+  ctx: ActionCtx,
+  client: Stripe,
+  event: Stripe.Event
+) {
+  const invoice = event.data.object as Stripe.Invoice;
+  if (event.type === "invoice.paid") {
+    await ctx.runMutation(internal.shopStaffOrders.invoicePaid, {
+      invoiceId: invoice.id,
+      amount: invoice.amount_paid,
+      tax: invoiceTax(invoice),
+      shippingTax: await shippingTax(client, invoice.id),
+      currency: invoice.currency,
+      live: invoice.livemode,
+      paidAt: event.created * 1000,
+      paymentIntent: await invoicePaymentIntent(client, invoice.id),
+    });
+    return;
+  }
+  if (INVOICE_CLOSED_EVENTS.includes(event.type)) {
+    await ctx.runMutation(internal.shopStaffOrders.invoiceClosed, {
+      invoiceId: invoice.id,
+    });
+  }
+}
+
 /** A shop shipping invoice was paid, or its saved card needs the buyer. */
 async function handleShopInvoice(
   ctx: ActionCtx,
@@ -141,6 +179,10 @@ async function handleShopInvoice(
   orderId: string
 ) {
   const invoice = event.data.object as Stripe.Invoice;
+  if (invoice.metadata?.shopInvoice === "order") {
+    await handleStaffInvoice(ctx, client, event);
+    return;
+  }
   if (event.type === "invoice.paid") {
     await ctx.runMutation(internal.shopFulfillment.shippingPaid, {
       orderId: orderId as Id<"shopOrders">,

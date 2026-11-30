@@ -7,6 +7,7 @@ import {
   shippingAddress,
   shippingState,
   shopOrderStatus,
+  staffInvoiceState,
 } from "../shared/shop/validators";
 
 /** The in-house shop. Kept apart from registration orders and rosters. */
@@ -98,6 +99,20 @@ export const shopTables = {
         })
       )
     ),
+    /** Staff built this order and billed it with a Stripe invoice instead of checkout. */
+    staffCreated: v.optional(
+      v.object({
+        actor: v.id("users"),
+        at: v.number(),
+        state: staffInvoiceState,
+        /** Shipping billed on the invoice; absent when charged later or not shipped. */
+        shippingCents: v.optional(v.number()),
+        daysUntilDue: v.number(),
+        invoiceId: v.optional(v.string()),
+        hostedUrl: v.optional(v.string()),
+        error: v.optional(v.string()),
+      })
+    ),
     refunded: v.number(),
     refundReserved: v.number(),
     analytics: v.optional(analyticsContext),
@@ -106,11 +121,13 @@ export const shopTables = {
     .index("by_number", ["number"])
     .index("by_email", ["email"])
     .index("by_email_and_paidAt", ["email", "paidAt"])
+    .index("by_paidAt", ["paidAt"])
     .index("by_requestKey", ["requestKey"])
     .index("by_status", ["status"])
     .index("by_status_and_expires", ["status", "expires"])
     .index("by_stripeSession", ["stripeSession"])
-    .index("by_shippingInvoice", ["shipping.invoiceId"]),
+    .index("by_shippingInvoice", ["shipping.invoiceId"])
+    .index("by_staffInvoice", ["staffCreated.invoiceId"]),
   /** One keycode owed to a shop order, filled from the keycode pool in paid order. */
   shopCodeGrants: defineTable({
     orderId: v.id("shopOrders"),

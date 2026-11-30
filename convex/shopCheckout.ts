@@ -15,6 +15,8 @@ import { stripeCustomerFor } from "./registrationCustomers";
 /** Stripe's tax code for shipping charges. */
 const SHIPPING_TAX_CODE = "txcd_92010001";
 const NOTICE_POLL_MS = 60 * 1000;
+/** Days a buyer without a saved card has to pay an emailed invoice. */
+const SHIPPING_DAYS_DUE = 14;
 
 function stripe() {
   return new Stripe(registrationStripeKey(), {
@@ -185,9 +187,10 @@ export const chargeShipping = internalAction({
       args
     );
     const { shipping } = order;
-    if (!(shipping && order.stripeCustomerId && order.paymentMethod)) {
-      throw new ConvexError("This order has no saved card");
+    if (!(shipping && order.stripeCustomerId)) {
+      throw new ConvexError("This order has no Stripe customer");
     }
+    const card = order.paymentMethod;
     if (!shipping.invoiceId) {
       const notice = await ctx.runQuery(
         internal.shopFulfillment.shippingNotice,
@@ -210,20 +213,8 @@ export const chargeShipping = internalAction({
       }
     }
     const client = stripe();
-    const address = order.shippingAddress;
-    const shippingDetails = address
-      ? {
-          name: address.name,
-          phone: address.phone,
-          address: {
-            line1: address.line1,
-            line2: address.line2,
-            city: address.city,
-            state: address.state,
-            postal_code: address.postalCode,
-            country: address.country,
-          },
-        }
+    const shippingDetails = order.shippingAddress
+      ? shippingDetailsFor(order.shippingAddress)
       : undefined;
     const key = `shop-shipping:${order._id}:${shipping.at ?? 0}`;
     let invoice: Stripe.Invoice | undefined;
@@ -236,8 +227,15 @@ export const chargeShipping = internalAction({
       invoice = await client.invoices.create(
         {
           customer: order.stripeCustomerId,
-          collection_method: "charge_automatically",
-          default_payment_method: order.paymentMethod,
+          ...(card
+            ? {
+                collection_method: "charge_automatically" as const,
+                default_payment_method: card,
+              }
+            : {
+                collection_method: "send_invoice" as const,
+                days_until_due: SHIPPING_DAYS_DUE,
+              }),
           auto_advance: false,
           automatic_tax: { enabled: true },
           description: `Shipping for order ${order.number}`,
@@ -277,6 +275,15 @@ export const chargeShipping = internalAction({
       invoiceId: invoice.id,
       hostedUrl: invoice.hosted_invoice_url ?? undefined,
     });
+    if (!card) {
+      await ctx.runMutation(internal.shopFulfillment.shippingNeedsPayment, {
+        orderId: order._id,
+        invoiceId: invoice.id,
+        hostedUrl: invoice.hosted_invoice_url ?? "",
+        error: "",
+      });
+      return null;
+    }
     try {
       invoice = await client.invoices.pay(
         invoice.id,
@@ -330,6 +337,169 @@ export const voidShipping = internalAction({
       }
     }
     await ctx.runMutation(internal.shopFulfillment.shippingVoided, args);
+    return null;
+  },
+});
+
+function shippingDetailsFor(address: {
+  name: string;
+  phone?: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}) {
+  return {
+    name: address.name,
+    phone: address.phone,
+    address: {
+      line1: address.line1,
+      line2: address.line2,
+      city: address.city,
+      state: address.state,
+      postal_code: address.postalCode,
+      country: address.country,
+    },
+  };
+}
+
+/**
+ * Bills a staff-created order with a Stripe invoice: one item per line, plus
+ * shipping when staff entered it. Stripe Tax applies to every item and the
+ * customer is emailed the hosted payment page.
+ */
+export const sendStaffInvoice = internalAction({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.runQuery(
+      internal.shopStaffOrders.invoiceOrder,
+      args
+    );
+    if (order.state !== "sending") {
+      return null;
+    }
+    const client = stripe();
+    const key = `shop-staff-invoice:${order._id}:${order.at}`;
+    const shippingDetails = order.shippingAddress
+      ? shippingDetailsFor(order.shippingAddress)
+      : undefined;
+    let invoice: Stripe.Invoice | undefined;
+    try {
+      const customer = await stripeCustomerFor(ctx, client, {
+        email: order.email,
+        name: order.name,
+      });
+      if (shippingDetails) {
+        await client.customers.update(customer, { shipping: shippingDetails });
+      }
+      invoice = await client.invoices.create(
+        {
+          customer,
+          collection_method: "send_invoice",
+          days_until_due: order.daysUntilDue,
+          auto_advance: false,
+          automatic_tax: { enabled: true },
+          description: `Order ${order.number}`,
+          metadata: { shopOrder: order._id, shopInvoice: "order" },
+          pending_invoice_items_behavior: "exclude",
+          shipping_details: shippingDetails,
+        },
+        { idempotencyKey: `${key}:invoice` }
+      );
+      const invoiceId = invoice.id;
+      await Promise.all([
+        ...order.lines.map((line, index) =>
+          client.invoiceItems.create(
+            {
+              customer,
+              invoice: invoiceId,
+              amount: line.cents * line.quantity,
+              currency: "usd",
+              description: `${line.variantTitle ? `${line.title} (${line.variantTitle})` : line.title} × ${line.quantity}`,
+              tax_behavior: "exclusive",
+              ...(line.taxCode ? { tax_code: line.taxCode } : {}),
+            },
+            { idempotencyKey: `${key}:line:${index}` }
+          )
+        ),
+        ...(order.shippingCents
+          ? [
+              client.invoiceItems.create(
+                {
+                  customer,
+                  invoice: invoiceId,
+                  amount: order.shippingCents,
+                  currency: "usd",
+                  description: "Shipping",
+                  tax_behavior: "exclusive",
+                  tax_code: SHIPPING_TAX_CODE,
+                  metadata: { shopShipping: "true" },
+                },
+                { idempotencyKey: `${key}:shipping` }
+              ),
+            ]
+          : []),
+      ]);
+      invoice = await client.invoices.finalizeInvoice(invoiceId, {
+        auto_advance: false,
+      });
+      assertRegistrationPaymentMode(invoice.livemode);
+      const preTax = invoice.total_excluding_tax ?? invoice.subtotal;
+      if (preTax !== order.subtotal + (order.shippingCents ?? 0)) {
+        throw new ConvexError(
+          "The Stripe invoice total didn't match the order"
+        );
+      }
+      if (!invoice.hosted_invoice_url) {
+        throw new ConvexError("Stripe didn't return a payment page");
+      }
+      await ctx.runMutation(internal.shopStaffOrders.invoiceOpen, {
+        orderId: order._id,
+        invoiceId,
+        hostedUrl: invoice.hosted_invoice_url,
+        customer,
+        total: invoice.total,
+      });
+    } catch (error) {
+      if (invoice) {
+        await discardInvoice(client, invoice.id);
+      }
+      await ctx.runMutation(internal.shopStaffOrders.invoiceFailed, {
+        orderId: order._id,
+        error: stripeMessage(error),
+      });
+    }
+    return null;
+  },
+});
+
+export const voidStaffInvoice = internalAction({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.runQuery(
+      internal.shopStaffOrders.invoiceOrder,
+      args
+    );
+    if (!(order.state === "voiding" && order.invoiceId)) {
+      return null;
+    }
+    const client = stripe();
+    try {
+      await client.invoices.voidInvoice(order.invoiceId);
+    } catch (error) {
+      if ((await invoiceStatus(client, order.invoiceId)) !== "void") {
+        await ctx.runMutation(internal.shopStaffOrders.invoiceVoidFailed, {
+          orderId: order._id,
+          error: stripeMessage(error),
+        });
+        return null;
+      }
+    }
+    await ctx.runMutation(internal.shopStaffOrders.invoiceVoided, args);
     return null;
   },
 });

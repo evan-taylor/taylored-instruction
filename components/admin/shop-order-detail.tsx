@@ -210,9 +210,13 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
   const [cents, setCents] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const savedCard = Boolean(order.stripeCustomerId && order.paymentMethod);
+  const invoiceLater = Boolean(
+    order.stripeCustomerId && !order.paymentMethod && order.staffCreated
+  );
+  const chargeable = savedCard || invoiceLater;
   return (
     <div className="space-y-4">
-      {savedCard ? null : (
+      {chargeable ? null : (
         <Notice tone="warning">
           No card was saved at checkout, so shipping can't be charged. Waive it
           or contact the buyer.
@@ -228,18 +232,27 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
         <Field className="w-40" label="Shipping cost">
           {(p) => <MoneyInput {...p} onChange={setCents} value={cents} />}
         </Field>
-        <Button disabled={!savedCard || cents <= 0} size="sm" type="submit">
-          Charge shipping
+        <Button disabled={!chargeable || cents <= 0} size="sm" type="submit">
+          {invoiceLater ? "Invoice shipping" : "Charge shipping"}
         </Button>
         <WaiveShipping order={order} report={report} />
       </form>
       <p className="text-slate-500 text-xs">
-        Charging emails the buyer the amount, then charges the card saved at
-        checkout plus any sales tax.
+        {invoiceLater
+          ? "This staff order has no saved card, so the buyer is emailed the amount and a Stripe invoice to pay it plus any sales tax."
+          : "Charging emails the buyer the amount, then charges the card saved at checkout plus any sales tax."}
       </p>
       <ConfirmDialog
-        confirmLabel={`Charge ${formatMoney(cents)}`}
-        description={`${order.name} gets an email with the amount, then the card from checkout is charged ${formatMoney(cents)} plus tax.`}
+        confirmLabel={
+          invoiceLater
+            ? `Invoice ${formatMoney(cents)}`
+            : `Charge ${formatMoney(cents)}`
+        }
+        description={
+          invoiceLater
+            ? `${order.name} gets an email with the amount and a link to pay ${formatMoney(cents)} plus tax.`
+            : `${order.name} gets an email with the amount, then the card from checkout is charged ${formatMoney(cents)} plus tax.`
+        }
         onClose={() => setConfirm(false)}
         onConfirm={async () => {
           await charge({ id: order._id, cents });
@@ -305,8 +318,10 @@ function PaymentLinkSent({ order, report }: { order: Order; report: Report }) {
   return (
     <div className="space-y-2">
       <p className="text-slate-600">
-        The buyer was emailed a payment page because the saved card couldn't be
-        charged <Money cents={shipping.cents ?? 0} />.
+        {order.paymentMethod
+          ? "The buyer was emailed a payment page because the saved card couldn't be charged "
+          : "The buyer was emailed a payment page for "}
+        <Money cents={shipping.cents ?? 0} />.
       </p>
       {shipping.error ? <Notice tone="warning">{shipping.error}</Notice> : null}
       {shipping.hostedUrl ? (
@@ -1074,8 +1089,3 @@ export function ShopOrderDetail({ id }: { id: Id<"shopOrders"> }) {
           <BuyerCard order={order} />
           <NotesCard order={order} />
           <ActivityCard activity={detail.activity} />
-        </div>
-      </div>
-    </div>
-  );
-}
