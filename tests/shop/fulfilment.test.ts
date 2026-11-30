@@ -20,6 +20,14 @@ const stripe = vi.hoisted(() => ({
   voidError: undefined as string | undefined,
   invoiceStatus: "open",
   refundStatus: "succeeded",
+  refundThrow: undefined as "before" | "after" | undefined,
+  created: [] as {
+    id: string;
+    amount: number;
+    status: string;
+    metadata: Params;
+  }[],
+  customerUpdates: [] as Params[],
 }));
 
 vi.mock("stripe", async (original) => {
@@ -43,7 +51,10 @@ vi.mock("stripe", async (original) => {
         email: "buyer@example.test",
         metadata: {},
       }),
-      update: (id: string) => ({ id }),
+      update: (id: string, params: Params) => {
+        stripe.customerUpdates.push(params);
+        return { id };
+      },
     };
     readonly checkout = {
       sessions: {
@@ -111,13 +122,29 @@ vi.mock("stripe", async (original) => {
       }),
     };
     readonly refunds = {
-      create: (params: { amount: number }) => {
+      list: () => ({ data: stripe.created }),
+      create: (params: { amount: number; metadata: Params }) => {
+        const lost = stripe.refundThrow;
+        stripe.refundThrow = undefined;
+        if (lost === "before") {
+          throw new actual.default.errors.StripeConnectionError({
+            message: "Network down",
+          });
+        }
         stripe.refunds.push(params);
-        return {
+        const refund = {
           id: `re_${stripe.refunds.length}`,
           amount: params.amount,
           status: stripe.refundStatus,
+          metadata: params.metadata,
         };
+        stripe.created.push(refund);
+        if (lost === "after") {
+          throw new actual.default.errors.StripeConnectionError({
+            message: "Response lost",
+          });
+        }
+        return refund;
       },
     };
   }
@@ -139,6 +166,9 @@ beforeEach(() => {
   stripe.voidError = undefined;
   stripe.invoiceStatus = "open";
   stripe.refundStatus = "succeeded";
+  stripe.refundThrow = undefined;
+  stripe.created.length = 0;
+  stripe.customerUpdates.length = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -290,6 +320,18 @@ async function jobs(f: Fixture) {
   );
 }
 
+/** The outbox runs on a cron the test harness doesn't start. */
+async function sendNotices(f: Fixture) {
+  await f.t.run(async (ctx) => {
+    const queued = await ctx.db.query("registrationJobs").collect();
+    await Promise.all(
+      queued
+        .filter((job) => job.key.startsWith("shop-shipping-amount:"))
+        .map((job) => ctx.db.patch(job._id, { state: "sent" }))
+    );
+  });
+}
+
 async function load(f: Fixture, orderId: Id<"shopOrders">) {
   const stored = await f.t.run(async (ctx) => ctx.db.get(orderId));
   if (!stored) {
@@ -398,6 +440,98 @@ describe("shop checkout", () => {
   });
 });
 
+async function editProduct(
+  f: Fixture,
+  changes: { slug?: string; stock: number; stockSeen?: number }
+) {
+  const product = await f.t.run(async (ctx) => ctx.db.get(f.manikin));
+  if (!product) {
+    throw new Error("Product missing");
+  }
+  return await f.admin.mutation(api.shopAdmin.saveProduct, {
+    id: f.manikin,
+    title: product.title,
+    slug: changes.slug ?? product.slug,
+    description: product.description,
+    kind: product.kind,
+    images: product.images,
+    options: product.options,
+    variants: [variant("single", 19_500, changes.stock)],
+    taxCode: product.taxCode,
+    active: product.active,
+    categoryIds: product.categoryIds,
+    instructorsOnly: product.instructorsOnly,
+    stockSeen:
+      changes.stockSeen === undefined
+        ? undefined
+        : [{ id: "single", stock: changes.stockSeen }],
+  });
+}
+
+async function manikinStock(f: Fixture) {
+  const product = await f.t.run(async (ctx) => ctx.db.get(f.manikin));
+  return product?.variants[0]?.stock;
+}
+
+describe("shop stock", () => {
+  it("holds stock while a checkout is open and gives it back when it ends unpaid", async () => {
+    const f = await setup();
+    const manikins = (quantity: number) =>
+      order(f, [{ productId: f.manikin, variantId: "single", quantity }], {
+        consent: true,
+      });
+    const first = await manikins(3);
+    expect(await manikinStock(f)).toBe(2);
+    await expect(manikins(3)).rejects.toThrow("left in stock");
+    const stored = await load(f, first.order._id);
+    await f.t.mutation(internal.shopFulfillment.paid, {
+      eventId: "evt_expired",
+      type: "checkout.session.expired",
+      orderId: stored._id,
+      session: stored.stripeSession ?? "",
+      amount: stored.subtotal,
+      tax: 0,
+      currency: "usd",
+      live: false,
+      paid: false,
+      paidAt: Date.now(),
+    });
+    expect(await manikinStock(f)).toBe(5);
+
+    const abandoned = await manikins(2);
+    vi.advanceTimersByTime(3 * 60 * 60 * 1000);
+    await f.t.mutation(internal.shopFulfillment.expireCheckouts, {});
+    expect((await load(f, abandoned.order._id)).status).toBe("expired");
+    expect(await manikinStock(f)).toBe(5);
+
+    const bought = await manikins(1);
+    await pay(f, bought.order._id, 0);
+    expect(await manikinStock(f)).toBe(4);
+  });
+
+  it("applies stock edits as a change from what the editor last saw", async () => {
+    const f = await setup();
+    await order(
+      f,
+      [{ productId: f.manikin, variantId: "single", quantity: 2 }],
+      { consent: true }
+    );
+    await editProduct(f, { stock: 5, stockSeen: 5 });
+    expect(await manikinStock(f)).toBe(3);
+    await editProduct(f, { stock: 8, stockSeen: 5 });
+    expect(await manikinStock(f)).toBe(6);
+    await editProduct(f, { stock: 10 });
+    expect(await manikinStock(f)).toBe(10);
+  });
+
+  it("keeps product URLs off the shop's own pages", async () => {
+    const f = await setup();
+    await expect(editProduct(f, { slug: "cart", stock: 5 })).rejects.toThrow(
+      "is a shop page"
+    );
+  });
+});
+
 describe("keycode fulfilment", () => {
   it("assigns codes in paid order and fills waiting orders when codes arrive", async () => {
     const f = await setup();
@@ -454,6 +588,31 @@ describe("keycode fulfilment", () => {
     expect(portal).toHaveLength(2);
     expect(portal.flatMap((o) => o.codes).every((c) => c.ready)).toBe(true);
   });
+
+  it("fills orders larger than one batch and stops when the pool runs dry", async () => {
+    const f = await setup();
+    await addCodes(f, 60);
+    const big = await order(
+      f,
+      [{ productId: f.ecard, variantId: "one", quantity: 60 }],
+      { as: "instructor" }
+    );
+    await pay(f, big.order._id, 0);
+    expect(await load(f, big.order._id)).toMatchObject({
+      status: "fulfilled",
+      waitingCodes: 0,
+    });
+    const empty = await order(
+      f,
+      [{ productId: f.ecard, variantId: "one", quantity: 60 }],
+      { as: "instructor" }
+    );
+    await pay(f, empty.order._id, 0);
+    expect((await load(f, empty.order._id)).waitingCodes).toBe(60);
+    expect(
+      (await jobs(f)).filter((job) => job.key.startsWith("shop-shortage:"))
+    ).toHaveLength(1);
+  });
 });
 
 async function shippedOrder(f: Fixture) {
@@ -485,6 +644,7 @@ describe("shipping charge", () => {
     const f = await setup();
     const id = await shippedOrder(f);
     await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await sendNotices(f);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(stripe.invoices[0]).toMatchObject({
       customer: "cus_shop",
@@ -496,6 +656,14 @@ describe("shipping charge", () => {
       amount: 2400,
       tax_code: "txcd_92010001",
     });
+    const shipTo = {
+      name: "Pat Buyer",
+      address: expect.objectContaining({ postal_code: "95928", state: "CA" }),
+    };
+    expect(stripe.customerUpdates).toContainEqual(
+      expect.objectContaining({ shipping: expect.objectContaining(shipTo) })
+    );
+    expect(stripe.invoices[0]).toMatchObject({ shipping_details: shipTo });
     let stored = await load(f, id);
     expect(stored.shipping).toMatchObject({
       state: "paid",
@@ -523,6 +691,23 @@ describe("shipping charge", () => {
     ).rejects.toThrow("already charged");
   });
 
+  it("charges only after the buyer was emailed the amount", async () => {
+    const f = await setup();
+    const id = await shippedOrder(f);
+    await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(stripe.invoices).toHaveLength(0);
+    const stored = await load(f, id);
+    expect(stored.shipping).toMatchObject({
+      state: "pending",
+      error: expect.stringContaining("didn't send"),
+    });
+    const notice = (await jobs(f)).find((job) =>
+      job.key.startsWith("shop-shipping-amount:")
+    );
+    expect(notice?.state).toBe("canceled");
+  });
+
   it("emails a hosted payment link when the card needs authentication", async () => {
     const f = await setup();
     const id = await shippedOrder(f);
@@ -531,6 +716,7 @@ describe("shipping charge", () => {
       message: "This payment requires authentication",
     };
     await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await sendNotices(f);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     let stored = await load(f, id);
     expect(stored.shipping).toMatchObject({
@@ -582,6 +768,7 @@ describe("shipping charge", () => {
       message: "This payment requires authentication",
     };
     await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await sendNotices(f);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     await f.admin.mutation(api.shopAdmin.waiveShipping, {
       id,
@@ -618,6 +805,7 @@ describe("shipping charge", () => {
       message: "This payment requires authentication",
     };
     await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await sendNotices(f);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     stripe.voidError = "You can only void open invoices";
     stripe.invoiceStatus = "paid";
@@ -642,6 +830,7 @@ describe("shop refunds", () => {
     const f = await setup();
     const id = await shippedOrder(f);
     await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 2400 });
+    await sendNotices(f);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     const key = () => crypto.randomUUID();
     await expect(
@@ -679,6 +868,48 @@ describe("shop refunds", () => {
     stored = await load(f, id);
     expect(stored.status).toBe("refunded");
     expect(stripe.refunds.at(-1)?.payment_intent).toBe(`pi_${id}`);
+  });
+
+  it("retries a refund that never reached Stripe without refunding twice", async () => {
+    const f = await setup();
+    const id = await shippedOrder(f);
+    const refund = async () => {
+      await f.admin.mutation(api.shopAdmin.requestRefund, {
+        id,
+        payment: "items",
+        cents: 1000,
+        key: crypto.randomUUID(),
+        reason: "Partial",
+      });
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers).catch(() => null);
+    };
+    const retry = async () => {
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      await f.t.mutation(internal.shopFulfillment.retryRefunds, {});
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    };
+    stripe.refundThrow = "before";
+    await refund();
+    expect(await load(f, id)).toMatchObject({
+      refunded: 0,
+      refundReserved: 1000,
+    });
+    await retry();
+    expect(stripe.refunds).toHaveLength(1);
+    expect(await load(f, id)).toMatchObject({
+      refunded: 1000,
+      refundReserved: 0,
+    });
+
+    stripe.refundThrow = "after";
+    await refund();
+    expect(stripe.refunds).toHaveLength(2);
+    await retry();
+    expect(stripe.refunds).toHaveLength(2);
+    expect(await load(f, id)).toMatchObject({
+      refunded: 2000,
+      refundReserved: 0,
+    });
   });
 
   it("releases the reservation when Stripe rejects a refund and cancels owed codes on a full refund", async () => {

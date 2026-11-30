@@ -7,6 +7,7 @@ export const SHOP_EVENTS = [
 export type ShopEvent = (typeof SHOP_EVENTS)[number];
 
 const PROPERTY_NAMES = new Set([
+  "order_id",
   "product_id",
   "product_slug",
   "variant_id",
@@ -17,6 +18,7 @@ const PROPERTY_NAMES = new Set([
   "line_count",
   "item_count",
   "subtotal_cents",
+  "tax_cents",
   "currency",
   "has_physical",
   "has_keycode",

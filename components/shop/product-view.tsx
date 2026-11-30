@@ -10,7 +10,7 @@ import { cart } from "@/lib/shop-cart";
 import type { ShopProduct } from "@/lib/shop-seo";
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/shared/registration/domain";
-import { MAX_LINE_QUANTITY } from "@/shared/shop/domain";
+import { MAX_CART_LINES, MAX_LINE_QUANTITY } from "@/shared/shop/domain";
 import { optimizable, priceLabel } from "./catalog";
 
 type Variant = ShopProduct["variants"][number];
@@ -246,7 +246,7 @@ export function ProductView({
 }) {
   const [picks, setPicks] = useState(() => initialPicks(product));
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
+  const [added, setAdded] = useState<"added" | "full" | null>(null);
   const variant = product.variants.find((candidate) =>
     candidate.options.every((value, index) => picks[index] === value)
   );
@@ -266,7 +266,7 @@ export function ProductView({
   function pick(index: number, value: string) {
     const next = choose(product, picks, index, value);
     setPicks(next);
-    setAdded(false);
+    setAdded(null);
     const chosen = product.variants.find((candidate) =>
       candidate.options.every((option, i) => next[i] === option)
     );
@@ -279,8 +279,11 @@ export function ProductView({
     if (!variant?.inStock) {
       return;
     }
-    cart.add({ productId: product.id, variantId: variant.id, quantity });
-    setAdded(true);
+    if (!cart.add({ productId: product.id, variantId: variant.id, quantity })) {
+      setAdded("full");
+      return;
+    }
+    setAdded("added");
     trackShop("add_to_cart", {
       product_id: product.id,
       product_slug: product.slug,
@@ -328,7 +331,7 @@ export function ProductView({
           <QuantityInput
             onChange={(next) => {
               setQuantity(next);
-              setAdded(false);
+              setAdded(null);
             }}
             value={quantity}
           />
@@ -341,7 +344,20 @@ export function ProductView({
           </Button>
         </div>
         <div aria-live="polite" className="mt-3 min-h-6 text-sm">
-          {added ? (
+          {added === "full" ? (
+            <p className="text-red-700">
+              Your cart holds up to {MAX_CART_LINES} different items. Check out
+              or{" "}
+              <Link
+                className="font-medium text-primary underline underline-offset-2"
+                href="/shop/cart"
+              >
+                remove one
+              </Link>{" "}
+              first.
+            </p>
+          ) : null}
+          {added === "added" ? (
             <p className="flex items-center gap-2 text-emerald-800">
               <Check aria-hidden="true" size={16} />
               Added to your cart.

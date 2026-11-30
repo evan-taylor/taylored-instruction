@@ -77,6 +77,8 @@ export const shopTables = {
     deliveredAt: v.optional(v.number()),
     /** Keycodes still waiting for stock in their pool. */
     waitingCodes: v.number(),
+    /** Tracked stock this order holds while its checkout is open or paid. */
+    stockHeld: v.optional(v.boolean()),
     refunded: v.number(),
     refundReserved: v.number(),
     analytics: v.optional(analyticsContext),
@@ -84,6 +86,7 @@ export const shopTables = {
   })
     .index("by_number", ["number"])
     .index("by_email", ["email"])
+    .index("by_email_and_paidAt", ["email", "paidAt"])
     .index("by_requestKey", ["requestKey"])
     .index("by_status", ["status"])
     .index("by_status_and_expires", ["status", "expires"])

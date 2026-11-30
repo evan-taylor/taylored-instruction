@@ -67,6 +67,8 @@ type VariantDraft = {
   cents: number;
   sku: string;
   stock: string;
+  /** Stock the editor last loaded or saved; edits apply as a change from it. */
+  stockSeen?: number;
   image?: number;
   shopifyId?: string;
 };
@@ -120,6 +122,41 @@ function combinations(lists: string[][]) {
       combos.flatMap((combo) => values.map((value) => [...combo, value])),
     [[]]
   );
+}
+
+/**
+ * Carries a renamed option value over to the variants that used it, so they
+ * keep their price, SKU, and stock. A rename is a value replaced in place.
+ */
+function renameValues(
+  before: OptionDraft[],
+  after: OptionDraft[],
+  variants: VariantDraft[]
+) {
+  if (
+    before.length !== after.length ||
+    before.some((option, index) => option.key !== after[index]?.key)
+  ) {
+    return variants;
+  }
+  const renames = before.map((option, index) => {
+    const old = parseValues(option.values);
+    const next = parseValues(after[index]?.values ?? "");
+    const map = new Map<string, string>();
+    for (const [position, value] of old.entries()) {
+      const renamed = next[position];
+      if (renamed && !next.includes(value) && !old.includes(renamed)) {
+        map.set(value, renamed);
+      }
+    }
+    return map;
+  });
+  return variants.map((variant) => ({
+    ...variant,
+    options: variant.options.map(
+      (value, index) => renames[index]?.get(value) ?? value
+    ),
+  }));
 }
 
 /** Rebuilds the variant grid from the options, keeping prices, SKUs, and stock. */
@@ -208,6 +245,7 @@ function draftFrom(product: Product): Draft {
       ...variant,
       sku: variant.sku ?? "",
       stock: variant.stock === undefined ? "" : String(variant.stock),
+      stockSeen: variant.stock,
     })),
     taxCode: product.taxCode ?? "",
     active: product.active,
@@ -236,6 +274,12 @@ function fileInput(draft: Draft) {
     : undefined;
 }
 
+function stockOf(draft: Draft, variant: VariantDraft) {
+  return draft.kind === "physical" && variant.stock.trim()
+    ? Number(variant.stock)
+    : undefined;
+}
+
 function toInput(draft: Draft) {
   return {
     title: draft.title,
@@ -256,10 +300,7 @@ function toInput(draft: Draft) {
       options: variant.options,
       cents: variant.cents,
       sku: variant.sku.trim() || undefined,
-      stock:
-        draft.kind === "physical" && variant.stock.trim()
-          ? Number(variant.stock)
-          : undefined,
+      stock: stockOf(draft, variant),
       image: variant.image,
       shopifyId: variant.shopifyId,
     })),
@@ -269,6 +310,9 @@ function toInput(draft: Draft) {
     categoryIds: draft.categoryIds,
     materialId: draft.kind === "keycode" ? draft.materialId : undefined,
     file: fileInput(draft),
+    stockSeen: draft.variants.flatMap(({ id, stockSeen }) =>
+      stockSeen === undefined ? [] : [{ id, stock: stockSeen }]
+    ),
   };
 }
 
@@ -620,7 +664,13 @@ function PricingCard({
 }) {
   const physical = draft.kind === "physical";
   const setOptions = (options: OptionDraft[]) =>
-    update({ options, variants: syncVariants(options, draft.variants) });
+    update({
+      options,
+      variants: syncVariants(
+        options,
+        renameValues(draft.options, options, draft.variants)
+      ),
+    });
   const setVariant = (id: string, patch: Partial<VariantDraft>) =>
     update({
       variants: draft.variants.map((v) =>
@@ -1160,6 +1210,13 @@ function ProductForm({
     try {
       const saved = await save({ id, ...toInput(draft) });
       if (id) {
+        setDraft((d) => ({
+          ...d,
+          variants: d.variants.map((variant) => ({
+            ...variant,
+            stockSeen: stockOf(d, variant),
+          })),
+        }));
         setTone("success");
         setMessage("Saved.");
       } else {

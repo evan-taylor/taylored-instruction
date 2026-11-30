@@ -11,7 +11,7 @@ import {
   safeUrl,
   taxCode,
 } from "../shared/registration/domain";
-import { validSlug } from "../shared/shop/domain";
+import { reservedProductSlug, validSlug } from "../shared/shop/domain";
 import {
   productImage,
   productKind,
@@ -30,6 +30,7 @@ import {
   keycodePool,
   paidTotal,
   refreshStatus,
+  shippingNoticeKey,
   shopEmail,
   waiveShippingCharge,
 } from "./shopHelpers";
@@ -207,6 +208,11 @@ async function validateProduct(
       "Use lowercase letters, numbers, and dashes for the URL"
     );
   }
+  if (reservedProductSlug(input.slug)) {
+    throw new ConvexError(
+      `/shop/${input.slug} is a shop page; choose another URL`
+    );
+  }
   const clash = await ctx.db
     .query("shopProducts")
     .withIndex("by_slug", (q) => q.eq("slug", input.slug))
@@ -249,10 +255,39 @@ async function validateProduct(
   };
 }
 
+/**
+ * Stock in the editor can be stale: checkouts hold and release units while it
+ * is open. Apply each edit as a change from the count the editor last saw.
+ */
+function liveStock(
+  variants: ProductInput["variants"],
+  existing: Doc<"shopProducts">["variants"],
+  seen: { id: string; stock: number }[]
+) {
+  return variants.map((variant) => {
+    const before = seen.find((s) => s.id === variant.id)?.stock;
+    const live = existing.find((e) => e.id === variant.id)?.stock;
+    if (
+      before === undefined ||
+      live === undefined ||
+      variant.stock === undefined
+    ) {
+      return variant;
+    }
+    return { ...variant, stock: Math.max(0, live + variant.stock - before) };
+  });
+}
+
 export const saveProduct = mutation({
-  args: { id: v.optional(v.id("shopProducts")), ...productInput },
+  args: {
+    id: v.optional(v.id("shopProducts")),
+    ...productInput,
+    stockSeen: v.optional(
+      v.array(v.object({ id: v.string(), stock: v.number() }))
+    ),
+  },
   returns: v.id("shopProducts"),
-  handler: async (ctx, { id, ...input }) => {
+  handler: async (ctx, { id, stockSeen, ...input }) => {
     const actor = await admin(ctx);
     const fields = await validateProduct(ctx, input, id);
     if (id) {
@@ -260,7 +295,15 @@ export const saveProduct = mutation({
       if (!existing) {
         throw new ConvexError("Product not found");
       }
-      await ctx.db.patch(id, { ...fields, updatedAt: Date.now() });
+      await ctx.db.patch(id, {
+        ...fields,
+        variants: liveStock(
+          fields.variants,
+          existing.variants,
+          stockSeen ?? []
+        ),
+        updatedAt: Date.now(),
+      });
       await audit(ctx, actor.userId, "shop-product-updated", id, fields.title);
       return id;
     }
@@ -565,18 +608,19 @@ export const chargeShipping = mutation({
     if (order.status === "refunded") {
       throw new ConvexError("This order was refunded");
     }
+    const at = Date.now();
     await ctx.db.patch(order._id, {
       shipping: {
         state: "charging",
         cents: args.cents,
-        at: Date.now(),
+        at,
         actor: actor.userId,
       },
     });
     await shopEmail(
       ctx,
       order,
-      `shop-shipping-amount:${order._id}`,
+      shippingNoticeKey(order._id, at),
       `Shipping for order ${order.number}: ${formatMoney(args.cents)}`,
       [
         `We've ordered your items from our distributor. Shipping for order ${order.number} is ${formatMoney(args.cents)}, plus any sales tax that applies.`,

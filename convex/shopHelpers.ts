@@ -95,6 +95,53 @@ export async function shopEmail(
   });
 }
 
+/** The outbox job that tells the buyer the shipping amount before the charge. */
+export function shippingNoticeKey(orderId: Id<"shopOrders">, at: number) {
+  return `shop-shipping-amount:${orderId}:${at}`;
+}
+
+/**
+ * Moves an order's tracked stock: -1 holds it when checkout opens, +1 gives
+ * it back when the checkout ends unpaid. Tracked stock never goes below zero.
+ */
+export async function adjustStock(
+  ctx: MutationCtx,
+  lines: Doc<"shopOrders">["lines"],
+  direction: 1 | -1
+) {
+  const productIds = [...new Set(lines.map((line) => line.productId))];
+  await Promise.all(
+    productIds.map(async (productId) => {
+      const found = await ctx.db.get(productId);
+      if (!found) {
+        return;
+      }
+      const ordered = lines.filter((line) => line.productId === productId);
+      const variants = found.variants.map((variant) => {
+        const count = ordered
+          .filter((line) => line.variantId === variant.id)
+          .reduce((sum, line) => sum + line.quantity, 0);
+        return variant.stock === undefined || count === 0
+          ? variant
+          : {
+              ...variant,
+              stock: Math.max(0, variant.stock + direction * count),
+            };
+      });
+      await ctx.db.patch(found._id, { variants });
+    })
+  );
+}
+
+/** Gives back the stock an unpaid checkout was holding. */
+export async function releaseStock(ctx: MutationCtx, order: Doc<"shopOrders">) {
+  if (!order.stockHeld || order.paidAt !== undefined) {
+    return;
+  }
+  await adjustStock(ctx, order.lines, 1);
+  await ctx.db.patch(order._id, { stockHeld: false });
+}
+
 /** Marks shipping free, emails the buyer, and logs who waived it. */
 export async function waiveShippingCharge(
   ctx: MutationCtx,
@@ -202,6 +249,7 @@ export async function fillShopCodes(
     )
     .take(BATCH);
   const filled = new Map<Id<"shopOrders">, Doc<"shopCodeGrants">[]>();
+  let count = 0;
   for (const grant of grants) {
     // biome-ignore lint/performance/noAwaitInLoops: each assignment changes the pool the next read sees
     const code = await nextCode(ctx, materialId, undefined);
@@ -209,6 +257,7 @@ export async function fillShopCodes(
       break;
     }
     await assignShopCode(ctx, grant, code);
+    count += 1;
     filled.set(grant.orderId, [
       ...(filled.get(grant.orderId) ?? []),
       { ...grant, url: code.url, codeId: code._id, state: "ready" },
@@ -217,7 +266,7 @@ export async function fillShopCodes(
   await Promise.all(
     [...filled].map(([orderId, ready]) => codesReady(ctx, orderId, ready))
   );
-  return grants.length;
+  return count;
 }
 
 async function codesReady(

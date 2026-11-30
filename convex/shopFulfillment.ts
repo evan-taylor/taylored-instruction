@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { doc } from "convex-helpers/validators";
-import { formatMoney } from "../shared/registration/domain";
+import { BATCH, formatMoney } from "../shared/registration/domain";
 import { assertRegistrationPaymentMode } from "../shared/registration/environment";
 import { needsShipping } from "../shared/shop/domain";
 import { shippingAddress } from "../shared/shop/validators";
@@ -12,13 +12,23 @@ import { audit } from "./registrationHelpers";
 import schema from "./schema";
 import { orderDownloads } from "./shop";
 import {
+  adjustStock,
   fillShopCodes,
   itemSummary,
   refreshStatus,
+  releaseStock,
   reportShortage,
+  shippingNoticeKey,
   shopEmail,
   waiveShippingCharge,
 } from "./shopHelpers";
+
+/** The outbox retries for a while; past this, staff decide what to do. */
+const NOTICE_TIMEOUT_MS = 30 * 60 * 1000;
+/** Stripe reports expired sessions itself; this catches a missed event. */
+const CHECKOUT_SWEEP_GRACE_MS = 60 * 60 * 1000;
+/** A refund request still unanswered after this is retried. */
+const REFUND_RETRY_MS = 5 * 60 * 1000;
 
 export const checkoutOrder = internalQuery({
   args: { orderId: v.id("shopOrders"), requestKey: v.string() },
@@ -67,6 +77,7 @@ export const checkoutFailed = internalMutation({
     const order = await ctx.db.get(args.orderId);
     if (order?.status === "checkout" && !order.stripeSession) {
       await ctx.db.patch(order._id, { status: "expired" });
+      await releaseStock(ctx, order);
     }
     return null;
   },
@@ -87,29 +98,6 @@ async function record(
   type: string
 ) {
   await ctx.db.insert("shopEvents", { eventId, orderId, type, at: Date.now() });
-}
-
-/** Paid stock leaves inventory; tracked stock never goes below zero. */
-async function takeStock(ctx: MutationCtx, order: Doc<"shopOrders">) {
-  const productIds = [...new Set(order.lines.map((line) => line.productId))];
-  await Promise.all(
-    productIds.map(async (productId) => {
-      const lines = order.lines.filter((line) => line.productId === productId);
-      const found = await ctx.db.get(productId);
-      if (!found) {
-        return;
-      }
-      const variants = found.variants.map((variant) => {
-        const sold = lines
-          .filter((line) => line.variantId === variant.id)
-          .reduce((sum, line) => sum + line.quantity, 0);
-        return variant.stock === undefined || sold === 0
-          ? variant
-          : { ...variant, stock: Math.max(0, variant.stock - sold) };
-      });
-      await ctx.db.patch(found._id, { variants });
-    })
-  );
 }
 
 /** One pending grant per keycode bought, then fill what the pool holds. */
@@ -143,9 +131,15 @@ async function grantCodes(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const materials = [
     ...new Set(keycodeLines.map(({ line }) => line.materialId)),
   ] as Id<"registrationMaterials">[];
+  const continuing = new Set<Id<"registrationMaterials">>();
   for (const materialId of materials) {
     // biome-ignore lint/performance/noAwaitInLoops: each pool is filled after the last one wrote
-    await fillShopCodes(ctx, materialId);
+    if ((await fillShopCodes(ctx, materialId)) === BATCH) {
+      continuing.add(materialId);
+      await ctx.scheduler.runAfter(0, internal.registrationOperations.restock, {
+        materialId,
+      });
+    }
   }
   const grants = await ctx.db
     .query("shopCodeGrants")
@@ -157,7 +151,7 @@ async function grantCodes(ctx: MutationCtx, order: Doc<"shopOrders">) {
         (g) => g.materialId === materialId && g.state === "pending"
       ).length;
       const material = await ctx.db.get(materialId);
-      if (waiting && material) {
+      if (waiting && material && !continuing.has(materialId)) {
         await reportShortage(ctx, order, material, waiting);
       }
     })
@@ -207,6 +201,7 @@ async function trackPaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
     {
       event: "shop_order_paid",
       analytics: order.analytics,
+      shop: true,
       properties: {
         order_id: order._id,
         line_count: order.lines.length,
@@ -262,6 +257,7 @@ export const paid = internalMutation({
     ) {
       if (order.status === "checkout") {
         await ctx.db.patch(order._id, { status: "expired" });
+        await releaseStock(ctx, order);
       }
       await record(ctx, args.eventId, order._id, args.type);
       return null;
@@ -283,9 +279,12 @@ export const paid = internalMutation({
       stripeCustomerId: args.customer ?? order.stripeCustomerId,
       shippingAddress: args.shippingAddress,
       shipping: needsShipping(order.lines) ? { state: "pending" } : undefined,
+      stockHeld: true,
     });
+    if (!order.stockHeld) {
+      await adjustStock(ctx, order.lines, -1);
+    }
     const settled = (await ctx.db.get(order._id)) as Doc<"shopOrders">;
-    await takeStock(ctx, settled);
     await grantCodes(ctx, settled);
     await refreshStatus(ctx, order._id);
     await receipt(ctx, settled);
@@ -310,6 +309,39 @@ export const shippingOrder = internalQuery({
       throw new ConvexError("No shipping charge is in progress");
     }
     return order;
+  },
+});
+
+/**
+ * Whether the buyer has been told the shipping amount. The charge waits for
+ * the outbox to send it and gives up if it can't.
+ */
+export const shippingNotice = internalQuery({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.union(
+    v.literal("sent"),
+    v.literal("waiting"),
+    v.literal("failed")
+  ),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    const at = order?.shipping?.at;
+    if (at === undefined) {
+      return "failed";
+    }
+    const job = await ctx.db
+      .query("registrationJobs")
+      .withIndex("by_key", (q) =>
+        q.eq("key", shippingNoticeKey(args.orderId, at))
+      )
+      .unique();
+    if (job?.state === "sent") {
+      return "sent";
+    }
+    const pending = job?.state === "pending" || job?.state === "sending";
+    return pending && Date.now() - at < NOTICE_TIMEOUT_MS
+      ? "waiting"
+      : "failed";
   },
 });
 
@@ -513,6 +545,19 @@ export const shippingFailed = internalMutation({
     await ctx.db.patch(order._id, {
       shipping: { state: "pending", error: args.error },
     });
+    const { at } = order.shipping;
+    const notice =
+      at === undefined
+        ? null
+        : await ctx.db
+            .query("registrationJobs")
+            .withIndex("by_key", (q) =>
+              q.eq("key", shippingNoticeKey(order._id, at))
+            )
+            .unique();
+    if (notice?.state === "pending") {
+      await ctx.db.patch(notice._id, { state: "canceled" });
+    }
     await audit(ctx, "system", "shop-shipping-failed", order._id, args.error);
     return null;
   },
@@ -547,6 +592,56 @@ async function afterRefund(ctx: MutationCtx, orderId: Id<"shopOrders">) {
   );
   await ctx.db.patch(orderId, { waitingCodes: 0 });
 }
+
+/** Gives back stock held by checkouts that ended without a payment. */
+export const expireCheckouts = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const stale = await ctx.db
+      .query("shopOrders")
+      .withIndex("by_status_and_expires", (q) =>
+        q
+          .eq("status", "checkout")
+          .lt("expires", Date.now() - CHECKOUT_SWEEP_GRACE_MS)
+      )
+      .take(BATCH);
+    await Promise.all(
+      stale.map(async (order) => {
+        await ctx.db.patch(order._id, { status: "expired" });
+        await releaseStock(ctx, order);
+      })
+    );
+    return null;
+  },
+});
+
+/**
+ * Retries refunds whose request never reached Stripe. The action looks for
+ * an earlier refund first, so a retry never refunds twice.
+ */
+export const retryRefunds = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const pending = await ctx.db
+      .query("shopRefunds")
+      .withIndex("by_state", (q) => q.eq("state", "pending"))
+      .take(BATCH);
+    const stale = pending.filter(
+      (refund) =>
+        !refund.stripeId && Date.now() - refund._creationTime > REFUND_RETRY_MS
+    );
+    await Promise.all(
+      stale.map((refund) =>
+        ctx.scheduler.runAfter(0, internal.shopCheckout.refund, {
+          id: refund._id,
+        })
+      )
+    );
+    return null;
+  },
+});
 
 export const refundSettled = internalMutation({
   args: {

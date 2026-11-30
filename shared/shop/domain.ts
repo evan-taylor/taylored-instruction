@@ -12,6 +12,10 @@ export const SHIPPING_CONSENT =
 const NON_SLUG = /[^a-z0-9]+/gu;
 const EDGE_DASHES = /^-+|-+$/gu;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** Shopify allowed 255-character handles; old links must keep resolving. */
+const MAX_SLUG = 255;
+/** Paths under /shop that belong to the shop itself, not a product. */
+const RESERVED_PRODUCT_SLUGS = new Set(["cart", "order", "category"]);
 
 export function slugify(value: string) {
   return value
@@ -19,11 +23,15 @@ export function slugify(value: string) {
     .toLowerCase()
     .replaceAll(NON_SLUG, "-")
     .replaceAll(EDGE_DASHES, "")
-    .slice(0, 80);
+    .slice(0, MAX_SLUG);
 }
 
 export function validSlug(value: string) {
-  return SLUG.test(value) && value.length <= 80;
+  return SLUG.test(value) && value.length <= MAX_SLUG;
+}
+
+export function reservedProductSlug(value: string) {
+  return RESERVED_PRODUCT_SLUGS.has(value);
 }
 
 export function variantTitle(options: string[]) {

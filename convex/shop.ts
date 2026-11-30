@@ -24,6 +24,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, query } from "./_generated/server";
 import { portalEmail, rate } from "./registrationHelpers";
 import {
+  adjustStock,
   imageUrls,
   instructorAccess,
   paidTotal,
@@ -427,6 +428,7 @@ export const createOrder = internalMutation({
       );
     }
     const now = Date.now();
+    await adjustStock(ctx, lines, -1);
     return await ctx.db.insert("shopOrders", {
       number: await nextOrderNumber(ctx),
       email: purchaser,
@@ -444,6 +446,7 @@ export const createOrder = internalMutation({
           ? { statement: args.shippingConsent, at: now }
           : undefined,
       waitingCodes: 0,
+      stockHeld: true,
       refunded: 0,
       refundReserved: 0,
       analytics: boundedAnalytics(args.analytics),
@@ -494,12 +497,13 @@ export const myOrders = query({
     const owner = await portalEmail(ctx);
     const orders = await ctx.db
       .query("shopOrders")
-      .withIndex("by_email", (q) => q.eq("email", owner))
+      .withIndex("by_email_and_paidAt", (q) =>
+        q.eq("email", owner).gte("paidAt", 0)
+      )
       .order("desc")
       .take(50);
-    const paid = orders.filter((order) => order.paidAt !== undefined);
     return await Promise.all(
-      paid.map(async (order) => {
+      orders.map(async (order) => {
         const grants = await ctx.db
           .query("shopCodeGrants")
           .withIndex("by_orderId", (q) => q.eq("orderId", order._id))

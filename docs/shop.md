@@ -12,7 +12,14 @@ Admins manage products under Admin → Shop. Every product has at least one
 variant, and prices live on variants. A product without options has a single
 variant. Products with options (up to three, such as Skin color and Quantity)
 get one variant per combination, each with its own price, SKU and optional
-stock.
+stock. Renaming an option value keeps the variants that used it.
+
+Tracked stock is held when a buyer opens Stripe Checkout and given back if the
+checkout expires or the payment fails, so two buyers can't pay for the last
+unit. A cron gives back stock from checkouts Stripe never reported on. Stock
+typed into the product editor applies as a change from the count the editor
+loaded, so saving a product doesn't undo holds or sales made meanwhile.
+Product URLs can't be `cart`, `order` or `category`, which are shop pages.
 
 | Kind | Checkout | Fulfilment |
 | --- | --- | --- |
@@ -40,8 +47,14 @@ days, which is shorter than distributor lead times. So:
    be checked: "Shipping is calculated after we order from our distributor and
    will be charged to this card. We'll email you the amount first."
 2. When staff enter the shipping cost on the order, the buyer is emailed the
-   amount, and a Stripe invoice for it (tax code `txcd_92010001`, Stripe Tax on)
-   is paid off-session with the saved card. Using an invoice instead of a bare
+   amount. Once the outbox has sent that email, a Stripe invoice for it (tax
+   code `txcd_92010001`, Stripe Tax on) is paid off-session with the saved
+   card. If the email hasn't sent within 30 minutes, nothing is charged and
+   the order shows the error so staff can try again. Before invoicing, the
+   order's shipping address is set as the Stripe customer's shipping address
+   (and on the invoice), because Stripe Tax locates invoices by the customer's
+   shipping address first
+   ([customer locations](https://docs.stripe.com/tax/customer-locations)). Using an invoice instead of a bare
    PaymentIntent gives Stripe Tax on shipping, a Stripe receipt, and a hosted
    payment page that is reused if the charge fails.
 3. If the card is declined or needs authentication (SCA), the buyer is emailed
@@ -65,7 +78,9 @@ hidden from the admin list.
 
 Refunds work per payment: the checkout payment or the shipping charge, each up
 to what it collected. A full refund cancels any keycodes the order was still
-waiting for.
+waiting for. A refund request that never got an answer from Stripe is retried
+every five minutes; the retry first looks for a refund Stripe already made
+for it, so a lost response never refunds twice.
 
 ## Stripe webhook events
 

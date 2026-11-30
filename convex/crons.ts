@@ -17,6 +17,16 @@ crons.interval(
   { minutes: 5 },
   internal.registrationPayments.kickRefundReconciliation
 );
+crons.interval(
+  "Expire abandoned shop checkouts",
+  { minutes: 15 },
+  internal.shopFulfillment.expireCheckouts
+);
+crons.interval(
+  "Retry shop refunds",
+  { minutes: 5 },
+  internal.shopFulfillment.retryRefunds
+);
 // 16:00 UTC is 8 or 9 a.m. in the Pacific time zone.
 crons.daily(
   "Instructor certification reminders",

@@ -65,7 +65,16 @@ export function useCart() {
 }
 
 export const cart = {
-  add: (line: CartLine) => write(addLine(snapshot(), line)),
+  /** False when the cart already holds the most lines it can. */
+  add: (line: CartLine) => {
+    const current = snapshot();
+    const next = addLine(current, line);
+    if (next === current) {
+      return false;
+    }
+    write(next);
+    return true;
+  },
   setQuantity: (
     target: Pick<CartLine, "productId" | "variantId">,
     quantity: number

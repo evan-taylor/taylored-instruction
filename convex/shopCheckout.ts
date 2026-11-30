@@ -14,6 +14,7 @@ import { stripeCustomerFor } from "./registrationCustomers";
 
 /** Stripe's tax code for shipping charges. */
 const SHIPPING_TAX_CODE = "txcd_92010001";
+const NOTICE_POLL_MS = 60 * 1000;
 
 function stripe() {
   return new Stripe(registrationStripeKey(), {
@@ -159,10 +160,51 @@ export const chargeShipping = internalAction({
     if (!(shipping && order.stripeCustomerId && order.paymentMethod)) {
       throw new ConvexError("This order has no saved card");
     }
+    if (!shipping.invoiceId) {
+      const notice = await ctx.runQuery(
+        internal.shopFulfillment.shippingNotice,
+        args
+      );
+      if (notice === "waiting") {
+        await ctx.scheduler.runAfter(
+          NOTICE_POLL_MS,
+          internal.shopCheckout.chargeShipping,
+          args
+        );
+        return null;
+      }
+      if (notice === "failed") {
+        await ctx.runMutation(internal.shopFulfillment.shippingFailed, {
+          orderId: order._id,
+          error: "The shipping email didn't send, so the card wasn't charged",
+        });
+        return null;
+      }
+    }
     const client = stripe();
+    const address = order.shippingAddress;
+    const shippingDetails = address
+      ? {
+          name: address.name,
+          phone: address.phone,
+          address: {
+            line1: address.line1,
+            line2: address.line2,
+            city: address.city,
+            state: address.state,
+            postal_code: address.postalCode,
+            country: address.country,
+          },
+        }
+      : undefined;
     const key = `shop-shipping:${order._id}:${shipping.at ?? 0}`;
     let invoice: Stripe.Invoice;
     try {
+      if (shippingDetails) {
+        await client.customers.update(order.stripeCustomerId, {
+          shipping: shippingDetails,
+        });
+      }
       invoice = await client.invoices.create(
         {
           customer: order.stripeCustomerId,
@@ -173,6 +215,7 @@ export const chargeShipping = internalAction({
           description: `Shipping for order ${order.number}`,
           metadata: { shopOrder: order._id },
           pending_invoice_items_behavior: "exclude",
+          shipping_details: shippingDetails,
         },
         { idempotencyKey: `${key}:invoice` }
       );
@@ -300,15 +343,22 @@ export const refund = internalAction({
     if (intent.state !== "pending") {
       return null;
     }
+    const client = stripe();
     try {
-      const result = await stripe().refunds.create(
-        {
-          payment_intent: intent.paymentIntent,
-          amount: intent.cents,
-          metadata: { shopRefund: intent._id },
-        },
-        { idempotencyKey: `shop-refund:${intent._id}` }
-      );
+      const earlier = await client.refunds.list({
+        payment_intent: intent.paymentIntent,
+        limit: 100,
+      });
+      const result =
+        earlier.data.find((r) => r.metadata?.shopRefund === intent._id) ??
+        (await client.refunds.create(
+          {
+            payment_intent: intent.paymentIntent,
+            amount: intent.cents,
+            metadata: { shopRefund: intent._id },
+          },
+          { idempotencyKey: `shop-refund:${intent._id}` }
+        ));
       await ctx.runMutation(internal.shopFulfillment.refundSettled, {
         id: intent._id,
         stripeId: result.id,
