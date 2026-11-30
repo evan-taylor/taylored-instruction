@@ -1,5 +1,6 @@
 import { fetchQuery } from "convex/nextjs";
 import type { Metadata } from "next";
+import { CityLinkList } from "@/components/locations/ClassesNearYou";
 import {
   ClassDiscovery,
   type DiscoveryFirstPage,
@@ -75,6 +76,18 @@ export default async function Page({ searchParams }: Props) {
         />
       ))}
       <ClassDiscovery initial={initial} />
+      <section className="bg-slate-50">
+        <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+          <h2 className="mb-2 font-bold text-2xl text-slate-950">
+            Classes near you
+          </h2>
+          <p className="mb-4 text-slate-600">
+            Each city page lists the classes that meet nearby, where they meet,
+            and what to bring.
+          </p>
+          <CityLinkList />
+        </div>
+      </section>
     </>
   );
 }

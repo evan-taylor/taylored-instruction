@@ -1,12 +1,47 @@
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { ALL_CLASSES, relatedCourseForPost } from "@/lib/related-course";
+import { LOCATIONS, locationName, locationPath } from "@/lib/locations";
+import {
+  ALL_CLASSES,
+  isLocalClassPost,
+  relatedCourseForPost,
+} from "@/lib/related-course";
 import { type RevnuPostResponse, rewriteRevnuBodyLinks } from "@/lib/revnu";
 import { generateJSONLD } from "@/lib/structuredData";
 
 const heroImageWidth = 1200;
 const heroImageHeight = 675;
+
+const LINK = "font-medium text-primary underline-offset-2 hover:underline";
+
+const [HOME_CITY, ...OTHER_CITIES] = LOCATIONS;
+
+const citySeparator = (index: number) => {
+  if (index === 0) {
+    return "";
+  }
+  return index === OTHER_CITIES.length - 1 ? " and " : ", ";
+};
+
+const CityLinks = () => (
+  <p className="mt-2 text-slate-600">
+    Prefer to train in person? See{" "}
+    <Link className={LINK} href={locationPath(HOME_CITY)}>
+      {HOME_CITY.anchor}
+    </Link>
+    , or training for{" "}
+    {OTHER_CITIES.map((city, index) => (
+      <span key={city.slug}>
+        {citySeparator(index)}
+        <Link className={LINK} href={locationPath(city)}>
+          {locationName(city)}
+        </Link>
+      </span>
+    ))}
+    .
+  </p>
+);
 
 const formatPublishedDate = (date: Date) =>
   date.toLocaleDateString("en-US", {
@@ -103,15 +138,13 @@ export const RevnuPostArticle = ({
           {course.href === ALL_CLASSES.href ? null : (
             <p className="mt-2 text-slate-600">
               Or{" "}
-              <Link
-                className="font-medium text-primary underline-offset-2 hover:underline"
-                href={ALL_CLASSES.href}
-              >
+              <Link className={LINK} href={ALL_CLASSES.href}>
                 browse all upcoming classes
               </Link>
               .
             </p>
           )}
+          {isLocalClassPost(post) ? <CityLinks /> : null}
         </aside>
       </section>
     </article>

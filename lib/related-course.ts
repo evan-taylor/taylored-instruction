@@ -23,6 +23,10 @@ const RULES: { pattern: RegExp; course: RelatedCourse }[] = [
 ];
 
 const NON_WORD = /[^a-z0-9]+/g;
+const LOCAL_CLASS_TOPIC = /\b(bls|basic life support|cpr|first aid)\b/;
+
+const postText = (post: { slug: string; title: string }) =>
+  ` ${post.slug} ${post.title} `.toLowerCase().replace(NON_WORD, " ");
 
 export const ALL_CLASSES: RelatedCourse = {
   name: "Upcoming CPR and first aid classes",
@@ -31,8 +35,10 @@ export const ALL_CLASSES: RelatedCourse = {
 
 /** Picks the service page a blog post should send readers to, from its slug and title. */
 export const relatedCourseForPost = (post: { slug: string; title: string }) => {
-  const text = ` ${post.slug} ${post.title} `
-    .toLowerCase()
-    .replace(NON_WORD, " ");
+  const text = postText(post);
   return RULES.find((rule) => rule.pattern.test(text))?.course ?? ALL_CLASSES;
 };
+
+/** BLS, CPR and first aid posts point readers at the city class pages too. */
+export const isLocalClassPost = (post: { slug: string; title: string }) =>
+  LOCAL_CLASS_TOPIC.test(postText(post));

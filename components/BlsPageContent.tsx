@@ -2,6 +2,7 @@ import Link from "next/link";
 import ClassPageLayout, {
   ClassPageSection,
 } from "@/components/ClassPageLayout";
+import { ClassesNearYou } from "@/components/locations/ClassesNearYou";
 import {
   CERTIFICATION_FACTS,
   ComparisonTable,
@@ -144,7 +145,7 @@ export default function BlsPageContent() {
       <ComparisonTable comparison={BLS_VS_CPR} />
       <ComparisonTable comparison={COURSE_FORMATS} />
 
-      <ClassPageSection title="Where we teach">
+      <ClassesNearYou>
         <p>
           We teach AHA BLS in Vancouver, WA, and serve Camas, Portland, San Luis
           Obispo and the surrounding areas. Each class on the schedule lists its
@@ -155,7 +156,7 @@ export default function BlsPageContent() {
           </Link>
           .
         </p>
-      </ClassPageSection>
+      </ClassesNearYou>
 
       <FaqSection faqs={ahaBlsFAQs} />
     </ClassPageLayout>

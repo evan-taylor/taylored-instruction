@@ -2,6 +2,7 @@ import Link from "next/link";
 import ClassPageLayout, {
   ClassPageSection,
 } from "@/components/ClassPageLayout";
+import { ClassesNearYou } from "@/components/locations/ClassesNearYou";
 import {
   CERTIFICATION_FACTS,
   ComparisonTable,
@@ -136,7 +137,7 @@ export default function FirstAidCprAedPageContent() {
         </p>
       </ClassPageSection>
 
-      <ClassPageSection title="Where we teach">
+      <ClassesNearYou>
         <p>
           We teach in Vancouver, WA, and serve Camas, Portland, San Luis Obispo
           and the surrounding areas. Each class on the schedule lists its exact
@@ -146,7 +147,7 @@ export default function FirstAidCprAedPageContent() {
           </Link>
           .
         </p>
-      </ClassPageSection>
+      </ClassesNearYou>
 
       <FaqSection faqs={firstAidFAQs} />
     </ClassPageLayout>
