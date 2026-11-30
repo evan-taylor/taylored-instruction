@@ -43,7 +43,7 @@ export function workspaceLinks(
     links.push({ label: "My classes", href: "/instructor/sessions" });
   }
   if (instructor || aligned) {
-    links.push({ label: "Purchase eCards", href: "/ecards" });
+    links.push({ label: "Instructor shop", href: "/instructor/shop" });
   }
   if (instructor) {
     links.push({

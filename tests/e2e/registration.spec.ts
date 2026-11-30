@@ -130,7 +130,7 @@ test("existing login and contact routes still render without sending email", asy
   await expect(
     page.getByRole("heading", { name: "Contact us", exact: true })
   ).toBeVisible();
-  await page.goto("/ecards");
+  await page.goto("/instructor/shop");
   await expect(page).toHaveURL(LOGIN_URL);
 });
 

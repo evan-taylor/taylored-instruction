@@ -1,9 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import Stripe from "stripe";
-import {
-  registrationIsLive,
-  registrationStripeKey,
-} from "../shared/registration/environment";
+import type Stripe from "stripe";
+import { registrationIsLive } from "../shared/registration/environment";
 import {
   type CustomerDetails,
   completeCustomer,
@@ -12,11 +9,10 @@ import {
   type InvoiceOrganizations,
   normalizeEmail,
 } from "../shared/stripe-customer";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   type ActionCtx,
-  action,
   internalMutation,
   internalQuery,
   type QueryCtx,
@@ -332,19 +328,3 @@ export async function stripeCustomerFor(
   await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   return await stripeCustomerFor(ctx, client, details, polls - 1);
 }
-
-/** The signed-in person's own Customer, for the eCard checkout routes. */
-export const signedInCustomer = action({
-  args: {},
-  returns: v.string(),
-  handler: async (ctx): Promise<string> => {
-    const profile = await ctx.runQuery(api.profiles.getProfile, {});
-    if (!profile?.email) {
-      throw new ConvexError("Sign in to buy eCards");
-    }
-    const client = new Stripe(registrationStripeKey(), {
-      apiVersion: "2026-09-30.endive",
-    });
-    return await stripeCustomerFor(ctx, client, { email: profile.email });
-  },
-});

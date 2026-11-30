@@ -414,9 +414,9 @@ export function IndependentSessions() {
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button href="/ecards" size="sm" variant="secondary">
+          <Button href="/instructor/shop" size="sm" variant="secondary">
             <CreditCard aria-hidden="true" className="h-4 w-4" />
-            Purchase eCards
+            Instructor shop
           </Button>
           <Button
             disabled={!courses.length}

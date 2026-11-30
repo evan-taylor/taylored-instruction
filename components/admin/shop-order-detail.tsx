@@ -558,6 +558,93 @@ function TrackingCard({ order, report }: { order: Order; report: Report }) {
   );
 }
 
+function StaffDeliveryCard({
+  order,
+  report,
+}: {
+  order: Order;
+  report: Report;
+}) {
+  const markDelivered = useMutation(api.shopAdmin.markStaffDelivered);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const manual = order.lines.filter((line) => line.kind === "manual");
+  if (!(order.paidAt && manual.length)) {
+    return null;
+  }
+  const delivered = order.staffDelivery;
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Delivered by staff</CardTitle>
+          <CardDescription>
+            Assign these by hand, such as eCards in the AHA portal, then mark
+            them delivered. That emails the buyer.
+          </CardDescription>
+        </div>
+        {delivered ? (
+          <Badge tone="success">Delivered</Badge>
+        ) : (
+          <Badge tone="attention">To deliver</Badge>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <ul className="space-y-1 text-slate-700">
+          {manual.map((line) => (
+            <li key={line.variantId}>
+              <span className="tabular-nums">{line.quantity}</span> ×{" "}
+              {line.title}
+              {line.variantTitle ? ` (${line.variantTitle})` : ""}
+            </li>
+          ))}
+        </ul>
+        {delivered ? (
+          <p className="text-slate-500">
+            Delivered {formatDateTime(delivered.at)}
+            {delivered.note ? `: ${delivered.note}` : ""}
+          </p>
+        ) : (
+          <form
+            className="space-y-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setError("");
+              setSaving(true);
+              try {
+                await markDelivered({ id: order._id, note: note || undefined });
+                report("Marked delivered and emailed the buyer.", "success");
+              } catch (failure) {
+                setError(errorText(failure));
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            <Field hint="Optional. Included in the buyer's email." label="Note">
+              {(p) => (
+                <TextArea
+                  {...p}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Your eCards are in your AHA Atlas account."
+                  rows={2}
+                  value={note}
+                />
+              )}
+            </Field>
+            <Button disabled={saving} size="sm" type="submit">
+              <PackageCheck aria-hidden="true" className="h-4 w-4" />
+              Mark delivered
+            </Button>
+            <ResultNotice message={error} tone="danger" />
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function CodesCard({ codes }: { codes: Detail["codes"] }) {
   if (!codes.length) {
     return null;
@@ -979,6 +1066,7 @@ export function ShopOrderDetail({ id }: { id: Id<"shopOrders"> }) {
             order={order}
             report={report}
           />
+          <StaffDeliveryCard order={order} report={report} />
           <CodesCard codes={detail.codes} />
           <RefundsCard detail={detail} report={report} />
         </div>

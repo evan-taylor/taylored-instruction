@@ -180,6 +180,14 @@ const nextConfig = {
     return [
       ...shopifyRedirects,
 
+      // eCards moved into the instructor shop.
+      {
+        source: "/ecards/:path*",
+        destination: "/instructor/shop",
+        permanent: true,
+      },
+      { source: "/ecards", destination: "/instructor/shop", permanent: true },
+
       // Canonical host redirect: www -> apex.
       {
         source: "/:path*",

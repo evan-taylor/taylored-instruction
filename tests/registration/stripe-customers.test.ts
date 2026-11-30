@@ -1,9 +1,6 @@
 import { convexTest } from "convex-test";
-import { NextRequest } from "next/server";
 import Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { POST as cartCheckout } from "../../app/api/create-cart-checkout/route";
-import { POST as ecardCheckout } from "../../app/api/create-checkout-session/route";
 import { api, internal } from "../../convex/_generated/api";
 import schema from "../../convex/schema";
 import { ADMIN_EMAILS } from "../../shared/adminEmails";
@@ -199,15 +196,6 @@ vi.mock("stripe", async (original) => {
   }
   return { default: FakeStripe };
 });
-const signedIn = vi.hoisted(() => ({
-  customer: "cus_signed_in" as string | null,
-}));
-vi.mock("@/lib/signed-in-customer", () => ({
-  signedInCustomer: async () => {
-    await Promise.resolve();
-    return signedIn.customer;
-  },
-}));
 vi.mock("@/lib/posthog", () => ({ default: () => null }));
 vi.mock("@/instrumentation", () => ({
   flushPostHogLogs: async () => {
@@ -241,7 +229,6 @@ beforeEach(() => {
   stripe.onList = undefined;
   stripe.voided.length = 0;
   stripe.beforeFinalize = undefined;
-  signedIn.customer = "cus_signed_in";
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -698,62 +685,6 @@ describe("Invoice billing details", () => {
     };
     await expect(invoice(f)).rejects.toThrow("Void this invoice");
     expect(stripe.voided).toEqual(["in_1"]);
-  });
-});
-
-describe("eCard checkout Customers", () => {
-  const request = (url: string, body: Params) =>
-    new NextRequest(url, { method: "POST", body: JSON.stringify(body) });
-  it("passes the signed-in account's Customer on single and cart eCard checkouts", async () => {
-    const single = await ecardCheckout(
-      request("https://site.example.test/api/create-checkout-session", {
-        priceId: "price_1",
-        email: "someone.else@example.test",
-        quantity: 2,
-        metadata: {},
-      })
-    );
-    expect(single.status).toBe(200);
-    const cart = await cartCheckout(
-      request("https://site.example.test/api/create-cart-checkout", {
-        lineItems: [{ price: "price_1", quantity: 1 }],
-        metadata: {},
-      })
-    );
-    expect(cart.status).toBe(200);
-    expect(stripe.sessions).toHaveLength(2);
-    for (const session of stripe.sessions) {
-      expect(session).toMatchObject({
-        customer: "cus_signed_in",
-        customer_update: { address: "auto", name: "auto" },
-        automatic_tax: { enabled: true },
-      });
-      expect(session).not.toHaveProperty("customer_email");
-    }
-  });
-  it("refuses eCard checkout without a signed-in account", async () => {
-    signedIn.customer = null;
-    const response = await cartCheckout(
-      request("https://site.example.test/api/create-cart-checkout", {
-        lineItems: [{ price: "price_1", quantity: 1 }],
-        metadata: {},
-      })
-    );
-    expect(response.status).toBe(401);
-    expect(stripe.sessions).toHaveLength(0);
-  });
-  it("finds the Customer for the account's own email, shared with registration", async () => {
-    const f = await fixture();
-    await expect(
-      f.t.action(api.registrationCustomers.signedInCustomer, {})
-    ).rejects.toThrow("Sign in");
-    const ecard = await f.adminClient.action(
-      api.registrationCustomers.signedInCustomer,
-      {}
-    );
-    const session = await checkout(f, ADMIN_EMAILS[0]);
-    expect(session?.customer).toBe(ecard);
-    expect(stripe.created).toHaveLength(1);
   });
 });
 

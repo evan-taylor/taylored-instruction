@@ -24,7 +24,6 @@ import type * as mcp from "../mcp.js";
 import type * as migration from "../migration.js";
 import type * as notifications from "../notifications.js";
 import type * as onboarding from "../onboarding.js";
-import type * as products from "../products.js";
 import type * as profiles from "../profiles.js";
 import type * as registration from "../registration.js";
 import type * as registrationAttendees from "../registrationAttendees.js";
@@ -90,7 +89,6 @@ declare const fullApi: ApiFromModules<{
   migration: typeof migration;
   notifications: typeof notifications;
   onboarding: typeof onboarding;
-  products: typeof products;
   profiles: typeof profiles;
   registration: typeof registration;
   registrationAttendees: typeof registrationAttendees;

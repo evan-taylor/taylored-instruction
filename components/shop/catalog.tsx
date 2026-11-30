@@ -26,15 +26,19 @@ export function priceLabel(minCents: number, maxCents: number) {
 function ProductTile({
   product,
   eager,
+  basePath,
 }: {
   product: ProductCard;
   eager: boolean;
+  basePath: string;
 }) {
   return (
     <li>
       <Link
         className="group block rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4"
-        href={productPath(product.slug)}
+        href={
+          basePath ? `${basePath}/${product.slug}` : productPath(product.slug)
+        }
       >
         <div className="relative aspect-square overflow-hidden rounded-xl bg-white outline outline-1 outline-black/5 -outline-offset-1">
           {product.image ? (
@@ -74,7 +78,14 @@ function ProductTile({
   );
 }
 
-export function ProductGrid({ products }: { products: ProductCard[] }) {
+export function ProductGrid({
+  products,
+  basePath = "",
+}: {
+  products: ProductCard[];
+  /** Where product links point when not the public shop. */
+  basePath?: string;
+}) {
   if (!products.length) {
     return (
       <div className="rounded-xl border border-slate-200 border-dashed px-6 py-16 text-center">
@@ -88,7 +99,12 @@ export function ProductGrid({ products }: { products: ProductCard[] }) {
   return (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4">
       {products.map((product, index) => (
-        <ProductTile eager={index < 4} key={product.id} product={product} />
+        <ProductTile
+          basePath={basePath}
+          eager={index < 4}
+          key={product.id}
+          product={product}
+        />
       ))}
     </ul>
   );

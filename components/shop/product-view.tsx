@@ -233,8 +233,11 @@ function initialPicks(product: ShopProduct) {
 const KIND_NOTE = {
   physical:
     "Ships to US addresses. Shipping is charged separately after we order it.",
-  keycode: "Delivered by email as an online access code after payment.",
+  keycode:
+    "Delivered by email after payment as an online access code or download.",
   file: "Download link emailed after payment.",
+  manual:
+    "Our staff deliver this by hand after payment, usually within one business day.",
 } as const;
 
 export function ProductView({

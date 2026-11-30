@@ -34,8 +34,8 @@ export default function InstructorApprovalEmail({
       <PrimaryButton href={`${baseUrl}/login`}>Sign in</PrimaryButton>
       <Paragraph>
         After signing in, head to the{" "}
-        <TextLink href={`${baseUrl}/ecards`}>eCards page</TextLink> to buy
-        certification cards for your students.
+        <TextLink href={`${baseUrl}/instructor/shop`}>instructor shop</TextLink>{" "}
+        to buy certification cards for your students.
       </Paragraph>
       <Paragraph>
         Welcome aboard,
