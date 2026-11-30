@@ -618,8 +618,9 @@ function RefundsCard({ detail, report }: { detail: Detail; report: Report }) {
         <Button
           disabled={!(order.paidAt && refundable)}
           onClick={() => {
-            setPayment("items");
-            setCents(remaining(detail, "items"));
+            const next = remaining(detail, "items") > 0 ? "items" : "shipping";
+            setPayment(next);
+            setCents(remaining(detail, next));
             setReason("");
             setOpen(true);
           }}
