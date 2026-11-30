@@ -23,6 +23,12 @@ crons.interval(
   internal.shopFulfillment.expireCheckouts
 );
 crons.interval(
+  "Settle inventory for started classes",
+  { minutes: 15 },
+  internal.inventory.settleStarted,
+  { state: "held", cursor: null }
+);
+crons.interval(
   "Retry shop refunds",
   { minutes: 5 },
   internal.shopFulfillment.retryRefunds

@@ -108,7 +108,9 @@ export const registrationTables = {
     ),
     /** Physical materials: refuse a new registration when that stock is out. */
     blockWhenOut: v.optional(v.boolean()),
-  }).index("by_hovnId", ["hovnId"]),
+  })
+    .index("by_hovnId", ["hovnId"])
+    .index("by_inventoryProductId", ["inventory.productId"]),
   registrationCodes: defineTable({
     materialId: v.id("registrationMaterials"),
     url: v.string(),

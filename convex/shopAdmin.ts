@@ -5,6 +5,7 @@ import {
 import { ConvexError, type Infer, v } from "convex/values";
 import { doc } from "convex-helpers/validators";
 import {
+  BATCH,
   cents,
   csv,
   formatMoney,
@@ -375,6 +376,65 @@ async function recordStockEdits(
   }, Promise.resolve());
 }
 
+/**
+ * Refuses an edit that would stop counting a variant registration materials
+ * draw from: removing it, turning off its stock tracking, or making the
+ * product non-physical.
+ */
+async function keepInventoryLinks(
+  ctx: MutationCtx,
+  existing: Doc<"shopProducts">,
+  kind: Doc<"shopProducts">["kind"],
+  variants: { id: string; stock?: number }[]
+) {
+  const dropped = existing.variants.filter((old) => {
+    const next = variants.find((variant) => variant.id === old.id);
+    return (
+      old.stock !== undefined &&
+      (kind !== "physical" || next?.stock === undefined)
+    );
+  });
+  if (!dropped.length) {
+    return;
+  }
+  const materials = await ctx.db
+    .query("registrationMaterials")
+    .withIndex("by_inventoryProductId", (q) =>
+      q.eq("inventory.productId", existing._id)
+    )
+    .take(BATCH);
+  const inUse = await Promise.all(
+    dropped.map(async (variant) => {
+      const linked = materials.find(
+        (material) => material.inventory?.variantId === variant.id
+      );
+      if (linked) {
+        return linked.title;
+      }
+      const [held, short] = await Promise.all(
+        (["held", "short"] as const).map((state) =>
+          ctx.db
+            .query("inventoryHolds")
+            .withIndex("by_productId_and_variantId_and_state", (q) =>
+              q
+                .eq("productId", existing._id)
+                .eq("variantId", variant.id)
+                .eq("state", state)
+            )
+            .first()
+        )
+      );
+      return held || short ? "upcoming registrations" : null;
+    })
+  );
+  const reason = inUse.find(Boolean);
+  if (reason) {
+    throw new ConvexError(
+      `Keep tracking stock for this item: ${reason} counts from it. Change the link on the Inventory page first.`
+    );
+  }
+}
+
 export const saveProduct = mutation({
   args: {
     id: v.optional(v.id("shopProducts")),
@@ -397,6 +457,7 @@ export const saveProduct = mutation({
         existing.variants,
         stockSeen ?? []
       );
+      await keepInventoryLinks(ctx, existing, fields.kind, variants);
       const before = (variantId: string) =>
         existing.variants.find((variant) => variant.id === variantId);
       await ctx.db.patch(id, {

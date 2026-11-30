@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
-import { api } from "../../convex/_generated/api";
+import { api, internal } from "../../convex/_generated/api";
 import schema from "../../convex/schema";
 import { ADMIN_EMAILS } from "../../shared/adminEmails";
 import { agreement } from "./fixtures/policy";
@@ -340,6 +340,108 @@ describe("Unified physical inventory", () => {
       kind: "adjustment",
       delta: 16,
     });
+  });
+
+  it("settles units once the class date passes, so a later cancellation keeps them", async () => {
+    const f = await fixture();
+    await reserve(f);
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.session, { firstStart: Date.now() - 1000 })
+    );
+    await f.t.mutation(internal.inventory.settleStarted, {
+      state: "held",
+      cursor: null,
+    });
+    expect((await holds(f)).map((hold) => hold.state)).toEqual(["consumed"]);
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.session, {
+        state: "canceled",
+        firstStart: Date.now() + DAY,
+      })
+    );
+    const seat = await onlySeat(f);
+    await f.admin.mutation(api.registrationOperations.cancelSeat, {
+      seatId: seat._id,
+      reason: "Session canceled afterwards",
+      notify: false,
+    });
+    expect(await stockOf(f)).toBe(4);
+    const data = await f.admin.query(api.inventory.items, {});
+    expect(data.items[0]).toMatchObject({ reserved: 0, available: 4 });
+  });
+
+  it("carries a handed-out item through a transfer without taking another unit", async () => {
+    const f = await fixture();
+    await reserve(f);
+    const entitlement = await f.t.run((ctx) =>
+      ctx.db.query("registrationEntitlements").first()
+    );
+    if (!entitlement) {
+      throw new Error("Missing entitlement");
+    }
+    await f.admin.mutation(api.registrationOperations.fulfillPhysical, {
+      entitlementId: entitlement._id,
+    });
+    const later = await f.t.run(async (ctx) => {
+      const session = await ctx.db.get(f.session);
+      if (!session) {
+        throw new Error("Missing session");
+      }
+      const { _id, _creationTime, ...rest } = session;
+      return ctx.db.insert("registrationSessions", {
+        ...rest,
+        code: "bls-later",
+        reserved: 0,
+        firstStart: rest.firstStart + 7 * DAY,
+        lastEnd: rest.lastEnd + 7 * DAY,
+        meetings: rest.meetings.map((meeting) => ({
+          ...meeting,
+          start: meeting.start + 7 * DAY,
+          end: meeting.end + 7 * DAY,
+        })),
+      });
+    });
+    const seat = await onlySeat(f);
+    const moved = await f.admin.mutation(api.registrationTransfers.transfer, {
+      seatId: seat._id,
+      sessionId: later,
+      choice: "keep",
+      reason: "Schedule change",
+      requestKey: crypto.randomUUID(),
+    });
+    expect(await stockOf(f)).toBe(4);
+    const after = await holds(f);
+    expect(after.map((hold) => [hold.seatId, hold.state])).toEqual([
+      [moved.seatId, "consumed"],
+    ]);
+  });
+
+  it("refuses to stop tracking a variant a material counts from", async () => {
+    const f = await fixture();
+    const product = await f.t.run((ctx) => ctx.db.get(f.product));
+    if (!product) {
+      throw new Error("Missing product");
+    }
+    const {
+      _id,
+      _creationTime,
+      archived,
+      sortOrder,
+      updatedAt,
+      shopify,
+      ...input
+    } = product;
+    await expect(
+      f.admin.mutation(api.shopAdmin.saveProduct, {
+        ...input,
+        id: _id,
+        variants: input.variants.map((variant) => ({
+          ...variant,
+          stock: undefined,
+        })),
+      })
+    ).rejects.toThrow("Keep tracking stock");
+    expect(await stockOf(f)).toBe(5);
   });
 
   it("keeps inventory admin-only", async () => {

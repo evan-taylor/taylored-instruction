@@ -75,7 +75,9 @@ product. Admin → Shop → Inventory lists each tracked item with:
 - The low-stock alert level, "Our cost", and the on-hand value at cost.
 
 A product is listed in the shop only when "Visible in the shop" is on. An
-inventory-only item stays hidden and can have no price.
+inventory-only item stays hidden and can have no price. The product editor
+refuses to remove a variant, turn off its stock tracking, or change its type
+while a registration material or an upcoming attendee counts from it.
 
 **Registration materials.** A physical registration material links to one
 inventory item. A seat takes one unit for every linked material it includes,
@@ -84,8 +86,9 @@ reserved, the same way shop checkout holds stock. The unit comes back when the
 seat stops owing it before class starts: an abandoned or expired checkout, a
 canceled registration (with or without a refund), or a material removed from
 the registration. Once the class has started, or staff record the handoff, the unit
-has left storage and is never given back. A transfer carries its units to the
-new seat. Add-ons bought after registration take their unit when they're paid.
+has left storage and is never given back; every 15 minutes a scheduled job marks
+units for classes whose date has passed as used. A transfer carries set-aside
+and handed-out items to the new seat, so it never takes a second unit. Add-ons bought after registration take their unit when they're paid.
 
 When none are left, registration still succeeds. The attendee's item is marked
 short, staff get an "Out of stock" email, and the dashboard lists it with

@@ -1468,6 +1468,7 @@ export const propagate = internalMutation({
             ],
           },
         });
+        await syncSeatInventory(ctx, seat._id);
       }
     }, Promise.resolve());
     if (!page.isDone) {

@@ -4,6 +4,7 @@ import { ADMIN_EMAILS } from "../shared/adminEmails";
 import { BATCH, cents } from "../shared/registration/domain";
 import { slugify } from "../shared/shop/domain";
 import { inventoryMovementKind } from "../shared/shop/validators";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalMutation,
@@ -15,6 +16,7 @@ import {
 import {
   adjustStock,
   recordMovement,
+  settleStartedHolds,
   syncSeatInventory,
   upcoming,
 } from "./inventoryHelpers";
@@ -42,7 +44,11 @@ function itemName(product: Doc<"shopProducts">, variantId: string) {
   return label ? `${product.title} (${label})` : product.title;
 }
 
-/** Units set aside for classes still ahead, and attendees still waiting on one. */
+/**
+ * Units set aside for classes still ahead, and attendees still waiting on one.
+ * Holds for classes that already happened are settled on a schedule, so every
+ * held or short hold here is still outstanding.
+ */
 async function reservations(
   ctx: QueryCtx,
   productId: Id<"shopProducts">,
@@ -57,11 +63,8 @@ async function reservations(
           .eq("variantId", variantId)
           .eq("state", state)
       )
-      .take(SEAT_CAP);
-    const ahead = await Promise.all(
-      holds.map(async (hold) => upcoming(ctx, await ctx.db.get(hold.seatId)))
-    );
-    return ahead.filter(Boolean).length;
+      .collect();
+    return holds.length;
   };
   const [reserved, short] = await Promise.all([count("held"), count("short")]);
   return { reserved, short };
@@ -432,20 +435,71 @@ async function link(
   variantId: string
 ) {
   await ctx.db.patch(material._id, { inventory: { productId, variantId } });
-  const owed = await ctx.db
+  await backfill(ctx, material._id, null);
+}
+
+/** Sets units aside for one page of attendees owed a material, then the next. */
+async function backfill(
+  ctx: MutationCtx,
+  materialId: Id<"registrationMaterials">,
+  cursor: string | null
+) {
+  const page = await ctx.db
     .query("registrationEntitlements")
     .withIndex("by_materialId_and_state_and_paidAt", (q) =>
-      q.eq("materialId", material._id).eq("state", "pending")
+      q.eq("materialId", materialId).eq("state", "pending")
     )
-    .take(SEAT_CAP);
-  await owed.reduce(async (before, entitlement) => {
+    .paginate({ cursor, numItems: BATCH });
+  await page.page.reduce(async (before, entitlement) => {
     await before;
     const seat = await ctx.db.get(entitlement.seatId);
     if (seat && (await upcoming(ctx, seat))) {
       await syncSeatInventory(ctx, seat._id);
     }
   }, Promise.resolve());
+  if (!page.isDone) {
+    await ctx.scheduler.runAfter(0, internal.inventory.backfillHolds, {
+      materialId,
+      cursor: page.continueCursor,
+    });
+  }
 }
+
+export const backfillHolds = internalMutation({
+  args: {
+    materialId: v.id("registrationMaterials"),
+    cursor: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await backfill(ctx, args.materialId, args.cursor);
+    return null;
+  },
+});
+
+/** Settles holds for classes whose date has passed, a page at a time. */
+export const settleStarted = internalMutation({
+  args: {
+    state: v.union(v.literal("held"), v.literal("short")),
+    cursor: v.union(v.string(), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const page = await settleStartedHolds(ctx, args.state, args.cursor);
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.inventory.settleStarted, {
+        state: args.state,
+        cursor: page.continueCursor,
+      });
+    } else if (args.state === "held") {
+      await ctx.scheduler.runAfter(0, internal.inventory.settleStarted, {
+        state: "short",
+        cursor: null,
+      });
+    }
+    return null;
+  },
+});
 
 /** Starts counting an untracked variant at the number staff entered. */
 async function startCount(

@@ -59,7 +59,6 @@ type Report = (message: string) => void;
 
 const WHOLE = /^-?\d+$/;
 const EXPORT_PAGE = 200;
-const EXPORT_PAGES = 50;
 
 const KIND_LABELS: Record<InventoryMovementKind, string> = {
   "shop-sale": "Shop sale",
@@ -147,18 +146,15 @@ export function Inventory() {
   const exportMovements = async () => {
     setExporting(true);
     try {
-      const read = async (
-        cursor: string | null,
-        pages: number
-      ): Promise<Movement[]> => {
+      const read = async (cursor: string | null): Promise<Movement[]> => {
         const result = await convex.query(api.inventory.movements, {
           paginationOpts: { cursor, numItems: EXPORT_PAGE },
         });
-        return result.isDone || pages <= 1
+        return result.isDone
           ? result.page
-          : [...result.page, ...(await read(result.continueCursor, pages - 1))];
+          : [...result.page, ...(await read(result.continueCursor))];
       };
-      const rows = await read(null, EXPORT_PAGES);
+      const rows = await read(null);
       save(`inventory-movements-${new Date().toISOString().slice(0, 10)}.csv`, [
         ["When", "Item", "SKU", "Change", "Available after", "Why", "By"],
         ...rows.map((row) => [

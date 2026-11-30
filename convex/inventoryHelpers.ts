@@ -110,15 +110,16 @@ export async function recordMovement(
   }
 }
 
-/** Whether a seat's class has started, so a unit set aside for it is gone. */
+/**
+ * Whether a seat's class date has passed, so a unit set aside for it is gone.
+ * A session canceled after its date still counts: the class already used it.
+ */
 async function classStarted(
   ctx: QueryCtx,
   seat: Doc<"registrationSeats"> | null
 ) {
   const session = seat?.sessionId ? await ctx.db.get(seat.sessionId) : null;
-  return Boolean(
-    session && session.state !== "canceled" && session.firstStart <= Date.now()
-  );
+  return Boolean(session && session.firstStart <= Date.now());
 }
 
 /** The class is still ahead, or the seat has no class and the item is owed. */
@@ -275,10 +276,15 @@ async function fillShortages(
         .eq("state", "short")
     )
     .take(BATCH);
-  await short.reduce(async (before, hold) => {
-    await before;
-    if (!(await upcoming(ctx, await ctx.db.get(hold.seatId)))) {
-      return;
+  const outOfStock = await short.reduce(async (before, hold) => {
+    if (await before) {
+      return true;
+    }
+    const seat = await ctx.db.get(hold.seatId);
+    const owed = seat?.state === "held" || seat?.state === "active";
+    if (!(owed && (await upcoming(ctx, seat)))) {
+      await ctx.db.patch(hold._id, { state: "released", at: Date.now() });
+      return false;
     }
     const moved = await adjustStock(
       ctx,
@@ -286,28 +292,100 @@ async function fillShortages(
       -1,
       { kind: "registration", seatId: hold.seatId, note: "Filled a shortage" }
     );
-    if (moved.length) {
-      await ctx.db.patch(hold._id, { state: "held", at: Date.now() });
+    if (!moved.length) {
+      return true;
     }
-  }, Promise.resolve());
+    await ctx.db.patch(hold._id, { state: "held", at: Date.now() });
+    return false;
+  }, Promise.resolve(false));
+  if (!outOfStock && short.length === BATCH) {
+    await fillShortages(ctx, productId, variantId);
+  }
 }
 
-/** A transferred attendee keeps the items already set aside for them. */
+/**
+ * A transferred attendee keeps the items set aside for them and the items they
+ * already have, so the new seat never takes a second unit of either. A unit
+ * set aside for a class that already happened was used by that class.
+ */
 export async function moveHolds(
   ctx: MutationCtx,
   from: Id<"registrationSeats">,
   to: Id<"registrationSeats">
 ) {
-  const holds = await ctx.db
-    .query("inventoryHolds")
-    .withIndex("by_seatId", (q) => q.eq("seatId", from))
-    .take(BATCH);
+  const [source, holds, entitlements] = await Promise.all([
+    ctx.db.get(from),
+    ctx.db
+      .query("inventoryHolds")
+      .withIndex("by_seatId", (q) => q.eq("seatId", from))
+      .take(BATCH),
+    ctx.db
+      .query("registrationEntitlements")
+      .withIndex("by_seatId", (q) => q.eq("seatId", from))
+      .take(BATCH),
+  ]);
+  const started = await classStarted(ctx, source);
   await Promise.all(
     holds
-      .filter((hold) => hold.state === "held" || hold.state === "short")
-      .map((hold) => ctx.db.patch(hold._id, { seatId: to }))
+      .filter((hold) => hold.state !== "released")
+      .map((hold) =>
+        ctx.db.patch(hold._id, {
+          seatId: to,
+          ...(started && hold.state === "held"
+            ? { state: "consumed" as const, at: Date.now() }
+            : {}),
+        })
+      )
+  );
+  const handedOut = entitlements.filter(
+    (e) =>
+      e.kind === "physical" &&
+      e.state === "fulfilled" &&
+      !holds.some((hold) => hold.materialId === e.materialId)
+  );
+  await Promise.all(
+    handedOut.map(async (entitlement) => {
+      const material = await ctx.db.get(entitlement.materialId);
+      if (!material?.inventory) {
+        return;
+      }
+      await ctx.db.insert("inventoryHolds", {
+        seatId: to,
+        materialId: material._id,
+        ...material.inventory,
+        state: "consumed",
+        at: Date.now(),
+      });
+    })
   );
   await syncSeatInventory(ctx, to);
+}
+
+/**
+ * Units set aside for a class whose date has passed have been used, and
+ * attendees still short for it no longer need one. Runs on a schedule so a
+ * later cancellation, date change, or transfer can't give those units back.
+ */
+export async function settleStartedHolds(
+  ctx: MutationCtx,
+  state: "held" | "short",
+  cursor: string | null
+) {
+  const page = await ctx.db
+    .query("inventoryHolds")
+    .withIndex("by_state", (q) => q.eq("state", state))
+    .paginate({ cursor, numItems: BATCH });
+  await Promise.all(
+    page.page.map(async (hold) => {
+      if (await classStarted(ctx, await ctx.db.get(hold.seatId))) {
+        await ctx.db.patch(hold._id, {
+          state: state === "held" ? "consumed" : "released",
+          at: Date.now(),
+        });
+      }
+    })
+  );
+  return page;
 }
 
 /** Staff handed the item over, so its unit has left storage. */
