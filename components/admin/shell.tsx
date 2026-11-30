@@ -16,6 +16,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Package,
+  Receipt,
   Ticket,
   Users,
   X,
@@ -62,6 +64,13 @@ const NAV: { group?: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: "Shop",
+    items: [
+      { label: "Orders", href: "/admin/shop/orders", icon: Receipt },
+      { label: "Products", href: "/admin/shop", icon: Package },
+    ],
+  },
+  {
     group: "Setup",
     items: [
       { label: "Instructors", href: "/admin/instructors", icon: GraduationCap },
@@ -94,6 +103,15 @@ function isActive(pathname: string, href: string) {
   return href === "/admin"
     ? pathname === "/admin"
     : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+const NAV_HREFS = NAV.flatMap((section) => section.items.map((i) => i.href));
+
+/** The most specific nav entry for the page, so /admin/shop/orders is not also Products. */
+function activeHref(pathname: string) {
+  return NAV_HREFS.filter((href) => isActive(pathname, href)).sort(
+    (a, b) => b.length - a.length
+  )[0];
 }
 
 function NavLink({
@@ -141,6 +159,7 @@ function NavGroups({
   pathname: string;
   attentionCount: number;
 }) {
+  const current = activeHref(pathname);
   return (
     <div className="space-y-6">
       {NAV.map((section) => (
@@ -154,7 +173,7 @@ function NavGroups({
             {section.items.map((item) => (
               <li key={item.href}>
                 <NavLink
-                  active={isActive(pathname, item.href)}
+                  active={item.href === current}
                   count={item.badge === "attention" ? attentionCount : 0}
                   item={item}
                 />
