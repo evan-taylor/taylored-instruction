@@ -199,7 +199,6 @@ export function CartView() {
       });
       window.location.assign(url);
     } catch (caught) {
-      request.current = null;
       setError(errorText(caught));
       setSubmitting(false);
     }

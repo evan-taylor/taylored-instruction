@@ -111,7 +111,7 @@ export const checkout = action({
           success_url: `${base}/shop/order?session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: `${base}/shop/cart?canceled=${encodeURIComponent(args.requestKey)}`,
         },
-        { idempotencyKey: `shop:${order._id}` }
+        { idempotencyKey: `shop:${order._id}:${order.expires}` }
       );
       assertRegistrationPaymentMode(session.livemode);
       if (!session.url) {

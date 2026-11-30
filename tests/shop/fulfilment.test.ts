@@ -21,6 +21,7 @@ const stripe = vi.hoisted(() => ({
   invoiceStatus: "open",
   refundStatus: "succeeded",
   refundThrow: undefined as "before" | "after" | undefined,
+  sessionError: undefined as string | undefined,
   created: [] as {
     id: string;
     amount: number;
@@ -60,6 +61,11 @@ vi.mock("stripe", async (original) => {
       sessions: {
         expire: (id: string) => ({ id, status: "expired" }),
         create: (params: Params) => {
+          if (stripe.sessionError) {
+            throw new actual.default.errors.StripeAPIError({
+              message: stripe.sessionError,
+            });
+          }
           stripe.sessions.push(params);
           const id = `cs_shop_${stripe.sessions.length}`;
           return {
@@ -168,6 +174,7 @@ beforeEach(() => {
   stripe.invoiceStatus = "open";
   stripe.refundStatus = "succeeded";
   stripe.refundThrow = undefined;
+  stripe.sessionError = undefined;
   stripe.created.length = 0;
   stripe.customerUpdates.length = 0;
 });
@@ -545,6 +552,30 @@ describe("shop stock", () => {
       requestKey: untracked.order.requestKey,
     });
     expect(await manikinStock(f)).toBe(5);
+  });
+
+  it("retries a checkout Stripe failed to open with the same request", async () => {
+    const f = await setup();
+    const items = [{ productId: f.manikin, variantId: "single", quantity: 2 }];
+    const requestKey = crypto.randomUUID();
+    const attempt = () =>
+      f.t.action(api.shopCheckout.checkout, {
+        items,
+        email: "buyer@example.test",
+        name: "Pat Buyer",
+        requestKey,
+        shippingConsent: true,
+      });
+    stripe.sessionError = "Stripe is down";
+    await expect(attempt()).rejects.toThrow();
+    expect(await manikinStock(f)).toBe(5);
+    stripe.sessionError = undefined;
+    const { url } = await attempt();
+    expect(url).toContain("checkout.stripe.test");
+    expect(await manikinStock(f)).toBe(3);
+    const again = await attempt();
+    expect(again.url).toBe(url);
+    expect(await manikinStock(f)).toBe(3);
   });
 
   it("applies stock edits as a change from what the editor last saw", async () => {

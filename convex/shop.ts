@@ -405,7 +405,11 @@ export const createOrder = internalMutation({
     if (existing?.status === "checkout" && existing.expires > Date.now()) {
       return existing._id;
     }
-    if (existing) {
+    const failedSetup =
+      existing?.status === "expired" &&
+      !existing.stripeSession &&
+      existing.paidAt === undefined;
+    if (existing && !failedSetup) {
       throw new ConvexError(
         "This checkout already finished. Refresh the cart."
       );
@@ -435,6 +439,16 @@ export const createOrder = internalMutation({
     }
     const now = Date.now();
     const held = await adjustStock(ctx, lines, -1);
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        lines,
+        subtotal: lineTotal(lines),
+        status: "checkout",
+        expires: now + SHOP_CHECKOUT_MINUTES * 60_000,
+        heldStock: held.length ? held : undefined,
+      });
+      return existing._id;
+    }
     return await ctx.db.insert("shopOrders", {
       number: await nextOrderNumber(ctx),
       email: purchaser,
