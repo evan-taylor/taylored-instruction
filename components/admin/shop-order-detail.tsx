@@ -862,7 +862,7 @@ function ActivityCard({ activity }: { activity: Detail["activity"] }) {
                   {activityLabel(entry.action.replace(SHOP_PREFIX, ""))}
                 </p>
                 {entry.detail ? (
-                  <p className="text-slate-600">
+                  <p className="break-words text-slate-600">
                     {activityDetail(entry.detail)}
                   </p>
                 ) : null}
