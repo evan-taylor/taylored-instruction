@@ -55,6 +55,7 @@ import {
   type StaffCertificate,
   StaffCertificateUpload,
 } from "./staff-certificate-upload";
+import { WhatToBring } from "./what-to-bring";
 
 type AttendanceStatus = Doc<"registrationAttendance">["status"];
 type Seat = Doc<"registrationSeats"> & {
@@ -988,6 +989,7 @@ export function InstructorRoster({
   const body = (
     <>
       <ResultNotice message={message} />
+      <WhatToBring sessionId={sessionId} />
       <Card>
         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <Field className="w-full sm:max-w-sm" label="Search loaded attendees">

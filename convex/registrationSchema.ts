@@ -102,6 +102,12 @@ export const registrationTables = {
     taxCode: v.optional(v.string()),
     /** Keycode materials only: every session loads its own bank of links. */
     perSession: v.optional(v.boolean()),
+    /** Physical materials: the shop variant whose stock is this item's count. */
+    inventory: v.optional(
+      v.object({ productId: v.id("shopProducts"), variantId: v.string() })
+    ),
+    /** Physical materials: refuse a new registration when that stock is out. */
+    blockWhenOut: v.optional(v.boolean()),
   }).index("by_hovnId", ["hovnId"]),
   registrationCodes: defineTable({
     materialId: v.id("registrationMaterials"),

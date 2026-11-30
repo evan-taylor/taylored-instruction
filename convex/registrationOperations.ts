@@ -21,6 +21,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, mutation, query } from "./_generated/server";
+import { consumeHolds, syncSeatInventory } from "./inventoryHelpers";
 import { cancelCharge } from "./registrationBillingLedger";
 import {
   staffCertificateStatus,
@@ -1106,6 +1107,7 @@ async function cancelOne(
       .filter((e) => e.state === "pending")
       .map((e) => ctx.db.patch(e._id, { state: "canceled" }))
   );
+  await syncSeatInventory(ctx, seat._id);
   if (args.notify) {
     await enqueue(ctx, {
       key: `cancel:${seat._id}`,
@@ -2133,6 +2135,7 @@ export const fulfillPhysical = mutation({
       throw new ConvexError("This material is not awaiting fulfillment");
     }
     await ctx.db.patch(entitlement._id, { state: "fulfilled" });
+    await consumeHolds(ctx, seat._id, entitlement.materialId);
     await audit(
       ctx,
       actor.userId,

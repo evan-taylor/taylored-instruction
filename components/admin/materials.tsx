@@ -496,7 +496,7 @@ function MaterialEditor({
           hint={
             material
               ? "Kind is immutable once a material exists."
-              : "PDFs are stored and served from your portal; shared links are the same URL for everyone; keycode inventories hand each student a unique link; physical items are fulfilled by staff."
+              : "PDFs are stored and served from your portal; shared links are the same URL for everyone; keycode inventories hand each student a unique link; physical items are handed out by staff and counted on the Inventory page."
           }
           label="Kind"
           required

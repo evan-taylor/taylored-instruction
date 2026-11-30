@@ -20,7 +20,8 @@ unit. Coming back from Checkout to the cart closes the Stripe session and frees
 its stock, and a cron gives back stock from checkouts Stripe never reported on.
 Only units actually taken from a tracked count are given back. Stock
 typed into the product editor applies as a change from the count the editor
-loaded, so saving a product doesn't undo holds or sales made meanwhile.
+loaded, so saving a product doesn't undo holds or sales made meanwhile, and is
+logged as an adjustment in the inventory movement log.
 Product URLs can't be `cart`, `order` or `category`, which are shop pages.
 
 | Kind | Checkout | Fulfilment |
@@ -60,6 +61,62 @@ never revenue. Cost counts every unit sold, refunded or not, because we
 usually bought it already. Shipping collected is shown apart from profit
 because we charge what the carrier charged us. Any unknown cost makes that
 order's, product's or total profit unknown.
+
+## Physical inventory
+
+Every physical item has one count, kept on a tracked variant of a physical shop
+product. Admin → Shop → Inventory lists each tracked item with:
+
+- **On hand**: what should be in storage, available plus reserved.
+- **Reserved**: units set aside for attendees of classes that haven't started
+  (or, for a course without sessions, until the item is handed over).
+- **Available**: what's left for new registrations and shop orders.
+- **Short**: upcoming attendees who registered when none were left.
+- The low-stock alert level, "Our cost", and the on-hand value at cost.
+
+A product is listed in the shop only when "Visible in the shop" is on. An
+inventory-only item stays hidden and can have no price.
+
+**Registration materials.** A physical registration material links to one
+inventory item. A seat takes one unit for every linked material it includes,
+whether it's included in the course or a paid add-on, as soon as the seat is
+reserved, the same way shop checkout holds stock. The unit comes back when the
+seat stops owing it before class starts: an abandoned or expired checkout, a
+canceled registration (with or without a refund), or a material removed from
+the registration. Once the class has started, or staff record the handoff, the unit
+has left storage and is never given back. A transfer carries its units to the
+new seat. Add-ons bought after registration take their unit when they're paid.
+
+When none are left, registration still succeeds. The attendee's item is marked
+short, staff get an "Out of stock" email, and the dashboard lists it with
+low stock. The next units that come back or arrive go to short attendees of
+upcoming classes first, oldest first. A material can instead stop new public
+registrations while its item is out ("Stop new registrations when it's out of
+stock"), off by default; admin registrations are never blocked.
+
+**Movement log.** Every change is logged with its reason: shop sale, shop
+checkout released, registration, cancellation, received, damaged or lost, count
+correction (with a required note), and starting count. Staff record received
+and damaged stock and corrections from the item's menu. Both the stock list and
+the movement log export to CSV. Staff get a low-stock email when available
+stock falls to the item's alert level.
+
+**What to bring.** The session roster shows instructors and staff the physical
+items each paid attendee gets, totals to bring, what's already handed out, and
+anything out of stock.
+
+**Setting up existing materials.** Under "Registration materials" on the
+Inventory page, each unlinked physical material has "Set up inventory":
+
+1. Count what's in storage.
+2. Either create a new inventory item from the material, with its cost and
+   whether to sell it in the shop, or link it to an existing physical shop
+   product. Enter the count as "In storage now".
+3. Paid attendees of upcoming classes who are owed the item get a unit set
+   aside from that count right away, so available drops by that many.
+4. Set the low-stock alert level from the item's menu, and turn on "Stop new
+   registrations when it's out of stock" only where a class can't run without
+   the item.
 
 ## Staff-created orders
 

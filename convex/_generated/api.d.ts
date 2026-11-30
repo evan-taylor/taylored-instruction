@@ -20,6 +20,8 @@ import type * as emailPreferences from "../emailPreferences.js";
 import type * as http from "../http.js";
 import type * as instructorCertifications from "../instructorCertifications.js";
 import type * as instructorInvitations from "../instructorInvitations.js";
+import type * as inventory from "../inventory.js";
+import type * as inventoryHelpers from "../inventoryHelpers.js";
 import type * as mcp from "../mcp.js";
 import type * as migration from "../migration.js";
 import type * as notifications from "../notifications.js";
@@ -87,6 +89,8 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   instructorCertifications: typeof instructorCertifications;
   instructorInvitations: typeof instructorInvitations;
+  inventory: typeof inventory;
+  inventoryHelpers: typeof inventoryHelpers;
   mcp: typeof mcp;
   migration: typeof migration;
   notifications: typeof notifications;

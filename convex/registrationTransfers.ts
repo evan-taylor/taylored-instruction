@@ -11,6 +11,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
+import { moveHolds } from "./inventoryHelpers";
 import { moveCharge } from "./registrationBillingLedger";
 import { audit, offering, settle, staff } from "./registrationHelpers";
 import { allocateRefund } from "./registrationRefundAllocation";
@@ -341,6 +342,7 @@ export const transfer = mutation({
         .filter((e) => e.state === "pending")
         .map((e) => ctx.db.patch(e._id, { state: "canceled" }))
     );
+    await moveHolds(ctx, source._id, seatId);
     await queueTransferRefund(
       ctx,
       source,

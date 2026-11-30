@@ -6,6 +6,7 @@ import { shopOrderStatus, variantTitle } from "../shared/shop/domain";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { activeAlignment } from "./aligned";
+import { adjustStock } from "./inventoryHelpers";
 import { audit, enqueue, nextCode } from "./registrationHelpers";
 
 /** Signed-in instructors and aligned instructors may buy instructor-only items. */
@@ -116,60 +117,15 @@ export function shippingNoticeKey(orderId: Id<"shopOrders">, at: number) {
   return `shop-shipping-amount:${orderId}:${at}`;
 }
 
-type StockLine = {
-  productId: Id<"shopProducts">;
-  variantId: string;
-  quantity: number;
-};
-
-/**
- * Moves tracked stock: -1 holds it when checkout opens, +1 gives it back when
- * the checkout ends unpaid. Returns the units it actually moved, so an
- * untracked variant is never given back stock it didn't hold. Tracked stock
- * never goes below zero.
- */
-export async function adjustStock(
-  ctx: MutationCtx,
-  lines: StockLine[],
-  direction: 1 | -1
-) {
-  const productIds = [...new Set(lines.map((line) => line.productId))];
-  const moved = await Promise.all(
-    productIds.map(async (productId) => {
-      const found = await ctx.db.get(productId);
-      if (!found) {
-        return [];
-      }
-      const ordered = lines.filter((line) => line.productId === productId);
-      const changes: StockLine[] = [];
-      const variants = found.variants.map((variant) => {
-        const count = ordered
-          .filter((line) => line.variantId === variant.id)
-          .reduce((sum, line) => sum + line.quantity, 0);
-        if (variant.stock === undefined || count === 0) {
-          return variant;
-        }
-        const stock = Math.max(0, variant.stock + direction * count);
-        changes.push({
-          productId,
-          variantId: variant.id,
-          quantity: Math.abs(stock - variant.stock),
-        });
-        return { ...variant, stock };
-      });
-      await ctx.db.patch(found._id, { variants });
-      return changes;
-    })
-  );
-  return moved.flat().filter((line) => line.quantity > 0);
-}
-
 /** Gives back the stock an unpaid checkout was holding. */
 export async function releaseStock(ctx: MutationCtx, order: Doc<"shopOrders">) {
   if (!order.heldStock || order.paidAt !== undefined) {
     return;
   }
-  await adjustStock(ctx, order.heldStock, 1);
+  await adjustStock(ctx, order.heldStock, 1, {
+    kind: "shop-release",
+    orderId: order._id,
+  });
   await ctx.db.patch(order._id, { heldStock: undefined });
 }
 

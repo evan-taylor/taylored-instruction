@@ -150,7 +150,8 @@ export function AdminDashboard() {
     summary.pendingRefunds +
     summary.overdueInvoices +
     summary.newGroupRequests +
-    summary.lowStock.length;
+    summary.lowStock.length +
+    summary.lowInventory.length;
   return (
     <div className="space-y-8">
       <PageHeader
@@ -347,9 +348,14 @@ export function AdminDashboard() {
                   href="/admin/materials"
                   label="Keycode inventories running low"
                 />
+                <AttentionRow
+                  count={summary.lowInventory.length}
+                  href="/admin/shop/inventory"
+                  label="Physical items low or short"
+                />
               </ul>
             )}
-            {summary.lowStock.length ? (
+            {summary.lowStock.length + summary.lowInventory.length ? (
               <div className="mt-2 border-slate-100 border-t px-3 pt-3">
                 <p className="mb-1 flex items-center gap-1.5 font-medium text-slate-600 text-xs">
                   <AlertTriangle
@@ -364,6 +370,18 @@ export function AdminDashboard() {
                       <span className="truncate text-slate-800">{m.title}</span>
                       <span className="text-slate-500 tabular-nums">
                         {pluralize(m.available, "code")}
+                      </span>
+                    </li>
+                  ))}
+                  {summary.lowInventory.map((item) => (
+                    <li className="flex justify-between gap-2" key={item.id}>
+                      <span className="truncate text-slate-800">
+                        {item.title}
+                      </span>
+                      <span className="text-slate-500 tabular-nums">
+                        {item.short
+                          ? `${item.short} short`
+                          : `${item.available} left`}
                       </span>
                     </li>
                   ))}

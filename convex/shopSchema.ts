@@ -2,6 +2,8 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import {
+  inventoryHoldState,
+  inventoryMovementKind,
   orderLine,
   productFields,
   shippingAddress,
@@ -177,4 +179,41 @@ export const shopTables = {
     type: v.string(),
     at: v.number(),
   }).index("by_eventId", ["eventId"]),
+  /** Every change to a tracked variant's stock, newest last. */
+  inventoryMovements: defineTable({
+    productId: v.id("shopProducts"),
+    variantId: v.string(),
+    kind: inventoryMovementKind,
+    delta: v.number(),
+    /** Available stock right after this movement. */
+    stock: v.number(),
+    orderId: v.optional(v.id("shopOrders")),
+    seatId: v.optional(v.id("registrationSeats")),
+    actor: v.optional(v.string()),
+    note: v.optional(v.string()),
+    at: v.number(),
+  })
+    .index("by_at", ["at"])
+    .index("by_productId_and_variantId_and_at", [
+      "productId",
+      "variantId",
+      "at",
+    ]),
+  /** One physical registration material owed to one attendee. */
+  inventoryHolds: defineTable({
+    seatId: v.id("registrationSeats"),
+    materialId: v.id("registrationMaterials"),
+    /** Where the unit came from, kept so a release returns it there. */
+    productId: v.id("shopProducts"),
+    variantId: v.string(),
+    state: inventoryHoldState,
+    at: v.number(),
+  })
+    .index("by_seatId", ["seatId"])
+    .index("by_state", ["state"])
+    .index("by_productId_and_variantId_and_state", [
+      "productId",
+      "variantId",
+      "state",
+    ]),
 };

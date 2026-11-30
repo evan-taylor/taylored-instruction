@@ -9,11 +9,11 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { adjustStock } from "./inventoryHelpers";
 import { audit, enqueue } from "./registrationHelpers";
 import schema from "./schema";
 import { orderDownloads } from "./shop";
 import {
-  adjustStock,
   cancelShopEmail,
   fillShopCodes,
   itemSummary,
@@ -366,7 +366,10 @@ async function trackPaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
  */
 export async function settlePaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
   if (!order.heldStock) {
-    const taken = await adjustStock(ctx, order.lines, -1);
+    const taken = await adjustStock(ctx, order.lines, -1, {
+      kind: "shop-sale",
+      orderId: order._id,
+    });
     await ctx.db.patch(order._id, {
       heldStock: taken.length ? taken : undefined,
     });

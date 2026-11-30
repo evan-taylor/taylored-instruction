@@ -22,9 +22,9 @@ import {
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, query } from "./_generated/server";
+import { adjustStock } from "./inventoryHelpers";
 import { portalEmail, rate } from "./registrationHelpers";
 import {
-  adjustStock,
   imageUrls,
   instructorAccess,
   paidTotal,
@@ -485,8 +485,11 @@ export const createOrder = internalMutation({
       );
     }
     const now = Date.now();
-    const held = await adjustStock(ctx, lines, -1);
     if (existing) {
+      const held = await adjustStock(ctx, lines, -1, {
+        kind: "shop-sale",
+        orderId: existing._id,
+      });
       await ctx.db.patch(existing._id, {
         lines,
         subtotal: lineTotal(lines),
@@ -496,7 +499,7 @@ export const createOrder = internalMutation({
       });
       return existing._id;
     }
-    return await ctx.db.insert("shopOrders", {
+    const id = await ctx.db.insert("shopOrders", {
       number: await nextOrderNumber(ctx),
       email: purchaser,
       name,
@@ -513,11 +516,18 @@ export const createOrder = internalMutation({
           ? { statement: args.shippingConsent, at: now }
           : undefined,
       waitingCodes: 0,
-      heldStock: held.length ? held : undefined,
       refunded: 0,
       refundReserved: 0,
       analytics: boundedAnalytics(args.analytics),
     });
+    const held = await adjustStock(ctx, lines, -1, {
+      kind: "shop-sale",
+      orderId: id,
+    });
+    if (held.length) {
+      await ctx.db.patch(id, { heldStock: held });
+    }
+    return id;
   },
 });
 

@@ -23,6 +23,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
+import { adjustStock, recordMovement } from "./inventoryHelpers";
 import { audit, staff } from "./registrationHelpers";
 import schema from "./schema";
 import {
@@ -221,7 +222,7 @@ function validateVariant(
   variant: ProductInput["variants"][number]
 ) {
   cents(variant.cents);
-  if (variant.cents <= 0) {
+  if (variant.cents <= 0 && (input.active || input.kind !== "physical")) {
     throw new ConvexError("Prices must be more than $0.00");
   }
   if (variant.options.length !== input.options.length) {
@@ -327,6 +328,53 @@ function liveStock(
   });
 }
 
+/**
+ * Applies stock typed into the product editor through the movement log, so
+ * the count, its history, and attendees waiting on a short item stay in step.
+ */
+async function recordStockEdits(
+  ctx: MutationCtx,
+  productId: Id<"shopProducts">,
+  before: Doc<"shopProducts">["variants"],
+  after: Doc<"shopProducts">["variants"],
+  actor: string
+) {
+  const note = "Edited on the product page";
+  await after.reduce(async (previous, variant) => {
+    await previous;
+    const old = before.find((item) => item.id === variant.id)?.stock;
+    if (variant.stock === undefined || old === variant.stock) {
+      return;
+    }
+    const product = await ctx.db.get(productId);
+    if (!product) {
+      return;
+    }
+    if (old === undefined) {
+      await recordMovement(
+        ctx,
+        product,
+        variant.id,
+        { before: 0, after: variant.stock },
+        { kind: "starting-count", actor, note, at: Date.now() }
+      );
+      return;
+    }
+    await adjustStock(
+      ctx,
+      [
+        {
+          productId,
+          variantId: variant.id,
+          quantity: Math.abs(variant.stock - old),
+        },
+      ],
+      variant.stock > old ? 1 : -1,
+      { kind: "adjustment", actor, note }
+    );
+  }, Promise.resolve());
+}
+
 export const saveProduct = mutation({
   args: {
     id: v.optional(v.id("shopProducts")),
@@ -344,15 +392,31 @@ export const saveProduct = mutation({
       if (!existing) {
         throw new ConvexError("Product not found");
       }
+      const variants = liveStock(
+        fields.variants,
+        existing.variants,
+        stockSeen ?? []
+      );
+      const before = (variantId: string) =>
+        existing.variants.find((variant) => variant.id === variantId);
       await ctx.db.patch(id, {
         ...fields,
-        variants: liveStock(
-          fields.variants,
-          existing.variants,
-          stockSeen ?? []
-        ),
+        variants: variants.map((variant) => {
+          const old = before(variant.id);
+          const lowStock = variant.lowStock ?? old?.lowStock;
+          return old?.stock === undefined || variant.stock === undefined
+            ? { ...variant, lowStock }
+            : { ...variant, lowStock, stock: old.stock };
+        }),
         updatedAt: Date.now(),
       });
+      await recordStockEdits(
+        ctx,
+        id,
+        existing.variants,
+        variants,
+        actor.userId
+      );
       await audit(ctx, actor.userId, "shop-product-updated", id, fields.title);
       return id;
     }
@@ -367,6 +431,7 @@ export const saveProduct = mutation({
       sortOrder: (last?.sortOrder ?? 0) + 1,
       updatedAt: Date.now(),
     });
+    await recordStockEdits(ctx, created, [], fields.variants, actor.userId);
     await audit(
       ctx,
       actor.userId,

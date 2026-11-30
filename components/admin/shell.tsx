@@ -21,6 +21,7 @@ import {
   Receipt,
   Ticket,
   Users,
+  Warehouse,
   X,
 } from "lucide-react";
 import Image from "next/image";
@@ -69,6 +70,7 @@ const NAV: { group?: string; items: NavItem[] }[] = [
     items: [
       { label: "Orders", href: "/admin/shop/orders", icon: Receipt },
       { label: "Products", href: "/admin/shop", icon: Package },
+      { label: "Inventory", href: "/admin/shop/inventory", icon: Warehouse },
       { label: "Profit", href: "/admin/shop/profit", icon: ChartColumn },
     ],
   },
