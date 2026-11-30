@@ -215,14 +215,25 @@ export function itemSummary(lines: Doc<"shopOrders">["lines"]) {
 }
 
 /** Keycode products draw from a shared keycode pool, never a session bank. */
-export async function keycodePool(
+/** A shared keycode pool, a PDF, or a link: what a material product can sell. */
+export function sellableMaterial(material: Doc<"registrationMaterials">) {
+  if (material.kind === "keycode") {
+    return !material.perSession;
+  }
+  if (material.kind === "pdf" || material.kind === "link") {
+    return Boolean(material.storageId || material.url);
+  }
+  return false;
+}
+
+export async function materialForSale(
   ctx: QueryCtx,
   materialId: Id<"registrationMaterials"> | undefined
 ) {
   const material = materialId ? await ctx.db.get(materialId) : null;
-  if (material?.kind !== "keycode" || material.perSession) {
+  if (!(material && !material.archived && sellableMaterial(material))) {
     throw new ConvexError(
-      "Choose a keycode material that uses one shared pool"
+      "Choose a keycode pool, PDF, or link material from Materials"
     );
   }
   return material;
@@ -270,9 +281,15 @@ async function assignShopCode(
  * registration students waiting on the same pool. Each order that received
  * codes gets one email listing them.
  */
+/**
+ * Fills pending shop grants from the pool in paid order and emails each
+ * buyer their new codes. `quiet` is an order being paid right now: its
+ * codes go in the receipt instead of an email of their own.
+ */
 export async function fillShopCodes(
   ctx: MutationCtx,
-  materialId: Id<"registrationMaterials">
+  materialId: Id<"registrationMaterials">,
+  quiet?: Id<"shopOrders">
 ) {
   if (await registrationWaiting(ctx, materialId)) {
     return 0;
@@ -299,7 +316,9 @@ export async function fillShopCodes(
     ]);
   }
   await Promise.all(
-    [...filled].map(([orderId, ready]) => codesReady(ctx, orderId, ready))
+    [...filled].map(([orderId, ready]) =>
+      codesReady(ctx, orderId, ready, orderId === quiet)
+    )
   );
   return count;
 }
@@ -307,7 +326,8 @@ export async function fillShopCodes(
 async function codesReady(
   ctx: MutationCtx,
   orderId: Id<"shopOrders">,
-  ready: Doc<"shopCodeGrants">[]
+  ready: Doc<"shopCodeGrants">[],
+  quiet: boolean
 ) {
   const order = await ctx.db.get(orderId);
   if (!order) {
@@ -320,6 +340,9 @@ async function codesReady(
   const waiting = grants.filter((grant) => grant.state === "pending").length;
   await ctx.db.patch(order._id, { waitingCodes: waiting });
   await refreshStatus(ctx, order._id);
+  if (quiet) {
+    return;
+  }
   const delivered = grants.filter((grant) => grant.state === "ready").length;
   const codes = ready.map((grant) => `- ${grant.title}: ${grant.url}`);
   await shopEmail(

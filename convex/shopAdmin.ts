@@ -27,9 +27,11 @@ import { audit, staff } from "./registrationHelpers";
 import schema from "./schema";
 import {
   imageUrls,
-  keycodePool,
+  itemSummary,
+  materialForSale,
   paidTotal,
   refreshStatus,
+  sellableMaterial,
   shippingNoticeKey,
   shopEmail,
   waiveShippingCharge,
@@ -98,26 +100,70 @@ export const productDetail = query({
   },
 });
 
-/** Shared keycode pools a keycode product can draw from. */
-export const keycodePools = query({
+/**
+ * Registration materials a material product can sell: shared keycode pools,
+ * PDFs, and links. Keycode pools show the same levels as Materials, plus who
+ * is waiting, so a shop sale never quietly starves a registered student.
+ */
+export const shopMaterials = query({
   args: {},
   returns: v.array(
     v.object({
       id: v.id("registrationMaterials"),
       title: v.string(),
-      available: v.number(),
+      kind: v.union(v.literal("keycode"), v.literal("pdf"), v.literal("link")),
+      defaultPrice: v.optional(v.number()),
+      available: v.optional(v.number()),
+      studentsWaiting: v.optional(v.number()),
+      shopWaiting: v.optional(v.number()),
     })
   ),
   handler: async (ctx) => {
     await admin(ctx);
-    const materials = await ctx.db.query("registrationMaterials").collect();
-    return materials
-      .filter((m) => m.kind === "keycode" && !m.perSession && !m.archived)
-      .map((m) => ({
-        id: m._id,
-        title: m.title,
-        available: m.availableCount ?? 0,
-      }));
+    const materials = (
+      await ctx.db.query("registrationMaterials").collect()
+    ).filter((m) => !m.archived && sellableMaterial(m));
+    return await Promise.all(
+      materials.map(async (m) => {
+        const kind = m.kind as "keycode" | "pdf" | "link";
+        if (kind !== "keycode") {
+          return {
+            id: m._id,
+            title: m.title,
+            kind,
+            defaultPrice: m.defaultPrice,
+          };
+        }
+        const [students, shop] = await Promise.all([
+          ctx.db
+            .query("registrationEntitlements")
+            .withIndex(
+              "by_materialId_and_sessionId_and_state_and_paidAt",
+              (q) =>
+                q
+                  .eq("materialId", m._id)
+                  .eq("sessionId", undefined)
+                  .eq("state", "pending")
+            )
+            .take(1000),
+          ctx.db
+            .query("shopCodeGrants")
+            .withIndex("by_materialId_and_state_and_paidAt", (q) =>
+              q.eq("materialId", m._id).eq("state", "pending")
+            )
+            .take(1000),
+        ]);
+        return {
+          id: m._id,
+          title: m.title,
+          kind,
+          defaultPrice: m.defaultPrice,
+          available: m.availableCount ?? 0,
+          studentsWaiting: students.length,
+          shopWaiting: shop.length,
+        };
+      })
+    );
   },
 });
 
@@ -181,6 +227,9 @@ function validateVariant(
   if (variant.options.length !== input.options.length) {
     throw new ConvexError("Each variant needs one value per option");
   }
+  if (variant.costCents !== undefined) {
+    cents(variant.costCents);
+  }
   if (variant.stock !== undefined && !Number.isSafeInteger(variant.stock)) {
     throw new ConvexError("Stock must be a whole number");
   }
@@ -228,7 +277,7 @@ async function validateProduct(
     throw new ConvexError("Choose an existing category");
   }
   if (input.kind === "keycode") {
-    await keycodePool(ctx, input.materialId);
+    await materialForSale(ctx, input.materialId);
   }
   if (input.kind === "file") {
     const url = input.file?.url?.trim();
@@ -518,6 +567,7 @@ export const orderCounts = query({
   handler: async (ctx) => {
     await admin(ctx);
     const statuses = [
+      "invoiced",
       "paid",
       "awaiting_shipping",
       "shipped",
@@ -603,7 +653,9 @@ export const chargeShipping = mutation({
         "Shipping is already charged, waived, or in progress"
       );
     }
-    if (!(order.stripeCustomerId && order.paymentMethod)) {
+    if (
+      !(order.stripeCustomerId && (order.paymentMethod || order.staffCreated))
+    ) {
       throw new ConvexError(
         "No saved card on this order. Waive shipping or contact the buyer."
       );
@@ -627,7 +679,9 @@ export const chargeShipping = mutation({
       `Shipping for order ${order.number}: ${formatMoney(args.cents)}`,
       [
         `We've ordered your items from our distributor. Shipping for order ${order.number} is ${formatMoney(args.cents)}, plus any sales tax that applies.`,
-        "As agreed at checkout, we're charging it to the card you used. You'll get a receipt once the charge goes through.",
+        order.paymentMethod
+          ? "As agreed at checkout, we're charging it to the card you used. You'll get a receipt once the charge goes through."
+          : "You'll get a separate email with a secure link to pay it.",
       ].join("\n")
     );
     await audit(
@@ -755,6 +809,49 @@ export const markDelivered = mutation({
   },
 });
 
+/** Staff delivered the hand-delivered items, such as eCards assigned in AHA. */
+export const markStaffDelivered = mutation({
+  args: { id: v.id("shopOrders"), note: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const actor = await admin(ctx);
+    const order = await ctx.db.get(args.id);
+    const manual = order?.lines.filter((line) => line.kind === "manual") ?? [];
+    if (!(order?.paidAt && manual.length)) {
+      throw new ConvexError("This order has nothing for staff to deliver");
+    }
+    if (order.staffDelivery) {
+      throw new ConvexError("Already marked delivered");
+    }
+    const note = args.note?.trim().slice(0, 1000) || undefined;
+    await ctx.db.patch(order._id, {
+      staffDelivery: { at: Date.now(), actor: actor.userId, note },
+    });
+    await refreshStatus(ctx, order._id);
+    await shopEmail(
+      ctx,
+      order,
+      `shop-delivered:${order._id}`,
+      `Order ${order.number} is delivered`,
+      [
+        `We've delivered these items from order ${order.number}:`,
+        itemSummary(manual),
+        note ?? "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+    await audit(
+      ctx,
+      actor.userId,
+      "shop-staff-delivered",
+      order._id,
+      note ?? ""
+    );
+    return null;
+  },
+});
+
 export const saveNotes = mutation({
   args: { id: v.id("shopOrders"), notes: v.string() },
   returns: v.null(),
@@ -842,6 +939,8 @@ export const requestRefund = mutation({
 const STATUS_LABELS: Record<Doc<"shopOrders">["status"], string> = {
   checkout: "Checkout open",
   expired: "Expired",
+  invoiced: "Invoiced",
+  voided: "Voided",
   paid: "Paid",
   awaiting_shipping: "Awaiting shipping charge",
   shipped: "Shipped",

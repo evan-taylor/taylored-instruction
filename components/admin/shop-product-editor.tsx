@@ -47,6 +47,7 @@ import { TaxCodeSelect } from "@/components/ui/tax-code-select";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import { formatMoney, parseDollars } from "@/shared/registration/domain";
 import { EmailBody } from "@/shared/registration/email-body";
 import { slugify, variantTitle } from "@/shared/shop/domain";
 import type { ProductKind } from "@/shared/shop/validators";
@@ -65,6 +66,8 @@ type VariantDraft = {
   id: string;
   options: string[];
   cents: number;
+  /** What we pay per unit, in dollars; blank when unknown. Admin-only. */
+  cost: string;
   sku: string;
   stock: string;
   /** Stock the editor last loaded or saved; edits apply as a change from it. */
@@ -99,8 +102,10 @@ const KIND_HINTS: Record<ProductKind, string> = {
   physical:
     "Shipped to the buyer. Shipping is charged to their card after you order from the distributor.",
   keycode:
-    "Each unit sends one code from a shared keycode pool as soon as the order is paid.",
+    "Sold from a registration material: each unit sends a code from the shared keycode pool, or the material's PDF or link, as soon as the order is paid.",
   file: "Buyers get a download or link in their receipt and account.",
+  manual:
+    "Staff deliver it by hand after payment, like AHA eCards. We email you to deliver it and the buyer when it's done.",
 };
 
 const newKey = () => crypto.randomUUID().slice(0, 8);
@@ -187,6 +192,7 @@ function syncVariants(options: OptionDraft[], variants: VariantDraft[]) {
       id: `v-${newKey()}`,
       options: combo,
       cents: similar?.cents ?? fallbackCents,
+      cost: similar?.cost ?? "",
       sku: "",
       stock: "",
       image: similar?.image,
@@ -214,7 +220,14 @@ function emptyDraft(): Draft {
     images: [],
     options: [],
     variants: [
-      { id: `v-${newKey()}`, options: [], cents: 0, sku: "", stock: "" },
+      {
+        id: `v-${newKey()}`,
+        options: [],
+        cents: 0,
+        cost: "",
+        sku: "",
+        stock: "",
+      },
     ],
     taxCode: "",
     active: true,
@@ -243,6 +256,10 @@ function draftFrom(product: Product): Draft {
     })),
     variants: product.variants.map((variant) => ({
       ...variant,
+      cost:
+        variant.costCents === undefined
+          ? ""
+          : (variant.costCents / 100).toFixed(2),
       sku: variant.sku ?? "",
       stock: variant.stock === undefined ? "" : String(variant.stock),
       stockSeen: variant.stock,
@@ -299,6 +316,7 @@ function toInput(draft: Draft) {
       id: variant.id,
       options: variant.options,
       cents: variant.cents,
+      costCents: variant.cost.trim() ? parseDollars(variant.cost) : undefined,
       sku: variant.sku.trim() || undefined,
       stock: stockOf(draft, variant),
       image: variant.image,
@@ -316,6 +334,15 @@ function toInput(draft: Draft) {
   };
 }
 
+function validCost(text: string) {
+  try {
+    parseDollars(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Problems the server would reject, caught before the round trip. */
 function problem(draft: Draft) {
   if (
@@ -325,6 +352,9 @@ function problem(draft: Draft) {
   }
   if (draft.variants.some((v) => v.cents <= 0)) {
     return "Every price must be more than $0.00.";
+  }
+  if (draft.variants.some((v) => v.cost.trim() && !validCost(v.cost))) {
+    return "Our cost must be a dollar amount, or blank if unknown.";
   }
   if (
     draft.kind === "physical" &&
@@ -655,6 +685,34 @@ function VariantImageSelect({
   );
 }
 
+function CostInput({
+  value,
+  onChange,
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500 text-sm">
+        $
+      </span>
+      <TextInput
+        {...props}
+        autoComplete="off"
+        className="pl-7 tabular-nums"
+        inputMode="decimal"
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Unknown"
+        value={value}
+      />
+    </div>
+  );
+}
+
+const COST_HINT = "What we pay. Only admins see it; blank means unknown.";
+
 function PricingCard({
   draft,
   update,
@@ -692,13 +750,22 @@ function PricingCard({
       </CardHeader>
       <CardContent className="space-y-5">
         {single ? (
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Price" required>
               {(p) => (
                 <MoneyInput
                   {...p}
                   onChange={(cents) => setVariant(single.id, { cents })}
                   value={single.cents}
+                />
+              )}
+            </Field>
+            <Field hint={COST_HINT} label="Our cost">
+              {(p) => (
+                <CostInput
+                  {...p}
+                  onChange={(cost) => setVariant(single.id, { cost })}
+                  value={single.cost}
                 />
               )}
             </Field>
@@ -817,11 +884,12 @@ function PricingCard({
         ) : null}
 
         {draft.options.length ? (
-          <Table className="min-w-[680px]">
+          <Table className="min-w-[820px]">
             <THead>
               <tr>
                 <TH>Variant</TH>
                 <TH className="w-36">Price</TH>
+                <TH className="w-36">Our cost</TH>
                 <TH className="w-36">SKU</TH>
                 {physical ? <TH className="w-32">Stock</TH> : null}
                 <TH className="w-44">Image</TH>
@@ -840,6 +908,13 @@ function PricingCard({
                         aria-label={`Price for ${name}`}
                         onChange={(cents) => setVariant(variant.id, { cents })}
                         value={variant.cents}
+                      />
+                    </TD>
+                    <TD>
+                      <CostInput
+                        aria-label={`Our cost for ${name}`}
+                        onChange={(cost) => setVariant(variant.id, { cost })}
+                        value={variant.cost}
                       />
                     </TD>
                     <TD>
@@ -1012,6 +1087,42 @@ function FileDelivery({
   );
 }
 
+type ShopMaterial = FunctionReturnType<
+  typeof api.shopAdmin.shopMaterials
+>[number];
+
+function MaterialLevels({ pool }: { pool: ShopMaterial }) {
+  if (pool.kind !== "keycode") {
+    return (
+      <>
+        Buyers get this {pool.kind === "pdf" ? "PDF" : "link"} in their receipt
+        and account.
+        {pool.defaultPrice
+          ? ` Default price ${formatMoney(pool.defaultPrice)}.`
+          : ""}
+      </>
+    );
+  }
+  const waiting = (pool.studentsWaiting ?? 0) + (pool.shopWaiting ?? 0);
+  return (
+    <>
+      <span className="tabular-nums">{pool.available}</span> codes left
+      {waiting ? (
+        <>
+          , <span className="tabular-nums">{pool.studentsWaiting}</span>{" "}
+          students and <span className="tabular-nums">{pool.shopWaiting}</span>{" "}
+          shop orders waiting
+        </>
+      ) : null}
+      . Students and shop buyers share this pool; add codes in{" "}
+      <Link className="underline" href="/admin/materials">
+        Materials &amp; keycodes
+      </Link>
+      .
+    </>
+  );
+}
+
 function DeliveryCard({
   draft,
   update,
@@ -1021,7 +1132,7 @@ function DeliveryCard({
   update: (patch: Partial<Draft>) => void;
   onError: (message: string) => void;
 }) {
-  const pools = useQuery(api.shopAdmin.keycodePools);
+  const pools = useQuery(api.shopAdmin.shopMaterials);
   const pool = pools?.find((p) => p.id === draft.materialId);
   return (
     <Card>
@@ -1032,7 +1143,7 @@ function DeliveryCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        <fieldset className="grid gap-2 sm:grid-cols-3">
+        <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="sr-only">Product type</legend>
           {(Object.keys(KIND_LABELS) as ProductKind[]).map((kind) => (
             <label
@@ -1059,17 +1170,10 @@ function DeliveryCard({
           <Field
             hint={
               pool ? (
-                <>
-                  <span className="tabular-nums">{pool.available}</span> codes
-                  left. Add codes in{" "}
-                  <Link className="underline" href="/admin/materials">
-                    Materials &amp; keycodes
-                  </Link>
-                  .
-                </>
+                <MaterialLevels pool={pool} />
               ) : (
                 <>
-                  Pools are shared keycode materials from{" "}
+                  Choose a keycode pool, PDF, or link from{" "}
                   <Link className="underline" href="/admin/materials">
                     Materials &amp; keycodes
                   </Link>
@@ -1077,27 +1181,36 @@ function DeliveryCard({
                 </>
               )
             }
-            label="Keycode pool"
+            label="Material"
             required
           >
             {(p) => (
               <Select
                 {...p}
                 disabled={pools === undefined}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const picked = pools?.find((m) => m.id === e.target.value);
+                  const price = picked?.defaultPrice;
                   update({
-                    materialId: (e.target.value ||
-                      undefined) as Draft["materialId"],
-                  })
-                }
+                    materialId: picked?.id,
+                    variants:
+                      price && draft.variants.every((v) => v.cents === 0)
+                        ? draft.variants.map((v) => ({ ...v, cents: price }))
+                        : draft.variants,
+                  });
+                }}
                 value={draft.materialId ?? ""}
               >
                 <option value="">
-                  {pools === undefined ? "Loading pools…" : "Choose a pool"}
+                  {pools === undefined
+                    ? "Loading materials…"
+                    : "Choose a material"}
                 </option>
                 {pools?.map((option) => (
                   <option key={option.id} value={option.id}>
-                    {option.title} ({option.available} available)
+                    {option.kind === "keycode"
+                      ? `${option.title} (${option.available} codes left)`
+                      : `${option.title} (${option.kind === "pdf" ? "PDF" : "link"})`}
                   </option>
                 ))}
               </Select>
@@ -1285,7 +1398,7 @@ function ProductForm({
                 {(p) => (
                   <div className="flex items-stretch">
                     <span className="inline-flex items-center rounded-l-md border border-slate-300 border-r-0 bg-slate-50 px-3 text-slate-500 text-sm">
-                      /shop/
+                      {draft.instructorsOnly ? "/instructor/shop/" : "/shop/"}
                     </span>
                     <TextInput
                       {...p}

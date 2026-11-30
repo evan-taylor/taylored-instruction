@@ -210,9 +210,13 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
   const [cents, setCents] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const savedCard = Boolean(order.stripeCustomerId && order.paymentMethod);
+  const invoiceLater = Boolean(
+    order.stripeCustomerId && !order.paymentMethod && order.staffCreated
+  );
+  const chargeable = savedCard || invoiceLater;
   return (
     <div className="space-y-4">
-      {savedCard ? null : (
+      {chargeable ? null : (
         <Notice tone="warning">
           No card was saved at checkout, so shipping can't be charged. Waive it
           or contact the buyer.
@@ -228,18 +232,27 @@ function ShippingCharge({ order, report }: { order: Order; report: Report }) {
         <Field className="w-40" label="Shipping cost">
           {(p) => <MoneyInput {...p} onChange={setCents} value={cents} />}
         </Field>
-        <Button disabled={!savedCard || cents <= 0} size="sm" type="submit">
-          Charge shipping
+        <Button disabled={!chargeable || cents <= 0} size="sm" type="submit">
+          {invoiceLater ? "Invoice shipping" : "Charge shipping"}
         </Button>
         <WaiveShipping order={order} report={report} />
       </form>
       <p className="text-slate-500 text-xs">
-        Charging emails the buyer the amount, then charges the card saved at
-        checkout plus any sales tax.
+        {invoiceLater
+          ? "This staff order has no saved card, so the buyer is emailed the amount and a Stripe invoice to pay it plus any sales tax."
+          : "Charging emails the buyer the amount, then charges the card saved at checkout plus any sales tax."}
       </p>
       <ConfirmDialog
-        confirmLabel={`Charge ${formatMoney(cents)}`}
-        description={`${order.name} gets an email with the amount, then the card from checkout is charged ${formatMoney(cents)} plus tax.`}
+        confirmLabel={
+          invoiceLater
+            ? `Invoice ${formatMoney(cents)}`
+            : `Charge ${formatMoney(cents)}`
+        }
+        description={
+          invoiceLater
+            ? `${order.name} gets an email with the amount and a link to pay ${formatMoney(cents)} plus tax.`
+            : `${order.name} gets an email with the amount, then the card from checkout is charged ${formatMoney(cents)} plus tax.`
+        }
         onClose={() => setConfirm(false)}
         onConfirm={async () => {
           await charge({ id: order._id, cents });
@@ -305,8 +318,10 @@ function PaymentLinkSent({ order, report }: { order: Order; report: Report }) {
   return (
     <div className="space-y-2">
       <p className="text-slate-600">
-        The buyer was emailed a payment page because the saved card couldn't be
-        charged <Money cents={shipping.cents ?? 0} />.
+        {order.paymentMethod
+          ? "The buyer was emailed a payment page because the saved card couldn't be charged "
+          : "The buyer was emailed a payment page for "}
+        <Money cents={shipping.cents ?? 0} />.
       </p>
       {shipping.error ? <Notice tone="warning">{shipping.error}</Notice> : null}
       {shipping.hostedUrl ? (
@@ -355,9 +370,12 @@ function ShippingCard({ order, report }: { order: Order; report: Report }) {
         ) : null}
         {shipping.state === "charging" ? (
           <p className="text-slate-600">
-            Emailing the buyer the amount, then charging{" "}
-            <Money cents={shipping.cents ?? 0} /> to the saved card. This
-            updates on its own.
+            Emailing the buyer the amount, then billing{" "}
+            <Money cents={shipping.cents ?? 0} />
+            {order.paymentMethod
+              ? " to the saved card"
+              : " as a Stripe invoice"}
+            . This updates on its own.
           </p>
         ) : null}
         {shipping.state === "voiding" ? (
@@ -553,6 +571,189 @@ function TrackingCard({ order, report }: { order: Order; report: Report }) {
             tone="danger"
           />
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+const INVOICE_STATE: Record<
+  NonNullable<Order["staffCreated"]>["state"],
+  { label: string; tone: BadgeTone }
+> = {
+  sending: { label: "Sending", tone: "info" },
+  open: { label: "Waiting for payment", tone: "warning" },
+  paid: { label: "Paid", tone: "success" },
+  voiding: { label: "Voiding", tone: "info" },
+  void: { label: "Void", tone: "neutral" },
+  failed: { label: "Not sent", tone: "danger" },
+};
+
+function StaffInvoiceCard({ order, report }: { order: Order; report: Report }) {
+  const voidOrder = useMutation(api.shopStaffOrders.voidStaffOrder);
+  const retry = useMutation(api.shopStaffOrders.retryStaffInvoice);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  const created = order.staffCreated;
+  if (!created) {
+    return null;
+  }
+  const state = INVOICE_STATE[created.state];
+  const voidable = created.state === "open" || created.state === "failed";
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Staff invoice</CardTitle>
+          <CardDescription>
+            Created {formatDateTime(created.at)}. Due {created.daysUntilDue}{" "}
+            days after sending.
+            {created.shippingCents === undefined
+              ? ""
+              : ` Includes ${formatMoney(created.shippingCents)} shipping.`}
+          </CardDescription>
+        </div>
+        <Badge tone={state.tone}>{state.label}</Badge>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {created.error ? <Notice tone="warning">{created.error}</Notice> : null}
+        {created.hostedUrl && created.state !== "void" ? (
+          <a
+            className="inline-flex items-center gap-1.5 text-primary underline-offset-2 hover:underline"
+            href={created.hostedUrl}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Open the payment page
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          </a>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {created.state === "failed" ? (
+            <Button
+              onClick={async () => {
+                setError("");
+                try {
+                  await retry({ id: order._id });
+                  report("Sending the invoice again.", "success");
+                } catch (failure) {
+                  setError(errorText(failure));
+                }
+              }}
+              size="sm"
+            >
+              Send again
+            </Button>
+          ) : null}
+          {voidable ? (
+            <Button
+              onClick={() => setConfirm(true)}
+              size="sm"
+              variant="secondary"
+            >
+              Void invoice
+            </Button>
+          ) : null}
+        </div>
+        <ResultNotice message={error} tone="danger" />
+        <ConfirmDialog
+          confirmLabel="Void invoice"
+          description={`The payment link stops working and order ${order.number} is canceled. ${order.name} isn't emailed.`}
+          onClose={() => setConfirm(false)}
+          onConfirm={async () => {
+            await voidOrder({ id: order._id });
+            report("Voiding the invoice.", "success");
+            setConfirm(false);
+          }}
+          open={confirm}
+          title="Void this invoice?"
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function StaffDeliveryCard({
+  order,
+  report,
+}: {
+  order: Order;
+  report: Report;
+}) {
+  const markDelivered = useMutation(api.shopAdmin.markStaffDelivered);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const manual = order.lines.filter((line) => line.kind === "manual");
+  if (!(order.paidAt && manual.length)) {
+    return null;
+  }
+  const delivered = order.staffDelivery;
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Delivered by staff</CardTitle>
+          <CardDescription>
+            Assign these by hand, such as eCards in the AHA portal, then mark
+            them delivered. That emails the buyer.
+          </CardDescription>
+        </div>
+        {delivered ? (
+          <Badge tone="success">Delivered</Badge>
+        ) : (
+          <Badge tone="attention">To deliver</Badge>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <ul className="space-y-1 text-slate-700">
+          {manual.map((line) => (
+            <li key={line.variantId}>
+              <span className="tabular-nums">{line.quantity}</span> ×{" "}
+              {line.title}
+              {line.variantTitle ? ` (${line.variantTitle})` : ""}
+            </li>
+          ))}
+        </ul>
+        {delivered ? (
+          <p className="text-slate-500">
+            Delivered {formatDateTime(delivered.at)}
+            {delivered.note ? `: ${delivered.note}` : ""}
+          </p>
+        ) : (
+          <form
+            className="space-y-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setError("");
+              setSaving(true);
+              try {
+                await markDelivered({ id: order._id, note: note || undefined });
+                report("Marked delivered and emailed the buyer.", "success");
+              } catch (failure) {
+                setError(errorText(failure));
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            <Field hint="Optional. Included in the buyer's email." label="Note">
+              {(p) => (
+                <TextArea
+                  {...p}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Your eCards are in your AHA Atlas account."
+                  rows={2}
+                  value={note}
+                />
+              )}
+            </Field>
+            <Button disabled={saving} size="sm" type="submit">
+              <PackageCheck aria-hidden="true" className="h-4 w-4" />
+              Mark delivered
+            </Button>
+            <ResultNotice message={error} tone="danger" />
+          </form>
+        )}
       </CardContent>
     </Card>
   );
@@ -972,6 +1173,7 @@ export function ShopOrderDetail({ id }: { id: Id<"shopOrders"> }) {
       <ResultNotice message={message} tone={tone} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="min-w-0 space-y-6">
+          <StaffInvoiceCard order={order} report={report} />
           <ItemsCard detail={detail} />
           <ShippingCard order={order} report={report} />
           <TrackingCard
@@ -979,6 +1181,7 @@ export function ShopOrderDetail({ id }: { id: Id<"shopOrders"> }) {
             order={order}
             report={report}
           />
+          <StaffDeliveryCard order={order} report={report} />
           <CodesCard codes={detail.codes} />
           <RefundsCard detail={detail} report={report} />
         </div>

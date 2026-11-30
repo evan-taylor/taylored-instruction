@@ -11,16 +11,14 @@ export function InstructorNavigation() {
   const { session, isInstructor, isAligned, email } = useProfile();
   const admin = isAdminEmail(email);
   const workspaceRoute =
-    pathname?.startsWith("/instructor/") ||
-    pathname?.startsWith("/ecards") ||
-    pathname === "/my-account";
+    pathname?.startsWith("/instructor/") || pathname === "/my-account";
   if (!(session && (isInstructor || admin || isAligned) && workspaceRoute)) {
     return null;
   }
   const links = [
     { label: "My classes", href: "/instructor/sessions" },
     ...(isInstructor || isAligned
-      ? [{ label: "Purchase eCards", href: "/ecards" }]
+      ? [{ label: "Instructor shop", href: "/instructor/shop" }]
       : []),
     ...(isInstructor
       ? [

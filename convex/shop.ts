@@ -45,13 +45,20 @@ const productCard = v.object({
   inStock: v.boolean(),
 });
 
-/** Products shoppers can see, in the admin's order. Under 50, so read whole. */
-async function visibleProducts(ctx: QueryCtx) {
+/**
+ * Products for sale, in the admin's order. Under 50, so read whole. The public
+ * shop never lists instructor-only products; instructors see those in their
+ * own shop.
+ */
+async function visibleProducts(ctx: QueryCtx, instructorsOnly = false) {
   const products = await ctx.db
     .query("shopProducts")
     .withIndex("by_archived_and_sortOrder", (q) => q.eq("archived", false))
     .collect();
-  return products.filter((p) => p.active && p.variants.length > 0);
+  return products.filter(
+    (p) =>
+      p.active && p.variants.length > 0 && p.instructorsOnly === instructorsOnly
+  );
 }
 
 function inStock(variant: Doc<"shopProducts">["variants"][number]) {
@@ -149,72 +156,108 @@ export const catalog = query({
   },
 });
 
+const productPage = v.union(
+  v.object({
+    id: v.id("shopProducts"),
+    slug: v.string(),
+    title: v.string(),
+    description: v.string(),
+    kind: productKind,
+    instructorsOnly: v.boolean(),
+    images: v.array(v.object({ url: v.string(), alt: v.string() })),
+    options: v.array(
+      v.object({ name: v.string(), values: v.array(v.string()) })
+    ),
+    variants: v.array(
+      v.object({
+        id: v.string(),
+        options: v.array(v.string()),
+        title: v.string(),
+        cents: v.number(),
+        sku: v.optional(v.string()),
+        inStock: v.boolean(),
+        image: v.optional(v.number()),
+      })
+    ),
+    categories: v.array(v.object({ title: v.string(), slug: v.string() })),
+    updatedAt: v.number(),
+  }),
+  v.null()
+);
+
+async function productDetail(
+  ctx: QueryCtx,
+  slug: string,
+  instructorsOnly: boolean
+) {
+  const found = await ctx.db
+    .query("shopProducts")
+    .withIndex("by_slug", (q) => q.eq("slug", slug))
+    .unique();
+  if (
+    !found ||
+    found.archived ||
+    !found.active ||
+    !found.variants.length ||
+    found.instructorsOnly !== instructorsOnly
+  ) {
+    return null;
+  }
+  const categoryDocs = await Promise.all(
+    found.categoryIds.map((id) => ctx.db.get(id))
+  );
+  const images = await imageUrls(ctx, found.images);
+  return {
+    id: found._id,
+    slug: found.slug,
+    title: found.title,
+    description: found.description,
+    kind: found.kind,
+    instructorsOnly: found.instructorsOnly,
+    images: images.map((i) => ({ url: i.url, alt: i.alt || found.title })),
+    options: found.options,
+    variants: found.variants.map((variant) => ({
+      id: variant.id,
+      options: variant.options,
+      title: variantLabel(found, variant),
+      cents: variant.cents,
+      sku: variant.sku,
+      inStock: inStock(variant),
+      image: variant.image,
+    })),
+    categories: categoryDocs
+      .filter((c): c is Doc<"shopCategories"> => c !== null)
+      .map((c) => ({ title: c.title, slug: c.slug })),
+    updatedAt: found.updatedAt,
+  };
+}
+
 export const product = query({
   args: { slug: v.string() },
-  returns: v.union(
-    v.object({
-      id: v.id("shopProducts"),
-      slug: v.string(),
-      title: v.string(),
-      description: v.string(),
-      kind: productKind,
-      instructorsOnly: v.boolean(),
-      images: v.array(v.object({ url: v.string(), alt: v.string() })),
-      options: v.array(
-        v.object({ name: v.string(), values: v.array(v.string()) })
-      ),
-      variants: v.array(
-        v.object({
-          id: v.string(),
-          options: v.array(v.string()),
-          title: v.string(),
-          cents: v.number(),
-          sku: v.optional(v.string()),
-          inStock: v.boolean(),
-          image: v.optional(v.number()),
-        })
-      ),
-      categories: v.array(v.object({ title: v.string(), slug: v.string() })),
-      updatedAt: v.number(),
-    }),
-    v.null()
-  ),
-  handler: async (ctx, args) => {
-    const found = await ctx.db
-      .query("shopProducts")
-      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
-      .unique();
-    if (!found || found.archived || !found.active || !found.variants.length) {
+  returns: productPage,
+  handler: async (ctx, args) => await productDetail(ctx, args.slug, false),
+});
+
+/** Instructor-only products, for signed-in instructors and aligned instructors. */
+export const instructorCatalog = query({
+  args: {},
+  returns: v.union(v.array(productCard), v.null()),
+  handler: async (ctx) => {
+    if (!(await instructorAccess(ctx))) {
       return null;
     }
-    const categoryDocs = await Promise.all(
-      found.categoryIds.map((id) => ctx.db.get(id))
-    );
-    const images = await imageUrls(ctx, found.images);
-    return {
-      id: found._id,
-      slug: found.slug,
-      title: found.title,
-      description: found.description,
-      kind: found.kind,
-      instructorsOnly: found.instructorsOnly,
-      images: images.map((i) => ({ url: i.url, alt: i.alt || found.title })),
-      options: found.options,
-      variants: found.variants.map((variant) => ({
-        id: variant.id,
-        options: variant.options,
-        title: variantLabel(found, variant),
-        cents: variant.cents,
-        sku: variant.sku,
-        inStock: inStock(variant),
-        image: variant.image,
-      })),
-      categories: categoryDocs
-        .filter((c): c is Doc<"shopCategories"> => c !== null)
-        .map((c) => ({ title: c.title, slug: c.slug })),
-      updatedAt: found.updatedAt,
-    };
+    const products = await visibleProducts(ctx, true);
+    return await Promise.all(products.map((p) => toCard(ctx, p)));
   },
+});
+
+export const instructorProduct = query({
+  args: { slug: v.string() },
+  returns: productPage,
+  handler: async (ctx, args) =>
+    (await instructorAccess(ctx))
+      ? await productDetail(ctx, args.slug, true)
+      : null,
 });
 
 /** Every visible product and category, for the sitemap. */
@@ -236,7 +279,8 @@ export const sitemap = query({
 });
 
 type PricedLine = OrderLine & {
-  slug: string;
+  /** Where the product page lives: the public shop or the instructor shop. */
+  path: string;
   image: { url: string; alt: string } | null;
   problem?: string;
 };
@@ -276,7 +320,7 @@ async function priceCart(
           kind: found?.kind ?? "physical",
           cents: 0,
           quantity: item.quantity,
-          slug: found?.slug ?? "",
+          path: "",
           image: null,
           problem: "This item is no longer available",
         };
@@ -291,10 +335,13 @@ async function priceCart(
         kind: found.kind,
         sku: variant.sku,
         cents: variant.cents,
+        costCents: variant.costCents,
         quantity,
         taxCode: found.taxCode,
         materialId: found.kind === "keycode" ? found.materialId : undefined,
-        slug: found.slug,
+        path: found.instructorsOnly
+          ? `/instructor/shop/${found.slug}`
+          : `/shop/${found.slug}`,
         image: first
           ? {
               url: (await ctx.storage.getUrl(first.storageId)) ?? "",
@@ -339,7 +386,7 @@ export const quote = query({
         kind: productKind,
         cents: v.number(),
         quantity: v.number(),
-        slug: v.string(),
+        path: v.string(),
         image,
         problem: v.optional(v.string()),
       })
@@ -359,7 +406,7 @@ export const quote = query({
         kind: line.kind,
         cents: line.cents,
         quantity: line.quantity,
-        slug: line.slug,
+        path: line.path,
         image: line.image,
         problem: line.problem,
       })),
@@ -369,7 +416,7 @@ export const quote = query({
   },
 });
 
-async function nextOrderNumber(ctx: MutationCtx) {
+export async function nextOrderNumber(ctx: MutationCtx) {
   const counter = await ctx.db
     .query("registrationCounters")
     .withIndex("by_key", (q) => q.eq("key", "shop-order"))
@@ -429,7 +476,7 @@ export const createOrder = internalMutation({
       throw new ConvexError("Your cart is empty");
     }
     const lines: OrderLine[] = priced.map(
-      ({ slug: _slug, image: _image, problem: _problem, ...line }) => line
+      ({ path: _path, image: _image, problem: _problem, ...line }) => line
     );
     const physical = needsShipping(lines);
     if (physical && !args.shippingConsent) {
@@ -562,10 +609,23 @@ export const myOrders = query({
 });
 
 /** Links to the files a paid order bought. */
+/** File products, and course materials that are a PDF or a link. */
 export async function orderDownloads(ctx: QueryCtx, order: Doc<"shopOrders">) {
-  const fileLines = order.lines.filter((line) => line.kind === "file");
   const downloads = await Promise.all(
-    fileLines.map(async (line) => {
+    order.lines.map(async (line) => {
+      if (line.kind === "keycode" && line.materialId) {
+        const material = await ctx.db.get(line.materialId);
+        if (!(material?.kind === "pdf" || material?.kind === "link")) {
+          return null;
+        }
+        const url = material.storageId
+          ? await ctx.storage.getUrl(material.storageId)
+          : material.url;
+        return url ? { title: line.title, url } : null;
+      }
+      if (line.kind !== "file") {
+        return null;
+      }
       const found = await ctx.db.get(line.productId);
       const url = found?.file?.storageId
         ? await ctx.storage.getUrl(found.file.storageId)

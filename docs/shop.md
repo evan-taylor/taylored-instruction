@@ -26,17 +26,61 @@ Product URLs can't be `cart`, `order` or `category`, which are shop pages.
 | Kind | Checkout | Fulfilment |
 | --- | --- | --- |
 | Physical | Items and sales tax are charged; a US shipping address is collected and the card is saved for later | Staff charge or waive shipping, then add tracking |
-| Digital keycode | Charged in full | One code per unit is drawn from a shared keycode material pool and emailed |
+| Course material | Charged in full | Sold from a registration material: a keycode pool draws one code per unit, and a PDF or link material is linked |
 | Digital file or link | Charged in full | The receipt email links the file; signed-in buyers also see it in their portal |
+| Delivered by staff | Charged in full | Staff are emailed to deliver it by hand (AHA eCards are assigned in Atlas), then mark it delivered on the order, which emails the buyer |
 
-Keycode products draw from the same `registrationCodes` pool as registration.
-Registration students waiting on a pool are served first. Shop orders that find
-the pool empty wait, staff get a shortage email, and adding links to the
-material (Admin → Materials, or the MCP `add_keycodes` tool) fills them in paid
-order and emails the codes.
+Course material products link a material from Admin → Materials, and the price
+defaults to the material's price. Keycode materials draw from the same
+`registrationCodes` pool as registration, and the editor shows the codes left
+and how many students and shop orders are waiting. Registration students
+waiting on a pool are served first. Shop orders that find the pool empty wait,
+staff get a shortage email, and adding links to the material (Admin →
+Materials, or the MCP `add_keycodes` tool) fills them in paid order. Shop
+sales lower the same available count the dashboard's low-stock list reads.
+The receipt is one email listing every code, PDF and link ready at payment,
+plus how many codes are still on the way; those arrive in a later email.
 
-"Instructors only" products can only be bought by a signed-in instructor or
-aligned instructor.
+"Instructors only" products are hidden from the public shop, its sitemap and
+its product pages. Signed-in instructors and aligned instructors see them in
+the instructor shop at `/instructor/shop`, and checkout re-checks that access
+on the server. The old `/ecards` pages redirect there.
+
+## Our cost and profit
+
+Each variant can have an "Our cost" next to its price. Only admins see it: no
+storefront page or public query returns it. Orders copy the cost onto each
+line when they're placed, so later cost changes don't rewrite history. A line
+without a cost is "unknown", never zero.
+
+Admin → Shop → Profit reports, for orders paid in a date range (live or test
+mode), revenue, cost and gross profit per order and per product, with a CSV.
+Revenue is item sales minus the pre-tax part of item refunds; sales tax is
+never revenue. Cost counts every unit sold, refunded or not, because we
+usually bought it already. Shipping collected is shown apart from profit
+because we charge what the carrier charged us. Any unknown cost makes that
+order's, product's or total profit unknown.
+
+## Staff-created orders
+
+Admin → Shop → Orders → New order bills a customer (an existing account found
+by email, or a new name and email) for any products, hidden and
+instructor-only ones included, with optional per-line prices. Physical orders
+need a US shipping address, and shipping is either added to the invoice now or
+charged later from the order as usual. Orders where nothing ships need a US
+billing address instead, so Stripe Tax can locate the buyer. Tracked stock is
+held from creation until the invoice is paid or voided. If Stripe can't close
+an invoice that failed partway, the order keeps its ID so a payment still
+settles it, and "Send again" refuses until it's voided in Stripe. The order is
+sent as a Stripe invoice
+(`send_invoice`, Stripe Tax on, tax code per item) with metadata
+`shopInvoice: order`, and the customer is emailed its hosted payment page.
+Paying it (`invoice.paid`) fulfils the order exactly like checkout: stock,
+codes, receipt and staff delivery notices. Staff can void the invoice until
+it's paid, and a void in the Stripe dashboard cancels the order too. These
+orders are marked "Staff invoice" in the orders list and count in the profit
+report. Without a saved card, a later shipping charge is sent as its own
+invoice to pay by link.
 
 ## Shipping is charged later
 
@@ -72,9 +116,11 @@ days, which is shorter than distributor lead times. So:
 
 ## Statuses
 
-`paid` (digital codes still waiting, or shipping settled and ready to ship),
+`invoiced` (a staff invoice waiting for payment), `voided` (a staff invoice
+voided before payment), `paid` (codes or staff deliveries still pending, or
+shipping settled and ready to ship),
 `awaiting_shipping` (shipping not charged or waived yet), `shipped`,
-`fulfilled` (all codes delivered, or the shipment was delivered) and
+`fulfilled` (all codes and staff deliveries done, and any shipment delivered) and
 `refunded` (everything collected was refunded). Open and expired checkouts are
 hidden from the admin list.
 
@@ -89,7 +135,8 @@ for it, so a lost response never refunds twice.
 The shop uses the registration endpoint (`/registration/stripe` on the Convex
 site URL). Besides the events registration already needs
 (`checkout.session.*`, `invoice.paid`, `refund.*`), enable
-`invoice.payment_failed` and `invoice.payment_action_required` on that endpoint.
+`invoice.payment_failed`, `invoice.payment_action_required`, `invoice.voided`
+and `invoice.marked_uncollectible` on that endpoint.
 
 ## Importing from Shopify
 

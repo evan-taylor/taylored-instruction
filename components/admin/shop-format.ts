@@ -6,8 +6,9 @@ import type { ProductKind, ShopOrderStatus } from "@/shared/shop/validators";
 
 export const KIND_LABELS: Record<ProductKind, string> = {
   physical: "Physical",
-  keycode: "Digital keycode",
+  keycode: "Course material",
   file: "Digital file or link",
+  manual: "Delivered by staff",
 };
 
 export const ORDER_STATUS: Record<
@@ -16,6 +17,8 @@ export const ORDER_STATUS: Record<
 > = {
   checkout: { label: "Checkout open", tone: "neutral" },
   expired: { label: "Expired", tone: "neutral" },
+  invoiced: { label: "Invoiced", tone: "warning" },
+  voided: { label: "Voided", tone: "neutral" },
   paid: { label: "Paid", tone: "info" },
   awaiting_shipping: { label: "Awaiting shipping", tone: "attention" },
   shipped: { label: "Shipped", tone: "primary" },

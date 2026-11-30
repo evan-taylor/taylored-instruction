@@ -182,16 +182,16 @@ describe("aligned with our Training Site", () => {
     const { t, ids, as, alice } = await world();
     const profile = await alice.query(api.profiles.getProfile, {});
     expect(profile).toMatchObject({ is_aligned: true, is_instructor: false });
-    expect(await alice.query(api.products.getEcardProducts, {})).toEqual([]);
+    expect(await alice.query(api.shop.instructorCatalog, {})).toEqual([]);
     const directory = await as(ids.admin).query(
       api.registrationOperations.staffDirectory,
       {}
     );
     expect(directory.map((d) => d.id)).not.toContain(ids.alice);
     expect(directory.map((d) => d.id)).toContain(ids.employed);
-    await expect(
-      as(ids.student).query(api.products.getEcardProducts, {})
-    ).rejects.toThrow("Instructor access required");
+    expect(
+      await as(ids.student).query(api.shop.instructorCatalog, {})
+    ).toBeNull();
     const sent = await t.run((ctx) =>
       ctx.db.query("instructorInvitations").collect()
     );
@@ -231,9 +231,7 @@ describe("aligned with our Training Site", () => {
     await expect(
       alice.query(api.aligned.sessionDetail, { sessionId })
     ).rejects.toThrow("Session not found");
-    await expect(
-      alice.query(api.products.getEcardProducts, {})
-    ).rejects.toThrow();
+    expect(await alice.query(api.shop.instructorCatalog, {})).toBeNull();
     expect((await alice.query(api.profiles.getProfile, {}))?.is_aligned).toBe(
       false
     );
@@ -833,7 +831,7 @@ describe("one instructor record", () => {
     expect(
       (await both.query(api.aligned.mySessions, { paginationOpts: PAGE })).page
     ).toHaveLength(1);
-    expect(await both.query(api.products.getEcardProducts, {})).toEqual([]);
+    expect(await both.query(api.shop.instructorCatalog, {})).toEqual([]);
 
     await admin.mutation(api.profiles.approveInstructor, {
       userId: ids.student,

@@ -23,7 +23,7 @@ const ICONS: Record<string, typeof LogOut> = {
   "/admin": LayoutDashboard,
   "/admin/sessions": CalendarDays,
   "/instructor/sessions": ClipboardList,
-  "/ecards": CreditCard,
+  "/instructor/shop": CreditCard,
   "https://docs.tayloredinstruction.com/": BookOpen,
   "/registrations": Ticket,
   "/my-account": UserRound,
