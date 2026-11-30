@@ -18,6 +18,29 @@ const legacyLocationSlugs = {
   "san-luis-obispo-ca": ["san-luis-obispo-ca", "pismo-beach-ca"],
 };
 
+// The retired Shopify storefront. Its URLs move to the in-house shop on the
+// apex domain; anything unrecognised lands on the shop home.
+const SHOPIFY_HOST = "shop.tayloredinstruction.com";
+const SHOP_URL = "https://tayloredinstruction.com/shop";
+const shopifyRedirects = [
+  ["/product/:handle", `${SHOP_URL}/:handle`],
+  ["/products/:handle", `${SHOP_URL}/:handle`],
+  ["/collections/:collection/products/:handle", `${SHOP_URL}/:handle`],
+  ["/collections/all", SHOP_URL],
+  ["/collections/:collection", `${SHOP_URL}/category/:collection`],
+  ["/search/:collection", `${SHOP_URL}/category/:collection`],
+  ["/:path*", SHOP_URL],
+].map(([source, destination]) => ({
+  source,
+  has: [{ type: "host", value: SHOPIFY_HOST }],
+  destination,
+  permanent: true,
+}));
+
+const convexHost = process.env.NEXT_PUBLIC_CONVEX_URL
+  ? new URL(process.env.NEXT_PUBLIC_CONVEX_URL).hostname
+  : undefined;
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: {
@@ -60,6 +83,21 @@ const nextConfig = {
         protocol: "https",
         hostname: "www.tayloredinstruction.com",
       },
+      // Shop product images served from Convex file storage.
+      {
+        protocol: "https",
+        hostname: "*.convex.cloud",
+        pathname: "/api/storage/**",
+      },
+      ...(convexHost && !convexHost.endsWith(".convex.cloud")
+        ? [
+            {
+              protocol: "https",
+              hostname: convexHost,
+              pathname: "/api/storage/**",
+            },
+          ]
+        : []),
     ],
     formats: ["image/avif", "image/webp"], // Modern image formats
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840], // Responsive breakpoints
@@ -140,6 +178,8 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      ...shopifyRedirects,
+
       // Canonical host redirect: www -> apex.
       {
         source: "/:path*",
