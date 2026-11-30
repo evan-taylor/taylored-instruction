@@ -1503,6 +1503,7 @@ describe("staff-created invoice orders", () => {
     });
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await load(f, id)).toMatchObject({
+      stripeCustomerId: "cus_shop",
       staffCreated: { state: "failed", invoiceId: "in_1" },
     });
 

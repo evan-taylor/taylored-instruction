@@ -429,8 +429,9 @@ export const sendStaffInvoice = internalAction({
       ? shippingDetailsFor(order.shippingAddress)
       : undefined;
     let invoice: Stripe.Invoice | undefined;
+    let customer: string | undefined;
     try {
-      const customer = await stripeCustomerFor(ctx, client, {
+      customer = await stripeCustomerFor(ctx, client, {
         email: order.email,
         name: order.name,
       });
@@ -517,6 +518,7 @@ export const sendStaffInvoice = internalAction({
       await ctx.runMutation(internal.shopStaffOrders.invoiceFailed, {
         orderId: order._id,
         invoiceId: kept,
+        customer: kept ? customer : undefined,
         error: stripeMessage(error),
       });
     }

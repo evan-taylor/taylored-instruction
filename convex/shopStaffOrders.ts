@@ -470,11 +470,14 @@ export const invoiceFailed = internalMutation({
     error: v.string(),
     /** An invoice Stripe couldn't close: kept so a payment on it still settles this order. */
     invoiceId: v.optional(v.string()),
+    /** The kept invoice's customer, so shipping can be billed once it's paid. */
+    customer: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const order = await staffOrder(ctx, args.orderId);
     await ctx.db.patch(order._id, {
+      stripeCustomerId: args.customer ?? order.stripeCustomerId,
       staffCreated: {
         ...order.staffCreated,
         state: "failed",
