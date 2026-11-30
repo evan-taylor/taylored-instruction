@@ -93,4 +93,4 @@ Don't commit secrets or real student data. Report security issues privately as d
 
 ## License
 
-No license has been chosen yet, so all rights are reserved by default.
+The code is released under the [MIT License](LICENSE). Course names and certification brands (American Red Cross, American Heart Association, HSI) belong to their owners and are not covered by this license.
