@@ -136,15 +136,15 @@ const generateNavLinks = (
     dropdown: [
       {
         label: "Shop all products",
-        href: "https://shop.tayloredinstruction.com/",
+        href: "/shop",
       },
       {
         label: "AEDs",
-        href: "https://shop.tayloredinstruction.com/search/aeds",
+        href: "/shop/category/aeds",
       },
       {
         label: "Instructor supplies",
-        href: "https://shop.tayloredinstruction.com/search/instructor-supplies",
+        href: "/shop/category/instructor-supplies",
       },
     ],
   },

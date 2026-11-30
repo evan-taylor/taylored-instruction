@@ -15,6 +15,7 @@ import {
   registrationRecipient,
   registrationStripeKey,
 } from "../shared/registration/environment";
+import { shopProperties } from "../shared/shop/analytics";
 import { internal } from "./_generated/api";
 import { action, internalAction } from "./_generated/server";
 import {
@@ -372,7 +373,8 @@ export const expireCheckout = internalAction({
 async function capture(
   event: string,
   analytics: Infer<typeof analyticsContext>,
-  properties: Record<string, string | number | boolean>
+  properties: Record<string, string | number | boolean>,
+  shop = false
 ) {
   const token =
     process.env.POSTHOG_PROJECT_TOKEN ||
@@ -393,7 +395,9 @@ async function capture(
     distinctId: analytics.distinctId,
     event,
     properties: {
-      ...registrationProperties(properties),
+      ...(shop
+        ? shopProperties(properties)
+        : registrationProperties(properties)),
       $session_id: analytics.sessionId,
       $process_person_profile: false,
       source: "server",
@@ -415,10 +419,12 @@ export const captureAnalytics = internalAction({
       v.string(),
       v.union(v.string(), v.number(), v.boolean())
     ),
+    /** Shop events keep cart facts that registration events never carry. */
+    shop: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (_ctx, args) => {
-    await capture(args.event, args.analytics, args.properties);
+    await capture(args.event, args.analytics, args.properties, args.shop);
     return null;
   },
 });

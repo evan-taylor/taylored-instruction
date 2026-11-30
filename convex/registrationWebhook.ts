@@ -18,6 +18,11 @@ const INVOICE_CLOSED_EVENTS = [
   "invoice.voided",
   "invoice.marked_uncollectible",
 ];
+/** Only shop shipping invoices act on these; registration invoices ignore them. */
+const SHOP_INVOICE_EVENTS = [
+  "invoice.payment_failed",
+  "invoice.payment_action_required",
+];
 
 async function invoicePaymentIntent(client: Stripe, invoiceId: string) {
   // Let lookup failures fail the webhook so Stripe retries before recording the event.
@@ -36,8 +41,72 @@ async function invoicePaymentIntent(client: Stripe, invoiceId: string) {
   }
 }
 
-async function handleCheckout(ctx: ActionCtx, event: Stripe.Event) {
+function shippingAddress(session: Stripe.Checkout.Session) {
+  const details = session.collected_information?.shipping_details;
+  if (!details) {
+    return;
+  }
+  const { address } = details;
+  return {
+    name: details.name,
+    line1: address.line1 ?? "",
+    line2: address.line2 ?? undefined,
+    city: address.city ?? "",
+    state: address.state ?? "",
+    postalCode: address.postal_code ?? "",
+    country: address.country ?? "",
+    phone: session.customer_details?.phone ?? undefined,
+  };
+}
+
+async function handleShopCheckout(
+  ctx: ActionCtx,
+  client: Stripe,
+  event: Stripe.Event,
+  orderId: string
+) {
   const session = event.data.object as Stripe.Checkout.Session;
+  const paid = session.payment_status === "paid";
+  const intentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id;
+  const intent =
+    paid && intentId ? await client.paymentIntents.retrieve(intentId) : null;
+  await ctx.runMutation(internal.shopFulfillment.paid, {
+    eventId: event.id,
+    type: event.type,
+    orderId: orderId as Id<"shopOrders">,
+    session: session.id,
+    amount: session.amount_total ?? -1,
+    tax: session.total_details?.amount_tax ?? 0,
+    currency: session.currency ?? "",
+    live: session.livemode,
+    paid,
+    paidAt: event.created * 1000,
+    paymentIntent: intentId,
+    paymentMethod:
+      typeof intent?.payment_method === "string"
+        ? intent.payment_method
+        : intent?.payment_method?.id,
+    customer:
+      typeof session.customer === "string"
+        ? session.customer
+        : session.customer?.id,
+    shippingAddress: shippingAddress(session),
+  });
+}
+
+async function handleCheckout(
+  ctx: ActionCtx,
+  client: Stripe,
+  event: Stripe.Event
+) {
+  const session = event.data.object as Stripe.Checkout.Session;
+  if (session.metadata?.shopOrder) {
+    await handleShopCheckout(ctx, client, event, session.metadata.shopOrder);
+    return;
+  }
   const orderId = session.metadata?.registrationOrder;
   if (!orderId) {
     return;
@@ -64,13 +133,48 @@ function invoiceTax(invoice: Stripe.Invoice) {
   return Math.max(0, invoice.total - preTax);
 }
 
+/** A shop shipping invoice was paid, or its saved card needs the buyer. */
+async function handleShopInvoice(
+  ctx: ActionCtx,
+  client: Stripe,
+  event: Stripe.Event,
+  orderId: string
+) {
+  const invoice = event.data.object as Stripe.Invoice;
+  if (event.type === "invoice.paid") {
+    await ctx.runMutation(internal.shopFulfillment.shippingPaid, {
+      orderId: orderId as Id<"shopOrders">,
+      invoiceId: invoice.id,
+      amount: invoice.amount_paid,
+      tax: invoiceTax(invoice),
+      paymentIntent: await invoicePaymentIntent(client, invoice.id),
+    });
+    return;
+  }
+  if (SHOP_INVOICE_EVENTS.includes(event.type) && invoice.hosted_invoice_url) {
+    await ctx.runMutation(internal.shopFulfillment.shippingNeedsPayment, {
+      orderId: orderId as Id<"shopOrders">,
+      invoiceId: invoice.id,
+      hostedUrl: invoice.hosted_invoice_url,
+      error: event.type,
+    });
+  }
+}
+
 async function handleInvoice(
   ctx: ActionCtx,
   client: Stripe,
   event: Stripe.Event
 ) {
   const invoice = event.data.object as Stripe.Invoice;
-  if (!invoice.metadata?.registrationInvoice) {
+  if (invoice.metadata?.shopOrder) {
+    await handleShopInvoice(ctx, client, event, invoice.metadata.shopOrder);
+    return;
+  }
+  if (
+    !invoice.metadata?.registrationInvoice ||
+    SHOP_INVOICE_EVENTS.includes(event.type)
+  ) {
     return;
   }
   if (event.type === "invoice.paid") {
@@ -94,6 +198,18 @@ async function handleInvoice(
 
 async function handleRefund(ctx: ActionCtx, event: Stripe.Event) {
   const refund = event.data.object as Stripe.Refund;
+  const shopRefund = refund.metadata?.shopRefund;
+  if (shopRefund && typeof refund.payment_intent === "string") {
+    await ctx.runMutation(internal.shopFulfillment.refundSettled, {
+      id: shopRefund as Id<"shopRefunds">,
+      stripeId: refund.id,
+      amount: refund.amount,
+      paymentIntent: refund.payment_intent,
+      succeeded: refund.status === "succeeded",
+      failed: refund.status === "failed" || refund.status === "canceled",
+    });
+    return;
+  }
   const operation = refund.metadata?.operation;
   if (operation && typeof refund.payment_intent === "string") {
     await ctx.runMutation(internal.registrationPayments.refundEvent, {
@@ -162,10 +278,11 @@ export const stripeWebhook = httpAction(async (ctx, request) => {
     return new Response("Unexpected payment account or mode", { status: 400 });
   }
   if (CHECKOUT_EVENTS.includes(event.type)) {
-    await handleCheckout(ctx, event);
+    await handleCheckout(ctx, client, event);
   } else if (
     event.type === "invoice.paid" ||
-    INVOICE_CLOSED_EVENTS.includes(event.type)
+    INVOICE_CLOSED_EVENTS.includes(event.type) ||
+    SHOP_INVOICE_EVENTS.includes(event.type)
   ) {
     await handleInvoice(ctx, client, event);
   } else if (

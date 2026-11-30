@@ -113,6 +113,8 @@ export const registrationTables = {
       v.literal("retired")
     ),
     entitlementId: v.optional(v.id("registrationEntitlements")),
+    /** Set when a shop order bought this code. */
+    shopGrantId: v.optional(v.id("shopCodeGrants")),
     /** Set for per-session materials; absent codes belong to the shared pool. */
     sessionId: v.optional(v.id("registrationSessions")),
   })

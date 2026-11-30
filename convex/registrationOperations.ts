@@ -43,6 +43,7 @@ import {
   staff,
 } from "./registrationHelpers";
 import schema from "./schema";
+import { fillShopCodes } from "./shopHelpers";
 
 export const materials = query({
   args: { paginationOpts: paginationOptsValidator },
@@ -411,7 +412,14 @@ export const restock = internalMutation({
       await assignCode(ctx, entitlement._id, code, "system", "FIFO restock");
       assigned += 1;
     }, Promise.resolve());
-    if (pending.length === BATCH && codes.length > 0) {
+    const shopFilled =
+      sessionId === undefined && pending.length < BATCH
+        ? await fillShopCodes(ctx, materialId)
+        : 0;
+    if (
+      (pending.length === BATCH && codes.length > 0) ||
+      shopFilled === BATCH
+    ) {
       await ctx.scheduler.runAfter(
         0,
         internal.registrationOperations.restock,

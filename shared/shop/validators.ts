@@ -1,0 +1,124 @@
+import { type Infer, v } from "convex/values";
+
+export const productKind = v.union(
+  v.literal("physical"),
+  v.literal("keycode"),
+  v.literal("file")
+);
+export type ProductKind = Infer<typeof productKind>;
+
+export const productImage = v.object({
+  storageId: v.id("_storage"),
+  alt: v.string(),
+  /** The Shopify image this was downloaded from, so a re-import skips it. */
+  source: v.optional(v.string()),
+});
+
+export const productOption = v.object({
+  name: v.string(),
+  values: v.array(v.string()),
+});
+
+export const productVariant = v.object({
+  /** Stable within the product; cart lines and order lines refer to it. */
+  id: v.string(),
+  /** One value per product option, in option order. */
+  options: v.array(v.string()),
+  cents: v.number(),
+  sku: v.optional(v.string()),
+  /** Physical products only. Absent means stock is not tracked. */
+  stock: v.optional(v.number()),
+  /** Index into the product's images shown when this variant is chosen. */
+  image: v.optional(v.number()),
+  shopifyId: v.optional(v.string()),
+});
+
+export const productFields = {
+  title: v.string(),
+  slug: v.string(),
+  /** Markdown. */
+  description: v.string(),
+  kind: productKind,
+  images: v.array(productImage),
+  options: v.array(productOption),
+  variants: v.array(productVariant),
+  taxCode: v.optional(v.string()),
+  active: v.boolean(),
+  archived: v.boolean(),
+  categoryIds: v.array(v.id("shopCategories")),
+  sortOrder: v.number(),
+  /** Only signed-in instructors and aligned instructors can buy it. */
+  instructorsOnly: v.boolean(),
+  /** Keycode products: the shared keycode pool codes are drawn from. */
+  materialId: v.optional(v.id("registrationMaterials")),
+  /** File products: an uploaded file or an HTTPS link. */
+  file: v.optional(
+    v.object({
+      storageId: v.optional(v.id("_storage")),
+      url: v.optional(v.string()),
+      name: v.string(),
+    })
+  ),
+  shopify: v.optional(v.object({ id: v.string(), handle: v.string() })),
+  updatedAt: v.number(),
+};
+
+export const orderLine = v.object({
+  productId: v.id("shopProducts"),
+  variantId: v.string(),
+  title: v.string(),
+  /** "Medium / Single", or empty for a product without options. */
+  variantTitle: v.string(),
+  kind: productKind,
+  sku: v.optional(v.string()),
+  cents: v.number(),
+  quantity: v.number(),
+  taxCode: v.optional(v.string()),
+  materialId: v.optional(v.id("registrationMaterials")),
+});
+export type OrderLine = Infer<typeof orderLine>;
+
+export const shopOrderStatus = v.union(
+  /** Checkout opened; nothing charged yet. */
+  v.literal("checkout"),
+  /** Checkout expired or was abandoned before payment. */
+  v.literal("expired"),
+  /** Paid; digital items are still being delivered or shipping is settled. */
+  v.literal("paid"),
+  /** Items are paid; staff still owe the shipping charge or waiver. */
+  v.literal("awaiting_shipping"),
+  v.literal("shipped"),
+  /** Everything delivered: codes sent, files sent, or the order was received. */
+  v.literal("fulfilled"),
+  v.literal("refunded")
+);
+export type ShopOrderStatus = Infer<typeof shopOrderStatus>;
+
+export const shippingState = v.union(
+  v.literal("pending"),
+  v.literal("charging"),
+  v.literal("paid"),
+  v.literal("waived"),
+  /** The saved card failed or needs authentication; a payment link was emailed. */
+  v.literal("link_sent"),
+  /** Staff waived shipping after a payment link; its invoice is being voided. */
+  v.literal("voiding")
+);
+
+export const shippingAddress = v.object({
+  name: v.string(),
+  line1: v.string(),
+  line2: v.optional(v.string()),
+  city: v.string(),
+  state: v.string(),
+  postalCode: v.string(),
+  country: v.string(),
+  phone: v.optional(v.string()),
+});
+export type ShippingAddress = Infer<typeof shippingAddress>;
+
+export const cartItem = v.object({
+  productId: v.id("shopProducts"),
+  variantId: v.string(),
+  quantity: v.number(),
+});
