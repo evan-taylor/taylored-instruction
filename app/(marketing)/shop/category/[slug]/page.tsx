@@ -3,7 +3,7 @@
 import { fetchQuery } from "convex/nextjs";
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
-import { permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import {
   CategoryNav,
   ProductGrid,
@@ -30,7 +30,10 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const catalog = await fetchQuery(api.shop.catalog, { category: slug });
+  const catalog =
+    slug === PLACEHOLDER
+      ? null
+      : await fetchQuery(api.shop.catalog, { category: slug });
   if (!catalog?.category) {
     return { title: "Shop | Taylored Instruction" };
   }
@@ -48,6 +51,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CategoryPage({ params }: Props) {
   cacheLife("minutes");
   const { slug } = await params;
+  if (slug === PLACEHOLDER) {
+    notFound();
+  }
   const [catalog, categories] = await Promise.all([
     fetchQuery(api.shop.catalog, { category: slug }),
     fetchQuery(api.shop.categories, {}),
