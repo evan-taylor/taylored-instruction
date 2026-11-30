@@ -32,13 +32,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Supabase
-supabase/functions/send-approval-email/index.ts
-supabase/functions/delete-user-and-profile/index.ts
-supabase/functions/send-approval-email/_shared/cors.ts
-supabase/functions/*
-supabase/migrations/*
-
 # Local registration verification artifacts
 .convex/
 test-results/
