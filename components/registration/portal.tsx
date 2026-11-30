@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import { SignInForm } from "@/components/auth/sign-in-form";
+import { ShopOrders } from "@/components/shop/shop-orders";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/badge";
 import {
@@ -866,6 +867,7 @@ export function RegistrationPortal() {
                 </Button>
               </div>
             ) : null}
+            <ShopOrders />
           </>
         ) : null}
         <p className="text-center text-slate-500 text-sm">

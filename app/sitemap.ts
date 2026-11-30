@@ -23,6 +23,7 @@ const staticRoutePaths = [
   "/water-safety-instructor",
   "/lifeguarding-instructor-trainer",
   "/alignment",
+  "/shop",
   "/privacy-policy",
   "/terms",
 ] as const;
@@ -74,6 +75,12 @@ const getRouteConfig = (routePath: string): RouteConfig => {
   }
   if (routePath.startsWith(`${LOCATIONS_BASE_PATH}/`)) {
     return { priority: 0.9, changeFrequency: "weekly" };
+  }
+  if (routePath === "/shop" || routePath.startsWith("/shop/category/")) {
+    return { priority: 0.8, changeFrequency: "weekly" };
+  }
+  if (routePath.startsWith("/shop/")) {
+    return { priority: 0.75, changeFrequency: "weekly" };
   }
   if (routePath.startsWith("/courses/")) {
     return { priority: 0.85, changeFrequency: "weekly" };
@@ -133,6 +140,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Still return the static routes when Convex is unavailable.
   }
 
+  const shopEntries: MetadataRoute.Sitemap = [];
+  try {
+    const shop = await fetchQuery(api.shop.sitemap, {});
+    for (const slug of shop.categories) {
+      shopEntries.push(buildEntry({ path: `/shop/category/${slug}` }));
+    }
+    for (const product of shop.products) {
+      shopEntries.push(
+        buildEntry({
+          path: `/shop/${product.slug}`,
+          lastModified: new Date(product.updatedAt),
+        })
+      );
+    }
+  } catch {
+    // Still return the other routes when Convex is unavailable.
+  }
+
   const revnuPosts = await getRevnuPosts();
   const listingLastModified: Record<string, Date | undefined> = {
     "/blog": latestDate(
@@ -158,6 +183,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       })
     ),
     ...registrationRoutes.map((path) => buildEntry({ path })),
+    ...shopEntries,
   ];
 
   const uniqueByUrl = new Map<string, MetadataRoute.Sitemap[number]>();

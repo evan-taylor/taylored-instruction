@@ -12,6 +12,7 @@ import {
   TRAINING_SERVICE_LINKS,
 } from "@/lib/service-links";
 import { workspaceLinks } from "@/lib/workspace-navigation";
+import { CartLink } from "../shop/cart-link";
 import { useHeaderAccount } from "./header-account";
 import { WorkspaceMenu } from "./workspace-menu";
 
@@ -105,15 +106,15 @@ const generateNavLinks = (
       { label: "AED sales", href: "/aeds" },
       {
         label: "Shop all products",
-        href: "https://shop.tayloredinstruction.com/",
+        href: "/shop",
       },
       {
         label: "AEDs",
-        href: "https://shop.tayloredinstruction.com/search/aeds",
+        href: "/shop/category/aeds",
       },
       {
         label: "Instructor supplies",
-        href: "https://shop.tayloredinstruction.com/search/instructor-supplies",
+        href: "/shop/category/instructor-supplies",
       },
     ],
   },
@@ -211,6 +212,7 @@ export const MarketingHeader = () => {
 
             {/* Register Button */}
             <div className="ml-4 flex items-center space-x-4">
+              <CartLink />
               <Link
                 className="btn btn-primary px-4 py-2 text-sm"
                 href={REGISTER_URL}
@@ -223,16 +225,19 @@ export const MarketingHeader = () => {
           </nav>
 
           {/* Mobile Menu Button */}
-          <button
-            aria-controls="mobile-menu"
-            aria-expanded={isMenuOpen}
-            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
-            className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-text-light transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            type="button"
-          >
-            {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
-          </button>
+          <div className="flex items-center gap-1 lg:hidden">
+            <CartLink onClick={closeMobileMenu} />
+            <button
+              aria-controls="mobile-menu"
+              aria-expanded={isMenuOpen}
+              aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+              className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-text-light transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              type="button"
+            >
+              {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            </button>
+          </div>
         </div>
       </div>
 

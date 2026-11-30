@@ -14,6 +14,12 @@ const LOCATION_LINKS = LOCATIONS.map((location) => ({
   href: locationPath(location),
 }));
 
+const SHOP_LINKS = [
+  { label: "Shop all products", href: "/shop" },
+  { label: "AEDs", href: "/shop/category/aeds" },
+  { label: "Instructor supplies", href: "/shop/category/instructor-supplies" },
+];
+
 const COURSE_GROUPS = [
   { label: "American Heart Association", links: AHA_COURSE_LINKS },
   { label: "American Red Cross", links: RED_CROSS_COURSE_LINKS },
@@ -74,6 +80,10 @@ export const Footer = () => {
               Services
             </h3>
             <FooterLinkList links={TRAINING_SERVICE_LINKS} />
+            <h3 className="mb-2 font-semibold text-sm text-text uppercase tracking-wide">
+              Shop
+            </h3>
+            <FooterLinkList links={SHOP_LINKS} />
             <h3 className="mb-2 font-semibold text-sm text-text uppercase tracking-wide">
               Locations
             </h3>
