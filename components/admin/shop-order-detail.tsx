@@ -345,13 +345,19 @@ function ShippingCard({ order, report }: { order: Order; report: Report }) {
         <Badge tone={state.tone}>{state.label}</Badge>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
+        {shipping.state === "pending" && shipping.error ? (
+          <Notice tone="warning">
+            The last charge didn't go through: {shipping.error}
+          </Notice>
+        ) : null}
         {shipping.state === "pending" ? (
           <ShippingCharge order={order} report={report} />
         ) : null}
         {shipping.state === "charging" ? (
           <p className="text-slate-600">
-            Charging <Money cents={shipping.cents ?? 0} /> to the saved card.
-            This updates on its own.
+            Emailing the buyer the amount, then charging{" "}
+            <Money cents={shipping.cents ?? 0} /> to the saved card. This
+            updates on its own.
           </p>
         ) : null}
         {shipping.state === "voiding" ? (

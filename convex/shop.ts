@@ -256,6 +256,12 @@ async function priceCart(
   if (items.length > MAX_CART_LINES) {
     throw new ConvexError(`A cart holds at most ${MAX_CART_LINES} items`);
   }
+  const keys = new Set(
+    items.map((item) => `${item.productId}:${item.variantId}`)
+  );
+  if (keys.size !== items.length) {
+    throw new ConvexError("Each item can appear in the cart only once");
+  }
   const instructor = await instructorAccess(ctx);
   return await Promise.all(
     items.map(async (item): Promise<PricedLine> => {
@@ -428,7 +434,7 @@ export const createOrder = internalMutation({
       );
     }
     const now = Date.now();
-    await adjustStock(ctx, lines, -1);
+    const held = await adjustStock(ctx, lines, -1);
     return await ctx.db.insert("shopOrders", {
       number: await nextOrderNumber(ctx),
       email: purchaser,
@@ -446,7 +452,7 @@ export const createOrder = internalMutation({
           ? { statement: args.shippingConsent, at: now }
           : undefined,
       waitingCodes: 0,
-      stockHeld: true,
+      heldStock: held.length ? held : undefined,
       refunded: 0,
       refundReserved: 0,
       analytics: boundedAnalytics(args.analytics),

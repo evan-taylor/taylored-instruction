@@ -77,8 +77,19 @@ export const shopTables = {
     deliveredAt: v.optional(v.number()),
     /** Keycodes still waiting for stock in their pool. */
     waitingCodes: v.number(),
-    /** Tracked stock this order holds while its checkout is open or paid. */
-    stockHeld: v.optional(v.boolean()),
+    /**
+     * Tracked units this order took from stock when checkout opened. Absent
+     * once given back, or when the order never held any.
+     */
+    heldStock: v.optional(
+      v.array(
+        v.object({
+          productId: v.id("shopProducts"),
+          variantId: v.string(),
+          quantity: v.number(),
+        })
+      )
+    ),
     refunded: v.number(),
     refundReserved: v.number(),
     analytics: v.optional(analyticsContext),

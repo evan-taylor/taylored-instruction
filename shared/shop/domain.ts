@@ -76,7 +76,10 @@ export function shopOrderStatus(order: StatusInput): ShopOrderStatus {
   }
   if (needsShipping(order.lines)) {
     if (order.shippedAt !== undefined) {
-      return order.deliveredAt === undefined ? "shipped" : "fulfilled";
+      if (order.deliveredAt === undefined) {
+        return "shipped";
+      }
+      return order.waitingCodes > 0 ? "paid" : "fulfilled";
     }
     const settled =
       order.shipping?.state === "paid" || order.shipping?.state === "waived";

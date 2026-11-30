@@ -120,6 +120,7 @@ export function CartView() {
   const quote = useQuery(api.shop.quote, items.length ? { items } : "skip");
   const profile = useQuery(api.profiles.getProfile);
   const checkout = useAction(api.shopCheckout.checkout);
+  const cancelCheckout = useAction(api.shopCheckout.cancelCheckout);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
@@ -127,6 +128,17 @@ export function CartView() {
   const [submitting, setSubmitting] = useState(false);
   const request = useRef<{ key: string; signature: string } | null>(null);
   const emailTouched = useRef(false);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const canceled = url.searchParams.get("canceled");
+    if (!canceled) {
+      return;
+    }
+    url.searchParams.delete("canceled");
+    window.history.replaceState(null, "", url);
+    cancelCheckout({ requestKey: canceled }).catch(() => null);
+  }, [cancelCheckout]);
 
   useEffect(() => {
     if (profile?.email && !emailTouched.current) {
@@ -187,6 +199,7 @@ export function CartView() {
       });
       window.location.assign(url);
     } catch (caught) {
+      request.current = null;
       setError(errorText(caught));
       setSubmitting(false);
     }

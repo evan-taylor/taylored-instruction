@@ -109,7 +109,7 @@ export const checkout = action({
               }
             : {}),
           success_url: `${base}/shop/order?session_id={CHECKOUT_SESSION_ID}`,
-          cancel_url: `${base}/shop/cart`,
+          cancel_url: `${base}/shop/cart?canceled=${encodeURIComponent(args.requestKey)}`,
         },
         { idempotencyKey: `shop:${order._id}` }
       );
@@ -141,6 +141,34 @@ function stripeMessage(error: unknown) {
   }
   return error instanceof Error ? error.message : "Unknown error";
 }
+
+/**
+ * Closes the Checkout session a buyer backed out of, so the stock it held is
+ * free when they return to the cart. A session Stripe already completed or
+ * expired is left to its webhook.
+ */
+export const cancelCheckout = action({
+  args: { requestKey: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const open = await ctx.runQuery(
+      internal.shopFulfillment.openCheckout,
+      args
+    );
+    if (!open) {
+      return null;
+    }
+    try {
+      await stripe().checkout.sessions.expire(open.session);
+    } catch {
+      return null;
+    }
+    await ctx.runMutation(internal.shopFulfillment.checkoutCanceled, {
+      orderId: open.orderId,
+    });
+    return null;
+  },
+});
 
 /**
  * Bills shipping as a Stripe invoice so Stripe Tax applies to it and the
@@ -198,7 +226,7 @@ export const chargeShipping = internalAction({
         }
       : undefined;
     const key = `shop-shipping:${order._id}:${shipping.at ?? 0}`;
-    let invoice: Stripe.Invoice;
+    let invoice: Stripe.Invoice | undefined;
     try {
       if (shippingDetails) {
         await client.customers.update(order.stripeCustomerId, {
@@ -235,6 +263,9 @@ export const chargeShipping = internalAction({
         auto_advance: false,
       });
     } catch (error) {
+      if (invoice) {
+        await discardInvoice(client, invoice.id);
+      }
       await ctx.runMutation(internal.shopFulfillment.shippingFailed, {
         orderId: order._id,
         error: stripeMessage(error),
@@ -302,6 +333,22 @@ export const voidShipping = internalAction({
     return null;
   },
 });
+
+/**
+ * Removes a shipping invoice that never got as far as a payment attempt, so
+ * a retry doesn't leave it behind: drafts are deleted, finalized ones voided.
+ */
+async function discardInvoice(client: Stripe, invoiceId: string) {
+  try {
+    await client.invoices.del(invoiceId);
+  } catch {
+    try {
+      await client.invoices.voidInvoice(invoiceId);
+    } catch {
+      /* Already gone, or Stripe is unreachable; staff can void it in Stripe. */
+    }
+  }
+}
 
 async function invoiceStatus(client: Stripe, invoiceId: string) {
   try {

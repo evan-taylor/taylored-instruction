@@ -95,51 +95,82 @@ export async function shopEmail(
   });
 }
 
+/** Drops an email that hasn't gone out yet and is no longer true. */
+export async function cancelShopEmail(ctx: MutationCtx, key: string) {
+  const job = await ctx.db
+    .query("registrationJobs")
+    .withIndex("by_key", (q) => q.eq("key", key))
+    .unique();
+  if (job?.state === "pending") {
+    await ctx.db.patch(job._id, { state: "canceled" });
+  }
+}
+
+/** The email asking the buyer to pay shipping on Stripe's hosted page. */
+export function shippingLinkKey(orderId: Id<"shopOrders">, invoiceId: string) {
+  return `shop-shipping-link:${orderId}:${invoiceId}`;
+}
+
 /** The outbox job that tells the buyer the shipping amount before the charge. */
 export function shippingNoticeKey(orderId: Id<"shopOrders">, at: number) {
   return `shop-shipping-amount:${orderId}:${at}`;
 }
 
+type StockLine = {
+  productId: Id<"shopProducts">;
+  variantId: string;
+  quantity: number;
+};
+
 /**
- * Moves an order's tracked stock: -1 holds it when checkout opens, +1 gives
- * it back when the checkout ends unpaid. Tracked stock never goes below zero.
+ * Moves tracked stock: -1 holds it when checkout opens, +1 gives it back when
+ * the checkout ends unpaid. Returns the units it actually moved, so an
+ * untracked variant is never given back stock it didn't hold. Tracked stock
+ * never goes below zero.
  */
 export async function adjustStock(
   ctx: MutationCtx,
-  lines: Doc<"shopOrders">["lines"],
+  lines: StockLine[],
   direction: 1 | -1
 ) {
   const productIds = [...new Set(lines.map((line) => line.productId))];
-  await Promise.all(
+  const moved = await Promise.all(
     productIds.map(async (productId) => {
       const found = await ctx.db.get(productId);
       if (!found) {
-        return;
+        return [];
       }
       const ordered = lines.filter((line) => line.productId === productId);
+      const changes: StockLine[] = [];
       const variants = found.variants.map((variant) => {
         const count = ordered
           .filter((line) => line.variantId === variant.id)
           .reduce((sum, line) => sum + line.quantity, 0);
-        return variant.stock === undefined || count === 0
-          ? variant
-          : {
-              ...variant,
-              stock: Math.max(0, variant.stock + direction * count),
-            };
+        if (variant.stock === undefined || count === 0) {
+          return variant;
+        }
+        const stock = Math.max(0, variant.stock + direction * count);
+        changes.push({
+          productId,
+          variantId: variant.id,
+          quantity: Math.abs(stock - variant.stock),
+        });
+        return { ...variant, stock };
       });
       await ctx.db.patch(found._id, { variants });
+      return changes;
     })
   );
+  return moved.flat().filter((line) => line.quantity > 0);
 }
 
 /** Gives back the stock an unpaid checkout was holding. */
 export async function releaseStock(ctx: MutationCtx, order: Doc<"shopOrders">) {
-  if (!order.stockHeld || order.paidAt !== undefined) {
+  if (!order.heldStock || order.paidAt !== undefined) {
     return;
   }
-  await adjustStock(ctx, order.lines, 1);
-  await ctx.db.patch(order._id, { stockHeld: false });
+  await adjustStock(ctx, order.heldStock, 1);
+  await ctx.db.patch(order._id, { heldStock: undefined });
 }
 
 /** Marks shipping free, emails the buyer, and logs who waived it. */
@@ -149,6 +180,10 @@ export async function waiveShippingCharge(
   actor: string,
   note: string | undefined
 ) {
+  const invoiceId = order.shipping?.invoiceId;
+  if (invoiceId) {
+    await cancelShopEmail(ctx, shippingLinkKey(order._id, invoiceId));
+  }
   await ctx.db.patch(order._id, {
     shipping: {
       state: "waived",

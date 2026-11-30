@@ -1208,13 +1208,15 @@ function ProductForm({
     }
     setSaving(true);
     try {
-      const saved = await save({ id, ...toInput(draft) });
+      const input = toInput(draft);
+      const saved = await save({ id, ...input });
       if (id) {
         setDraft((d) => ({
           ...d,
           variants: d.variants.map((variant) => ({
             ...variant,
-            stockSeen: stockOf(d, variant),
+            stockSeen: input.variants.find((sent) => sent.id === variant.id)
+              ?.stock,
           })),
         }));
         setTone("success");

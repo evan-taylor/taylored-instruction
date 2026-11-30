@@ -23,6 +23,8 @@ import { csvRows } from "@/shared/registration/domain";
 import type { ShopOrderStatus } from "@/shared/shop/validators";
 
 const PAGE = 25;
+/** The server counts this many orders per status, plus one to show "+". */
+const ORDER_COUNT_CAP = 1000;
 const EXPORT_PAGE = 200;
 type Filter = "all" | Exclude<ShopOrderStatus, "checkout" | "expired">;
 const FILTERS: Filter[] = [
@@ -100,9 +102,19 @@ export function ShopOrders() {
     { status: filter === "all" ? undefined : filter },
     { initialNumItems: PAGE }
   );
+  const capped = counts
+    ? Object.values(counts).some((n) => n > ORDER_COUNT_CAP)
+    : false;
   const total = counts
-    ? Object.values(counts).reduce((sum, n) => sum + n, 0)
+    ? Object.values(counts).reduce(
+        (sum, n) => sum + Math.min(n, ORDER_COUNT_CAP),
+        0
+      )
     : undefined;
+  const shown = (n: number | undefined, more = false) =>
+    n === undefined || !(more || n > ORDER_COUNT_CAP)
+      ? n
+      : `${Math.min(n, ORDER_COUNT_CAP)}+`;
   const orders = paged.results;
   return (
     <div className="space-y-6">
@@ -120,7 +132,7 @@ export function ShopOrders() {
           tabs={FILTERS.map((id) => ({
             id,
             label: id === "all" ? "All" : ORDER_STATUS[id].label,
-            count: id === "all" ? total : counts?.[id],
+            count: id === "all" ? shown(total, capped) : shown(counts?.[id]),
           }))}
           value={filter}
         />

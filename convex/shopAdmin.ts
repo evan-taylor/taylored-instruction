@@ -509,6 +509,9 @@ export const orders = query({
   },
 });
 
+/** The admin shows "1000+" once a status has more orders than this. */
+const ORDER_COUNT_CAP = 1000;
+
 export const orderCounts = query({
   args: {},
   returns: v.record(v.string(), v.number()),
@@ -526,7 +529,7 @@ export const orderCounts = query({
         const rows = await ctx.db
           .query("shopOrders")
           .withIndex("by_status", (q) => q.eq("status", status))
-          .take(1000);
+          .take(ORDER_COUNT_CAP + 1);
         return [status, rows.length] as const;
       })
     );
@@ -699,6 +702,11 @@ export const markShipped = mutation({
   handler: async (ctx, args) => {
     const actor = await admin(ctx);
     const order = await paidPhysicalOrder(ctx, args.id);
+    if (!["paid", "waived"].includes(order.shipping.state)) {
+      throw new ConvexError(
+        "Charge or waive shipping before marking it shipped"
+      );
+    }
     const carrier = args.carrier.trim();
     const number = args.number.trim();
     if (!(carrier && number)) {
@@ -881,7 +889,11 @@ export const exportOrders = query({
         dollars(order.subtotal),
         dollars(order.tax),
         order.shipping?.state ?? "",
-        dollars((order.shipping?.cents ?? 0) + (order.shipping?.tax ?? 0)),
+        dollars(
+          order.shipping?.state === "paid"
+            ? (order.shipping.cents ?? 0) + (order.shipping.tax ?? 0)
+            : 0
+        ),
         dollars(order.refunded),
         order.tracking
           ? `${order.tracking.carrier} ${order.tracking.number}`

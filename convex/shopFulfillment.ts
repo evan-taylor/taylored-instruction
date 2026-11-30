@@ -13,11 +13,13 @@ import schema from "./schema";
 import { orderDownloads } from "./shop";
 import {
   adjustStock,
+  cancelShopEmail,
   fillShopCodes,
   itemSummary,
   refreshStatus,
   releaseStock,
   reportShortage,
+  shippingLinkKey,
   shippingNoticeKey,
   shopEmail,
   waiveShippingCharge,
@@ -66,6 +68,37 @@ export const attachCheckout = internalMutation({
       checkoutUrl: args.url,
       stripeCustomerId: args.customer,
     });
+    return null;
+  },
+});
+
+export const openCheckout = internalQuery({
+  args: { requestKey: v.string() },
+  returns: v.union(
+    v.object({ orderId: v.id("shopOrders"), session: v.string() }),
+    v.null()
+  ),
+  handler: async (ctx, args) => {
+    const order = await ctx.db
+      .query("shopOrders")
+      .withIndex("by_requestKey", (q) => q.eq("requestKey", args.requestKey))
+      .unique();
+    return order?.status === "checkout" && order.stripeSession
+      ? { orderId: order._id, session: order.stripeSession }
+      : null;
+  },
+});
+
+/** The buyer left Checkout and Stripe closed the session: give its stock back. */
+export const checkoutCanceled = internalMutation({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (order?.status === "checkout" && order.paidAt === undefined) {
+      await ctx.db.patch(order._id, { status: "expired" });
+      await releaseStock(ctx, order);
+    }
     return null;
   },
 });
@@ -136,7 +169,8 @@ async function grantCodes(ctx: MutationCtx, order: Doc<"shopOrders">) {
     // biome-ignore lint/performance/noAwaitInLoops: each pool is filled after the last one wrote
     if ((await fillShopCodes(ctx, materialId)) === BATCH) {
       continuing.add(materialId);
-      await ctx.scheduler.runAfter(0, internal.registrationOperations.restock, {
+      await ctx.scheduler.runAfter(0, internal.shopFulfillment.continueCodes, {
+        orderId: order._id,
         materialId,
       });
     }
@@ -157,6 +191,43 @@ async function grantCodes(ctx: MutationCtx, order: Doc<"shopOrders">) {
     })
   );
 }
+
+/**
+ * Keeps filling a large keycode order one batch at a time, and tells staff
+ * about any shortfall once the pool stops keeping up.
+ */
+export const continueCodes = internalMutation({
+  args: {
+    orderId: v.id("shopOrders"),
+    materialId: v.id("registrationMaterials"),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if ((await fillShopCodes(ctx, args.materialId)) === BATCH) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.shopFulfillment.continueCodes,
+        args
+      );
+      return null;
+    }
+    const [order, material, grants] = await Promise.all([
+      ctx.db.get(args.orderId),
+      ctx.db.get(args.materialId),
+      ctx.db
+        .query("shopCodeGrants")
+        .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
+        .collect(),
+    ]);
+    const waiting = grants.filter(
+      (g) => g.materialId === args.materialId && g.state === "pending"
+    ).length;
+    if (order && material && waiting) {
+      await reportShortage(ctx, order, material, waiting);
+    }
+    return null;
+  },
+});
 
 async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const downloads = await orderDownloads(ctx, order);
@@ -279,10 +350,12 @@ export const paid = internalMutation({
       stripeCustomerId: args.customer ?? order.stripeCustomerId,
       shippingAddress: args.shippingAddress,
       shipping: needsShipping(order.lines) ? { state: "pending" } : undefined,
-      stockHeld: true,
     });
-    if (!order.stockHeld) {
-      await adjustStock(ctx, order.lines, -1);
+    if (!order.heldStock) {
+      const taken = await adjustStock(ctx, order.lines, -1);
+      await ctx.db.patch(order._id, {
+        heldStock: taken.length ? taken : undefined,
+      });
     }
     const settled = (await ctx.db.get(order._id)) as Doc<"shopOrders">;
     await grantCodes(ctx, settled);
@@ -367,6 +440,7 @@ export const shippingPaid = internalMutation({
     if (args.amount !== (shipping.cents ?? 0) + args.tax) {
       throw new ConvexError("Shipping amount does not match the order");
     }
+    await cancelShopEmail(ctx, shippingLinkKey(order._id, args.invoiceId));
     await ctx.db.patch(order._id, {
       shipping: {
         ...shipping,
@@ -454,7 +528,7 @@ export const shippingNeedsPayment = internalMutation({
     await shopEmail(
       ctx,
       order,
-      `shop-shipping-link:${order._id}:${args.invoiceId}`,
+      shippingLinkKey(order._id, args.invoiceId),
       `Action needed: shipping payment for order ${order.number}`,
       [
         `Shipping for order ${order.number} is ${formatMoney(shipping.cents ?? 0)} plus any sales tax, but we couldn't charge the card you used at checkout.`,
@@ -546,17 +620,8 @@ export const shippingFailed = internalMutation({
       shipping: { state: "pending", error: args.error },
     });
     const { at } = order.shipping;
-    const notice =
-      at === undefined
-        ? null
-        : await ctx.db
-            .query("registrationJobs")
-            .withIndex("by_key", (q) =>
-              q.eq("key", shippingNoticeKey(order._id, at))
-            )
-            .unique();
-    if (notice?.state === "pending") {
-      await ctx.db.patch(notice._id, { state: "canceled" });
+    if (at !== undefined) {
+      await cancelShopEmail(ctx, shippingNoticeKey(order._id, at));
     }
     await audit(ctx, "system", "shop-shipping-failed", order._id, args.error);
     return null;
@@ -606,12 +671,11 @@ export const expireCheckouts = internalMutation({
           .lt("expires", Date.now() - CHECKOUT_SWEEP_GRACE_MS)
       )
       .take(BATCH);
-    await Promise.all(
-      stale.map(async (order) => {
-        await ctx.db.patch(order._id, { status: "expired" });
-        await releaseStock(ctx, order);
-      })
-    );
+    for (const order of stale) {
+      // biome-ignore lint/performance/noAwaitInLoops: orders can share a product, and each release rewrites its variants
+      await ctx.db.patch(order._id, { status: "expired" });
+      await releaseStock(ctx, order);
+    }
     return null;
   },
 });

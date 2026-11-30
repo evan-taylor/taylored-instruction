@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export type TabItem<T extends string> = {
   id: T;
   label: React.ReactNode;
-  count?: number;
+  count?: number | string;
 };
 
 /** Controlled, keyboard-navigable tab list. Panels are rendered by the caller. */

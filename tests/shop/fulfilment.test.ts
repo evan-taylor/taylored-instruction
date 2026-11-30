@@ -58,6 +58,7 @@ vi.mock("stripe", async (original) => {
     };
     readonly checkout = {
       sessions: {
+        expire: (id: string) => ({ id, status: "expired" }),
         create: (params: Params) => {
           stripe.sessions.push(params);
           const id = `cs_shop_${stripe.sessions.length}`;
@@ -359,6 +360,16 @@ describe("shop checkout", () => {
     await expect(
       order(f, [{ productId: f.manikin, variantId: "single", quantity: 1 }])
     ).rejects.toThrow("Agree to the later shipping charge");
+    await expect(
+      order(
+        f,
+        [
+          { productId: f.manikin, variantId: "single", quantity: 3 },
+          { productId: f.manikin, variantId: "single", quantity: 3 },
+        ],
+        { consent: true }
+      )
+    ).rejects.toThrow("only once");
     expect(stripe.sessions).toHaveLength(0);
   });
 
@@ -442,7 +453,7 @@ describe("shop checkout", () => {
 
 async function editProduct(
   f: Fixture,
-  changes: { slug?: string; stock: number; stockSeen?: number }
+  changes: { slug?: string; stock: number | undefined; stockSeen?: number }
 ) {
   const product = await f.t.run(async (ctx) => ctx.db.get(f.manikin));
   if (!product) {
@@ -507,6 +518,33 @@ describe("shop stock", () => {
     const bought = await manikins(1);
     await pay(f, bought.order._id, 0);
     expect(await manikinStock(f)).toBe(4);
+  });
+
+  it("gives stock back when the buyer leaves Checkout, and never for untracked units", async () => {
+    const f = await setup();
+    const placed = await order(
+      f,
+      [{ productId: f.manikin, variantId: "single", quantity: 5 }],
+      { consent: true }
+    );
+    expect(await manikinStock(f)).toBe(0);
+    await f.t.action(api.shopCheckout.cancelCheckout, {
+      requestKey: placed.order.requestKey,
+    });
+    expect(await manikinStock(f)).toBe(5);
+    expect((await load(f, placed.order._id)).status).toBe("expired");
+
+    await editProduct(f, { stock: undefined });
+    const untracked = await order(
+      f,
+      [{ productId: f.manikin, variantId: "single", quantity: 2 }],
+      { consent: true }
+    );
+    await editProduct(f, { stock: 5 });
+    await f.t.action(api.shopCheckout.cancelCheckout, {
+      requestKey: untracked.order.requestKey,
+    });
+    expect(await manikinStock(f)).toBe(5);
   });
 
   it("applies stock edits as a change from what the editor last saw", async () => {
@@ -602,13 +640,14 @@ describe("keycode fulfilment", () => {
       status: "fulfilled",
       waitingCodes: 0,
     });
-    const empty = await order(
+    await addCodes(f, 55, 60);
+    const short = await order(
       f,
-      [{ productId: f.ecard, variantId: "one", quantity: 60 }],
+      [{ productId: f.ecard, variantId: "one", quantity: 100 }],
       { as: "instructor" }
     );
-    await pay(f, empty.order._id, 0);
-    expect((await load(f, empty.order._id)).waitingCodes).toBe(60);
+    await pay(f, short.order._id, 0);
+    expect((await load(f, short.order._id)).waitingCodes).toBe(45);
     expect(
       (await jobs(f)).filter((job) => job.key.startsWith("shop-shortage:"))
     ).toHaveLength(1);
@@ -708,6 +747,18 @@ describe("shipping charge", () => {
     expect(notice?.state).toBe("canceled");
   });
 
+  it("won't mark an order shipped until shipping is settled", async () => {
+    const f = await setup();
+    const id = await shippedOrder(f);
+    await expect(
+      f.admin.mutation(api.shopAdmin.markShipped, {
+        id,
+        carrier: "UPS",
+        number: "1Z999",
+      })
+    ).rejects.toThrow("Charge or waive shipping");
+  });
+
   it("emails a hosted payment link when the card needs authentication", async () => {
     const f = await setup();
     const id = await shippedOrder(f);
@@ -741,6 +792,10 @@ describe("shipping charge", () => {
     stored = await load(f, id);
     expect(stored.shipping?.state).toBe("paid");
     expect(stored.status).toBe("paid");
+    const unsent = (await jobs(f)).find((job) =>
+      job.key.startsWith("shop-shipping-link:")
+    );
+    expect(unsent?.state).toBe("canceled");
   });
 
   it("lets staff waive shipping", async () => {

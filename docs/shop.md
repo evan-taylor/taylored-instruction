@@ -16,7 +16,9 @@ stock. Renaming an option value keeps the variants that used it.
 
 Tracked stock is held when a buyer opens Stripe Checkout and given back if the
 checkout expires or the payment fails, so two buyers can't pay for the last
-unit. A cron gives back stock from checkouts Stripe never reported on. Stock
+unit. Coming back from Checkout to the cart closes the Stripe session and frees
+its stock, and a cron gives back stock from checkouts Stripe never reported on.
+Only units actually taken from a tracked count are given back. Stock
 typed into the product editor applies as a change from the count the editor
 loaded, so saving a product doesn't undo holds or sales made meanwhile.
 Product URLs can't be `cart`, `order` or `category`, which are shop pages.
@@ -60,8 +62,8 @@ days, which is shorter than distributor lead times. So:
 3. If the card is declined or needs authentication (SCA), the buyer is emailed
    the invoice's hosted page. Paying it marks shipping paid through the
    `invoice.paid` webhook.
-4. Staff can instead waive shipping (free shipping or local pickup), then add
-   tracking, which emails the buyer, and finally mark the order delivered.
+4. Staff can instead waive shipping (free shipping or local pickup). Once
+   shipping is paid or waived, staff add tracking, which emails the buyer, and finally mark the order delivered.
    Waiving after a payment link went out first voids the open invoice
    ([void an invoice](https://docs.stripe.com/invoicing/overview#void)), so the
    link stops working; the order shows "Waiving" until Stripe confirms. If

@@ -1,4 +1,4 @@
-import { htmlToMarkdown, slugify } from "./domain";
+import { htmlToMarkdown, reservedProductSlug, slugify } from "./domain";
 
 export const SHOPIFY_DOMAIN = "taylored-instruction.myshopify.com";
 const MYSHOPIFY = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/u;
@@ -78,6 +78,11 @@ function priceCents(price: string) {
   return cents;
 }
 
+function productSlug(product: ShopifyProduct) {
+  const slug = slugify(product.handle) || slugify(product.title);
+  return reservedProductSlug(slug) ? `${slug}-product` : slug;
+}
+
 /** The catalog fields of a Shopify product, before images are stored. */
 export function fromShopify(product: ShopifyProduct) {
   const real = hasRealOptions(product);
@@ -86,7 +91,7 @@ export function fromShopify(product: ShopifyProduct) {
     .map((image) => image.id);
   return {
     title: product.title.trim(),
-    slug: slugify(product.handle) || slugify(product.title),
+    slug: productSlug(product),
     description: htmlToMarkdown(product.body_html ?? ""),
     options: real
       ? product.options.map((option) => ({
