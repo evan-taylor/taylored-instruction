@@ -46,10 +46,10 @@ function LineRow({ line }: { line: Line }) {
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:justify-between">
         <div className="min-w-0">
-          {line.slug ? (
+          {line.path ? (
             <Link
               className="font-medium text-slate-900 hover:text-primary"
-              href={`/shop/${line.slug}`}
+              href={line.path}
             >
               {line.title}
             </Link>

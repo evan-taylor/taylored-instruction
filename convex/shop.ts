@@ -279,7 +279,8 @@ export const sitemap = query({
 });
 
 type PricedLine = OrderLine & {
-  slug: string;
+  /** Where the product page lives: the public shop or the instructor shop. */
+  path: string;
   image: { url: string; alt: string } | null;
   problem?: string;
 };
@@ -319,7 +320,7 @@ async function priceCart(
           kind: found?.kind ?? "physical",
           cents: 0,
           quantity: item.quantity,
-          slug: found?.slug ?? "",
+          path: "",
           image: null,
           problem: "This item is no longer available",
         };
@@ -338,7 +339,9 @@ async function priceCart(
         quantity,
         taxCode: found.taxCode,
         materialId: found.kind === "keycode" ? found.materialId : undefined,
-        slug: found.slug,
+        path: found.instructorsOnly
+          ? `/instructor/shop/${found.slug}`
+          : `/shop/${found.slug}`,
         image: first
           ? {
               url: (await ctx.storage.getUrl(first.storageId)) ?? "",
@@ -383,7 +386,7 @@ export const quote = query({
         kind: productKind,
         cents: v.number(),
         quantity: v.number(),
-        slug: v.string(),
+        path: v.string(),
         image,
         problem: v.optional(v.string()),
       })
@@ -403,7 +406,7 @@ export const quote = query({
         kind: line.kind,
         cents: line.cents,
         quantity: line.quantity,
-        slug: line.slug,
+        path: line.path,
         image: line.image,
         problem: line.problem,
       })),
@@ -473,7 +476,7 @@ export const createOrder = internalMutation({
       throw new ConvexError("Your cart is empty");
     }
     const lines: OrderLine[] = priced.map(
-      ({ slug: _slug, image: _image, problem: _problem, ...line }) => line
+      ({ path: _path, image: _image, problem: _problem, ...line }) => line
     );
     const physical = needsShipping(lines);
     if (physical && !args.shippingConsent) {

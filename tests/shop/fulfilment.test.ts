@@ -92,11 +92,20 @@ vi.mock("stripe", async (original) => {
         return { id, status: "void" };
       },
       retrieve: (id: string) => ({ id, status: stripe.invoiceStatus }),
-      finalizeInvoice: (id: string) => ({
-        id,
-        status: "open",
-        hosted_invoice_url: `https://invoice.stripe.test/${id}`,
-      }),
+      finalizeInvoice: (id: string) => {
+        const subtotal = stripe.items
+          .filter((item) => item.invoice === id)
+          .reduce((sum, item) => sum + Number(item.amount), 0);
+        return {
+          id,
+          status: "open",
+          livemode: false,
+          subtotal,
+          total_excluding_tax: subtotal,
+          total: subtotal + 80,
+          hosted_invoice_url: `https://invoice.stripe.test/${id}`,
+        };
+      },
       pay: (id: string) => {
         if (stripe.payError) {
           throw new actual.default.errors.StripeCardError({
@@ -622,13 +631,16 @@ describe("keycode fulfilment", () => {
     await pay(f, second.order._id, 0);
     const queued = await jobs(f);
     expect(queued.map((job) => job.key.split(":")[0])).toEqual(
-      expect.arrayContaining(["shop-codes", "shop-shortage", "shop-receipt"])
+      expect.arrayContaining(["shop-shortage", "shop-receipt"])
     );
-    const firstCodes = queued.find((job) =>
-      job.key.startsWith(`shop-codes:${first.order._id}`)
+    expect(
+      queued.some((job) => job.key.startsWith(`shop-codes:${first.order._id}`))
+    ).toBe(false);
+    const firstReceipt = queued.find(
+      (job) => job.key === `shop-receipt:${first.order._id}`
     );
-    expect(firstCodes?.body).toContain("https://ecards.example.test/code-0");
-    expect(firstCodes?.body).toContain("2 more keycodes are on the way");
+    expect(firstReceipt?.body).toContain("https://ecards.example.test/code-0");
+    expect(firstReceipt?.body).toContain("2 more keycodes are on the way");
 
     await addCodes(f, 2, 1);
     stored = await load(f, first.order._id);
@@ -1037,5 +1049,409 @@ describe("shop refunds", () => {
     expect(grants.every((grant) => grant.state === "canceled")).toBe(true);
     const material = await f.t.run(async (ctx) => ctx.db.get(f.ids.pool));
     expect(material?.availableCount).toBe(2);
+  });
+});
+
+describe("instructor-only products", () => {
+  it("keeps them out of the public shop and shows them to instructors", async () => {
+    const f = await setup();
+    const instructor = f.t.withIdentity({
+      subject: `${f.ids.instructor}|session`,
+    });
+    const catalog = await f.t.query(api.shop.catalog, {});
+    expect(catalog?.products.map((p) => p.slug)).not.toContain("bls-ecard");
+    expect(await f.t.query(api.shop.product, { slug: "bls-ecard" })).toBeNull();
+    expect(await f.t.query(api.shop.instructorCatalog, {})).toBeNull();
+    expect(
+      await f.t.query(api.shop.instructorProduct, { slug: "bls-ecard" })
+    ).toBeNull();
+    const own = await instructor.query(api.shop.instructorCatalog, {});
+    expect(own?.map((p) => p.slug)).toEqual(["bls-ecard"]);
+    expect(
+      await instructor.query(api.shop.instructorProduct, { slug: "bls-ecard" })
+    ).toMatchObject({ slug: "bls-ecard", instructorsOnly: true });
+    const sitemap = await f.t.query(api.shop.sitemap, {});
+    expect(sitemap.products.map((p) => p.slug)).not.toContain("bls-ecard");
+    await expect(
+      order(f, [{ productId: f.ecard, variantId: "one", quantity: 2 }])
+    ).rejects.toThrow("Sign in with your instructor account");
+  });
+});
+
+async function saveManual(f: Fixture, costCents?: number) {
+  return await f.admin.mutation(api.shopAdmin.saveProduct, {
+    title: "AHA BLS eCard",
+    slug: "aha-bls-ecard",
+    description: "",
+    kind: "manual",
+    images: [],
+    options: [],
+    variants: [{ id: "card", options: [], cents: 3800, costCents }],
+    active: true,
+    categoryIds: [],
+    instructorsOnly: true,
+  });
+}
+
+describe("delivered by staff", () => {
+  it("asks staff to deliver, then emails the buyer when they mark it delivered", async () => {
+    const f = await setup();
+    const ecards = await saveManual(f);
+    const placed = await order(
+      f,
+      [{ productId: ecards, variantId: "card", quantity: 12 }],
+      { as: "instructor" }
+    );
+    await pay(f, placed.order._id, 0);
+    expect((await load(f, placed.order._id)).status).toBe("paid");
+    const queued = await jobs(f);
+    const notice = queued.find(
+      (job) => job.key === `shop-deliver:${placed.order._id}`
+    );
+    expect(notice?.recipient).toBe(ADMIN_EMAILS[0]);
+    expect(notice?.body).toContain("12 × AHA BLS eCard");
+    await expect(
+      f.t.mutation(api.shopAdmin.markStaffDelivered, { id: placed.order._id })
+    ).rejects.toThrow();
+    await f.admin.mutation(api.shopAdmin.markStaffDelivered, {
+      id: placed.order._id,
+      note: "Assigned in Atlas",
+    });
+    const stored = await load(f, placed.order._id);
+    expect(stored.status).toBe("fulfilled");
+    expect(stored.staffDelivery?.note).toBe("Assigned in Atlas");
+    const delivered = (await jobs(f)).find(
+      (job) => job.key === `shop-delivered:${placed.order._id}`
+    );
+    expect(delivered?.body).toContain("Assigned in Atlas");
+    await expect(
+      f.admin.mutation(api.shopAdmin.markStaffDelivered, {
+        id: placed.order._id,
+      })
+    ).rejects.toThrow("Already marked delivered");
+  });
+});
+
+describe("registration materials in the shop", () => {
+  it("sells a PDF material and lists its link in the receipt and portal", async () => {
+    const f = await setup();
+    const pdf = await f.t.run((ctx) =>
+      ctx.db.insert("registrationMaterials", {
+        title: "BLS Provider Manual",
+        kind: "pdf",
+        url: "https://files.example.test/bls.pdf",
+        defaultPrice: 3800,
+        version: 1,
+        archived: false,
+      })
+    );
+    const materials = await f.admin.query(api.shopAdmin.shopMaterials, {});
+    expect(materials.find((m) => m.id === pdf)).toMatchObject({
+      kind: "pdf",
+      defaultPrice: 3800,
+    });
+    expect(materials.find((m) => m.id === f.ids.pool)).toMatchObject({
+      kind: "keycode",
+      available: 0,
+      studentsWaiting: 0,
+      shopWaiting: 0,
+    });
+    const manual = await f.admin.mutation(api.shopAdmin.saveProduct, {
+      title: "BLS Provider Manual (eBook)",
+      slug: "bls-manual",
+      description: "",
+      kind: "keycode",
+      images: [],
+      options: [],
+      variants: [{ id: "book", options: [], cents: 3800 }],
+      active: true,
+      categoryIds: [],
+      instructorsOnly: false,
+      materialId: pdf,
+    });
+    const placed = await order(f, [
+      { productId: manual, variantId: "book", quantity: 1 },
+    ]);
+    await pay(f, placed.order._id, 0);
+    const stored = await load(f, placed.order._id);
+    expect(stored.status).toBe("fulfilled");
+    const receipt = (await jobs(f)).find(
+      (job) => job.key === `shop-receipt:${placed.order._id}`
+    );
+    expect(receipt?.body).toContain("https://files.example.test/bls.pdf");
+    expect(
+      await f.t.run((ctx) => ctx.db.query("shopCodeGrants").collect())
+    ).toHaveLength(0);
+  });
+
+  it("rejects a material that can't be sold", async () => {
+    const f = await setup();
+    const physical = await f.t.run((ctx) =>
+      ctx.db.insert("registrationMaterials", {
+        title: "Pocket mask",
+        kind: "physical",
+        version: 1,
+        archived: false,
+      })
+    );
+    await expect(
+      f.admin.mutation(api.shopAdmin.saveProduct, {
+        title: "Mask",
+        slug: "mask",
+        description: "",
+        kind: "keycode",
+        images: [],
+        options: [],
+        variants: [{ id: "m", options: [], cents: 500 }],
+        active: true,
+        categoryIds: [],
+        instructorsOnly: false,
+        materialId: physical,
+      })
+    ).rejects.toThrow("Choose a keycode pool, PDF, or link material");
+  });
+});
+
+describe("our cost and profit", () => {
+  it("keeps cost out of public data, snapshots it, and reports profit", async () => {
+    const f = await setup();
+    const ecards = await saveManual(f, 2100);
+    const instructor = f.t.withIdentity({
+      subject: `${f.ids.instructor}|session`,
+    });
+    const shown = JSON.stringify([
+      await instructor.query(api.shop.instructorCatalog, {}),
+      await instructor.query(api.shop.instructorProduct, {
+        slug: "aha-bls-ecard",
+      }),
+      await instructor.query(api.shop.quote, {
+        items: [{ productId: ecards, variantId: "card", quantity: 1 }],
+      }),
+    ]);
+    expect(shown).not.toContain("costCents");
+    expect(shown).not.toContain("2100");
+    await expect(
+      f.t.query(api.shopReports.profitReport, {
+        from: 0,
+        to: Date.now() + 1,
+        live: false,
+      })
+    ).rejects.toThrow();
+
+    const known = await order(
+      f,
+      [{ productId: ecards, variantId: "card", quantity: 2 }],
+      { as: "instructor" }
+    );
+    await pay(f, known.order._id, 600);
+    expect((await load(f, known.order._id)).lines[0]?.costCents).toBe(2100);
+    const unknown = await order(f, [
+      { productId: f.guide, variantId: "pdf", quantity: 1 },
+    ]);
+    await pay(f, unknown.order._id, 0);
+    await f.admin.mutation(api.shopAdmin.requestRefund, {
+      id: known.order._id,
+      payment: "items",
+      cents: 4100,
+      key: crypto.randomUUID(),
+      reason: "One card unused",
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const report = await f.admin.query(api.shopReports.profitReport, {
+      from: 0,
+      to: Date.now() + 1,
+      live: false,
+    });
+    const first = report.orders.find((row) => row.id === known.order._id);
+    expect(first).toMatchObject({
+      sales: 7600,
+      refunds: 3800,
+      revenue: 3800,
+      cost: 4200,
+      profit: -400,
+    });
+    const second = report.orders.find((row) => row.id === unknown.order._id);
+    expect(second).toMatchObject({
+      revenue: 1000,
+      cost: null,
+      profit: null,
+      unknownUnits: 1,
+    });
+    expect(report.products.find((p) => p.productId === f.guide)).toMatchObject({
+      units: 1,
+      cost: null,
+      profit: null,
+    });
+    const live = await f.admin.query(api.shopReports.profitReport, {
+      from: 0,
+      to: Date.now() + 1,
+      live: true,
+    });
+    expect(live.orders).toHaveLength(0);
+  });
+});
+
+const ADDRESS = {
+  name: "Front desk",
+  line1: "1 Main St",
+  city: "Vancouver",
+  state: "WA",
+  postalCode: "98660",
+  country: "US",
+};
+
+describe("staff-created invoice orders", () => {
+  it("invoices the customer and fulfils the order like checkout once paid", async () => {
+    const f = await setup();
+    await expect(
+      f.t.mutation(api.shopStaffOrders.createStaffOrder, {
+        email: "clinic@example.test",
+        name: "Clinic",
+        lines: [{ productId: f.guide, variantId: "pdf", quantity: 1 }],
+        daysUntilDue: 14,
+      })
+    ).rejects.toThrow();
+    const id = await f.admin.mutation(api.shopStaffOrders.createStaffOrder, {
+      email: "Clinic@Example.test",
+      name: "Riverside Clinic",
+      lines: [
+        {
+          productId: f.manikin,
+          variantId: "single",
+          quantity: 2,
+          cents: 18_000,
+        },
+        { productId: f.guide, variantId: "pdf", quantity: 1 },
+      ],
+      shippingAddress: ADDRESS,
+      shippingCents: 2500,
+      daysUntilDue: 30,
+      notes: "Quote from phone call",
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const open = await load(f, id);
+    expect(open).toMatchObject({
+      status: "invoiced",
+      email: "clinic@example.test",
+      subtotal: 37_000,
+      staffCreated: { state: "open", invoiceId: "in_1", shippingCents: 2500 },
+    });
+    expect(stripe.invoices[0]).toMatchObject({
+      collection_method: "send_invoice",
+      days_until_due: 30,
+      automatic_tax: { enabled: true },
+      metadata: { shopOrder: id, shopInvoice: "order" },
+    });
+    expect(stripe.items.map((item) => item.amount).sort()).toEqual([
+      1000, 2500, 36_000,
+    ]);
+    const invoiceEmail = (await jobs(f)).find(
+      (job) => job.key === "shop-staff-invoice:in_1"
+    );
+    expect(invoiceEmail?.recipient).toBe("clinic@example.test");
+    expect(await manikinStock(f)).toBe(5);
+
+    await expect(
+      f.t.mutation(internal.shopStaffOrders.invoicePaid, {
+        invoiceId: "in_1",
+        amount: 1,
+        tax: 0,
+        shippingTax: 0,
+        currency: "usd",
+        live: false,
+        paidAt: Date.now(),
+      })
+    ).rejects.toThrow("Payment does not match");
+    await f.t.mutation(internal.shopStaffOrders.invoicePaid, {
+      invoiceId: "in_1",
+      amount: 37_000 + 2500 + 3200,
+      tax: 3200,
+      shippingTax: 200,
+      currency: "usd",
+      live: false,
+      paidAt: Date.now(),
+      paymentIntent: "pi_invoice",
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const paid = await load(f, id);
+    expect(paid).toMatchObject({
+      status: "paid",
+      tax: 3000,
+      paymentIntent: "pi_invoice",
+      shipping: { state: "paid", cents: 2500, tax: 200 },
+      staffCreated: { state: "paid" },
+    });
+    expect(await manikinStock(f)).toBe(3);
+    const receipt = (await jobs(f)).find(
+      (job) => job.key === `shop-receipt:${id}`
+    );
+    expect(receipt?.body).toContain("Total paid: $427.00");
+    expect(receipt?.body).toContain("https://files.example.test/guide.pdf");
+  });
+
+  it("bills shipping later by invoice when there is no saved card", async () => {
+    const f = await setup();
+    const id = await f.admin.mutation(api.shopStaffOrders.createStaffOrder, {
+      email: "clinic@example.test",
+      name: "Riverside Clinic",
+      lines: [{ productId: f.manikin, variantId: "single", quantity: 1 }],
+      shippingAddress: ADDRESS,
+      daysUntilDue: 14,
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await f.t.mutation(internal.shopStaffOrders.invoicePaid, {
+      invoiceId: "in_1",
+      amount: 19_500 + 900,
+      tax: 900,
+      shippingTax: 0,
+      currency: "usd",
+      live: false,
+      paidAt: Date.now(),
+    });
+    expect((await load(f, id)).status).toBe("awaiting_shipping");
+    await f.admin.mutation(api.shopAdmin.chargeShipping, { id, cents: 3000 });
+    await sendNotices(f);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(stripe.invoices[1]).toMatchObject({
+      collection_method: "send_invoice",
+    });
+    expect(stripe.paid).toHaveLength(0);
+    const stored = await load(f, id);
+    expect(stored.shipping).toMatchObject({
+      state: "link_sent",
+      hostedUrl: "https://invoice.stripe.test/in_2",
+    });
+  });
+
+  it("voids an unpaid invoice, and a void from Stripe cancels the order too", async () => {
+    const f = await setup();
+    const create = () =>
+      f.admin.mutation(api.shopStaffOrders.createStaffOrder, {
+        email: "clinic@example.test",
+        name: "Riverside Clinic",
+        lines: [{ productId: f.guide, variantId: "pdf", quantity: 1 }],
+        daysUntilDue: 14,
+      });
+    const first = await create();
+    const second = await create();
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await f.admin.mutation(api.shopStaffOrders.voidStaffOrder, { id: first });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(stripe.voided).toEqual(["in_1"]);
+    expect(await load(f, first)).toMatchObject({
+      status: "voided",
+      staffCreated: { state: "void" },
+    });
+    await f.t.mutation(internal.shopStaffOrders.invoiceClosed, {
+      invoiceId: "in_2",
+    });
+    expect((await load(f, second)).status).toBe("voided");
+    const list = await f.admin.query(api.shopAdmin.orders, {
+      paginationOpts: { cursor: null, numItems: 10 },
+    });
+    expect(list.page.map((o) => o._id)).toEqual(
+      expect.arrayContaining([first, second])
+    );
   });
 });
