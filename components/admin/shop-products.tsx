@@ -684,6 +684,7 @@ function ImportButton({ report }: { report: Report }) {
   const run = useAction(api.shopImport.importShopify);
   const [open, setOpen] = useState(false);
   const [running, setRunning] = useState(false);
+  const [catalog, setCatalog] = useState<File | null>(null);
   return (
     <>
       <Button onClick={() => setOpen(true)} size="sm" variant="secondary">
@@ -702,12 +703,16 @@ function ImportButton({ report }: { report: Report }) {
         onConfirm={async () => {
           setRunning(true);
           try {
-            const result = await run({});
+            const result = await run(
+              catalog ? { catalog: await catalog.text() } : {}
+            );
             report(
-              `Imported ${pluralize(result.products, "product")} from Shopify: ${result.created} new, ${result.updated} updated, ${pluralize(result.images, "new image")}, ${pluralize(result.categories, "category", "categories")}.`,
+              `Importing ${pluralize(result.products, "product")} and ${pluralize(result.categories, "category", "categories")} from Shopify. Products and images appear here over the next minute.`,
               "success"
             );
             setOpen(false);
+          } catch (error) {
+            report(errorText(error), "danger");
           } finally {
             setRunning(false);
           }
@@ -715,12 +720,20 @@ function ImportButton({ report }: { report: Report }) {
         open={open}
         title="Import from Shopify?"
       >
-        {running ? (
-          <p aria-live="polite" className="text-slate-600 text-sm">
-            Shopify limits how fast its catalog can be read, so this can take a
-            few minutes. Keep this page open.
-          </p>
-        ) : null}
+        <label className="block text-slate-700 text-sm">
+          <span className="font-medium">products.json (optional)</span>
+          <span className="mt-1 block text-slate-500">
+            If Shopify refuses our servers, open
+            taylored-instruction.myshopify.com/products.json in your browser,
+            save the page, and choose the file here.
+          </span>
+          <input
+            accept="application/json,.json"
+            className="mt-2 block w-full text-sm"
+            onChange={(event) => setCatalog(event.target.files?.[0] ?? null)}
+            type="file"
+          />
+        </label>
       </ConfirmDialog>
     </>
   );

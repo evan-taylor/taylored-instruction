@@ -82,8 +82,8 @@ const BREAK = /<br\s*\/?>/giu;
 const BLOCK_END = /<\/(p|div|h[1-6]|ul|ol)>/giu;
 const LIST_ITEM = /<li[^>]*>/giu;
 const HEADING = /<h([1-6])[^>]*>/giu;
-const STRONG = /<\/?(strong|b)>/giu;
-const EMPHASIS = /<\/?(em|i)>/giu;
+const INLINE = /<(strong|b|em|i)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/giu;
+const EDGE_SPACE = /^(\s*)([\s\S]*?)(\s*)$/u;
 const BLANK_LINES = /\n{3,}/gu;
 const SPACES = /[ \t]+/gu;
 const ENTITIES: Record<string, string> = {
@@ -106,8 +106,17 @@ export function htmlToMarkdown(html: string) {
     )
     .replaceAll(LIST_ITEM, "\n- ")
     .replaceAll(BLOCK_END, "\n\n")
-    .replaceAll(STRONG, "**")
-    .replaceAll(EMPHASIS, "_")
+    .replaceAll(INLINE, (_, tag: string, inner: string) => {
+      const [, before = "", text = "", after = ""] =
+        inner.match(EDGE_SPACE) ?? [];
+      const marker =
+        tag.toLowerCase().startsWith("b") || tag.toLowerCase() === "strong"
+          ? "**"
+          : "_";
+      return text.replaceAll(TAGS, "").trim()
+        ? `${before}${marker}${text}${marker}${after}`
+        : `${before}${after}`;
+    })
     .replaceAll(TAGS, "")
     .replaceAll(ENTITY, (entity) => ENTITIES[entity] ?? entity)
     .split("\n")

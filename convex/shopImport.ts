@@ -91,13 +91,43 @@ async function memberships(domain: string, collections: ShopifyCollection[]) {
   return byProduct;
 }
 
-async function runImport(ctx: ActionCtx, domainInput: string | undefined) {
+function parseCatalog(catalog: string) {
+  try {
+    const { products } = JSON.parse(catalog) as { products?: ShopifyProduct[] };
+    if (Array.isArray(products)) {
+      return products;
+    }
+  } catch {
+    // Reported below with the same message as a wrong file.
+  }
+  throw new ConvexError("Upload the store's products.json file");
+}
+
+/**
+ * Collections become categories when Shopify answers. Shopify often
+ * rate-limits datacenter IPs, so a refused collection read skips categories
+ * instead of failing the whole import; staff can assign them afterwards.
+ */
+async function storefrontCollections(domain: string) {
+  try {
+    const { collections } = await json<{ collections: ShopifyCollection[] }>(
+      `https://${domain}/collections.json?limit=250`
+    );
+    const visible = collections.filter(storefrontCollection);
+    return { visible, members: await memberships(domain, visible) };
+  } catch {
+    return { visible: [], members: new Map<string, string[]>() };
+  }
+}
+
+async function runImport(
+  ctx: ActionCtx,
+  domainInput: string | undefined,
+  catalog: string | undefined
+) {
   const domain = shopifyDomain(domainInput);
-  const products = await allProducts(domain);
-  const { collections } = await json<{ collections: ShopifyCollection[] }>(
-    `https://${domain}/collections.json?limit=250`
-  );
-  const visible = collections.filter(storefrontCollection);
+  const products = catalog ? parseCatalog(catalog) : await allProducts(domain);
+  const { visible, members } = await storefrontCollections(domain);
   const categoryIds = new Map<string, Id<"shopCategories">>();
   for (const collection of visible) {
     // biome-ignore lint/performance/noAwaitInLoops: categories keep Shopify's order
@@ -107,7 +137,6 @@ async function runImport(ctx: ActionCtx, domainInput: string | undefined) {
     });
     categoryIds.set(collection.handle, id);
   }
-  const members = await memberships(domain, visible);
   // Each product's images download in their own action, so a slow or
   // rate-limited CDN never runs one action into its time limit.
   await Promise.all(
@@ -186,11 +215,15 @@ export const requireAdmin = internalQuery({
 
 /** The admin button: imports or refreshes every product from Shopify. */
 export const importShopify = action({
-  args: { domain: v.optional(v.string()) },
+  args: {
+    domain: v.optional(v.string()),
+    /** The text of products.json, for when Shopify refuses our servers. */
+    catalog: v.optional(v.string()),
+  },
   returns: summary,
   handler: async (ctx, args) => {
     const userId = await ctx.runQuery(internal.shopImport.requireAdmin, {});
-    const result = await runImport(ctx, args.domain);
+    const result = await runImport(ctx, args.domain, args.catalog);
     await ctx.runMutation(internal.shopImport.recordImport, {
       actor: userId,
       detail: JSON.stringify(result),
@@ -201,10 +234,10 @@ export const importShopify = action({
 
 /** The same import from the CLI: \`bunx convex run shopImport:run\`. */
 export const run = internalAction({
-  args: { domain: v.optional(v.string()) },
+  args: { domain: v.optional(v.string()), catalog: v.optional(v.string()) },
   returns: summary,
   handler: async (ctx, args) => {
-    const result = await runImport(ctx, args.domain);
+    const result = await runImport(ctx, args.domain, args.catalog);
     await ctx.runMutation(internal.shopImport.recordImport, {
       actor: "cli",
       detail: JSON.stringify(result),

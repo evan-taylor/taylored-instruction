@@ -153,6 +153,9 @@ describe("Shopify import", () => {
       variants: [{ options: [], cents: 1800, sku: undefined }],
     });
     expect(htmlToMarkdown("<p>A &amp; B<br>C</p>")).toBe("A & B\nC");
+    expect(
+      htmlToMarkdown("<p><strong> ZOLL AED Plus </strong>is <em></em>ready</p>")
+    ).toBe("**ZOLL AED Plus** is ready");
   });
 
   it("imports products with images and categories, and a re-run changes nothing", async () => {
@@ -216,6 +219,43 @@ describe("Shopify import", () => {
     );
     expect(stored).toHaveLength(2);
   });
+
+  it("imports an uploaded products.json when Shopify refuses the server", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 1000 });
+    const t = convexTest(schema, modules);
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL) => {
+        const url = String(input);
+        requests.push(url);
+        return Promise.resolve(
+          url.startsWith(CDN)
+            ? new Response(new Blob([url], { type: "image/jpeg" }))
+            : new Response("local_rate_limited", {
+                status: 429,
+                headers: { "retry-after": "1" },
+              })
+        );
+      })
+    );
+    const result = await t.action(internal.shopImport.run, {
+      catalog: JSON.stringify({ products: [manikin, kit] }),
+    });
+    expect(result).toEqual({ products: 2, categories: 0 });
+    expect(requests.some((url) => url.includes("/products.json?"))).toBe(false);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const products = await t.run((ctx) =>
+      ctx.db.query("shopProducts").collect()
+    );
+    expect(products.map((p) => p.categoryIds)).toEqual([[], []]);
+    expect(
+      products.find((p) => p.slug === manikin.handle)?.images
+    ).toHaveLength(2);
+    await expect(
+      t.action(internal.shopImport.run, { catalog: "{}" })
+    ).rejects.toThrow("products.json");
+  }, 30_000);
 
   it("refuses a domain that isn't a myshopify store", async () => {
     const t = convexTest(schema, modules);
