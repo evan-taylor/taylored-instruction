@@ -34,9 +34,11 @@ export const metadata = buildPageMetadata({
 
 export default async function ShopPage() {
   cacheLife("minutes");
+  // The build prerenders this before Convex deploys the shop functions, so a
+  // missing or unreachable backend renders an empty shop that revalidates.
   const [catalog, categories] = await Promise.all([
-    fetchQuery(api.shop.catalog, {}),
-    fetchQuery(api.shop.categories, {}),
+    fetchQuery(api.shop.catalog, {}).catch(() => null),
+    fetchQuery(api.shop.categories, {}).catch(() => []),
   ]);
   const schemas = [
     getWebPageSchema({ name: title, description, path: "/shop" }),
