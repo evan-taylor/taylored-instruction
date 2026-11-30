@@ -1,0 +1,535 @@
+import { ConvexError, v } from "convex/values";
+import { doc } from "convex-helpers/validators";
+import { formatMoney } from "../shared/registration/domain";
+import { assertRegistrationPaymentMode } from "../shared/registration/environment";
+import { needsShipping } from "../shared/shop/domain";
+import { shippingAddress } from "../shared/shop/validators";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { audit } from "./registrationHelpers";
+import schema from "./schema";
+import { orderDownloads } from "./shop";
+import {
+  fillShopCodes,
+  itemSummary,
+  refreshStatus,
+  reportShortage,
+  shopEmail,
+} from "./shopHelpers";
+
+export const checkoutOrder = internalQuery({
+  args: { orderId: v.id("shopOrders"), requestKey: v.string() },
+  returns: doc(schema, "shopOrders"),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (!order || order.requestKey !== args.requestKey) {
+      throw new ConvexError("Order not found");
+    }
+    if (order.status !== "checkout" || order.expires <= Date.now()) {
+      throw new ConvexError("This checkout has ended. Refresh your cart.");
+    }
+    return order;
+  },
+});
+
+export const attachCheckout = internalMutation({
+  args: {
+    orderId: v.id("shopOrders"),
+    session: v.string(),
+    url: v.string(),
+    customer: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (
+      !order ||
+      (order.stripeSession && order.stripeSession !== args.session)
+    ) {
+      throw new ConvexError("Checkout mismatch");
+    }
+    await ctx.db.patch(order._id, {
+      stripeSession: args.session,
+      checkoutUrl: args.url,
+      stripeCustomerId: args.customer,
+    });
+    return null;
+  },
+});
+
+export const checkoutFailed = internalMutation({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (order?.status === "checkout" && !order.stripeSession) {
+      await ctx.db.patch(order._id, { status: "expired" });
+    }
+    return null;
+  },
+});
+
+async function seen(ctx: MutationCtx, eventId: string) {
+  const event = await ctx.db
+    .query("shopEvents")
+    .withIndex("by_eventId", (q) => q.eq("eventId", eventId))
+    .unique();
+  return event !== null;
+}
+
+async function record(
+  ctx: MutationCtx,
+  eventId: string,
+  orderId: Id<"shopOrders">,
+  type: string
+) {
+  await ctx.db.insert("shopEvents", { eventId, orderId, type, at: Date.now() });
+}
+
+/** Paid stock leaves inventory; tracked stock never goes below zero. */
+async function takeStock(ctx: MutationCtx, order: Doc<"shopOrders">) {
+  const productIds = [...new Set(order.lines.map((line) => line.productId))];
+  await Promise.all(
+    productIds.map(async (productId) => {
+      const lines = order.lines.filter((line) => line.productId === productId);
+      const found = await ctx.db.get(productId);
+      if (!found) {
+        return;
+      }
+      const variants = found.variants.map((variant) => {
+        const sold = lines
+          .filter((line) => line.variantId === variant.id)
+          .reduce((sum, line) => sum + line.quantity, 0);
+        return variant.stock === undefined || sold === 0
+          ? variant
+          : { ...variant, stock: Math.max(0, variant.stock - sold) };
+      });
+      await ctx.db.patch(found._id, { variants });
+    })
+  );
+}
+
+/** One pending grant per keycode bought, then fill what the pool holds. */
+async function grantCodes(ctx: MutationCtx, order: Doc<"shopOrders">) {
+  const paidAt = order.paidAt ?? Date.now();
+  const keycodeLines = order.lines
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => line.kind === "keycode" && line.materialId);
+  let total = 0;
+  for (const { line, index } of keycodeLines) {
+    const materialId = line.materialId as Id<"registrationMaterials">;
+    for (let unit = 0; unit < line.quantity; unit += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: grants keep their paid order
+      await ctx.db.insert("shopCodeGrants", {
+        orderId: order._id,
+        materialId,
+        line: index,
+        title: line.variantTitle
+          ? `${line.title} (${line.variantTitle})`
+          : line.title,
+        state: "pending",
+        paidAt,
+      });
+      total += 1;
+    }
+  }
+  if (!total) {
+    return;
+  }
+  await ctx.db.patch(order._id, { waitingCodes: total });
+  const materials = [
+    ...new Set(keycodeLines.map(({ line }) => line.materialId)),
+  ] as Id<"registrationMaterials">[];
+  for (const materialId of materials) {
+    // biome-ignore lint/performance/noAwaitInLoops: each pool is filled after the last one wrote
+    await fillShopCodes(ctx, materialId);
+  }
+  const grants = await ctx.db
+    .query("shopCodeGrants")
+    .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+    .collect();
+  await Promise.all(
+    materials.map(async (materialId) => {
+      const waiting = grants.filter(
+        (g) => g.materialId === materialId && g.state === "pending"
+      ).length;
+      const material = await ctx.db.get(materialId);
+      if (waiting && material) {
+        await reportShortage(ctx, order, material, waiting);
+      }
+    })
+  );
+}
+
+async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
+  const downloads = await orderDownloads(ctx, order);
+  const keycodes = order.lines.some((line) => line.kind === "keycode");
+  const address = order.shippingAddress;
+  const body = [
+    `Thank you for your order, ${order.name}. Keep this receipt for your records.`,
+    itemSummary(order.lines),
+    `Subtotal: ${formatMoney(order.subtotal)}`,
+    `Sales tax: ${formatMoney(order.tax)}`,
+    `Total paid: ${formatMoney(order.subtotal + order.tax)}`,
+    needsShipping(order.lines)
+      ? `Shipping is calculated after we order from our distributor and will be charged to the card you used. We'll email you the amount first.${address ? `\nShipping to: ${address.name}, ${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}, ${address.state} ${address.postalCode}` : ""}`
+      : "",
+    keycodes
+      ? "Your keycodes arrive in a separate email as soon as they're assigned."
+      : "",
+    downloads.length
+      ? [
+          "Your downloads:",
+          ...downloads.map((d) => `- ${d.title}: ${d.url}`),
+        ].join("\n")
+      : "",
+  ].filter(Boolean);
+  await shopEmail(
+    ctx,
+    order,
+    `shop-receipt:${order._id}`,
+    `Order ${order.number} confirmed`,
+    body.join("\n")
+  );
+}
+
+async function trackPaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
+  if (!order.analytics) {
+    return;
+  }
+  const kinds = new Set(order.lines.map((line) => line.kind));
+  await ctx.scheduler.runAfter(
+    0,
+    internal.registrationExternal.captureAnalytics,
+    {
+      event: "shop_order_paid",
+      analytics: order.analytics,
+      properties: {
+        order_id: order._id,
+        line_count: order.lines.length,
+        item_count: order.lines.reduce((sum, line) => sum + line.quantity, 0),
+        subtotal_cents: order.subtotal,
+        tax_cents: order.tax,
+        currency: "usd",
+        has_physical: kinds.has("physical"),
+        has_keycode: kinds.has("keycode"),
+        has_file: kinds.has("file"),
+      },
+    }
+  );
+}
+
+/** Settles a paid Checkout Session; duplicate and replayed events do nothing. */
+export const paid = internalMutation({
+  args: {
+    eventId: v.string(),
+    type: v.string(),
+    orderId: v.id("shopOrders"),
+    session: v.string(),
+    amount: v.number(),
+    tax: v.number(),
+    currency: v.string(),
+    live: v.boolean(),
+    paid: v.boolean(),
+    paidAt: v.number(),
+    paymentIntent: v.optional(v.string()),
+    paymentMethod: v.optional(v.string()),
+    customer: v.optional(v.string()),
+    shippingAddress: v.optional(shippingAddress),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    assertRegistrationPaymentMode(args.live);
+    if (await seen(ctx, args.eventId)) {
+      return null;
+    }
+    const order = await ctx.db.get(args.orderId);
+    if (
+      !order ||
+      (order.stripeSession && order.stripeSession !== args.session) ||
+      args.currency !== "usd" ||
+      args.tax < 0 ||
+      order.subtotal + args.tax !== args.amount
+    ) {
+      throw new ConvexError("Payment does not match the shop order");
+    }
+    if (
+      args.type === "checkout.session.expired" ||
+      args.type === "checkout.session.async_payment_failed"
+    ) {
+      if (order.status === "checkout") {
+        await ctx.db.patch(order._id, { status: "expired" });
+      }
+      await record(ctx, args.eventId, order._id, args.type);
+      return null;
+    }
+    if (!args.paid) {
+      return null;
+    }
+    await record(ctx, args.eventId, order._id, args.type);
+    if (order.paidAt !== undefined) {
+      return null;
+    }
+    await ctx.db.patch(order._id, {
+      stripeSession: args.session,
+      paidAt: args.paidAt,
+      tax: args.tax,
+      status: "paid",
+      paymentIntent: args.paymentIntent,
+      paymentMethod: args.paymentMethod,
+      stripeCustomerId: args.customer ?? order.stripeCustomerId,
+      shippingAddress: args.shippingAddress,
+      shipping: needsShipping(order.lines) ? { state: "pending" } : undefined,
+    });
+    const settled = (await ctx.db.get(order._id)) as Doc<"shopOrders">;
+    await takeStock(ctx, settled);
+    await grantCodes(ctx, settled);
+    await refreshStatus(ctx, order._id);
+    await receipt(ctx, settled);
+    await audit(
+      ctx,
+      "system",
+      "shop-order-paid",
+      order._id,
+      formatMoney(settled.subtotal + settled.tax)
+    );
+    await trackPaid(ctx, settled);
+    return null;
+  },
+});
+
+export const shippingOrder = internalQuery({
+  args: { orderId: v.id("shopOrders") },
+  returns: doc(schema, "shopOrders"),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (order?.shipping?.state !== "charging" || !order.shipping.cents) {
+      throw new ConvexError("No shipping charge is in progress");
+    }
+    return order;
+  },
+});
+
+/** Shipping was collected, from the saved card or the emailed payment link. */
+export const shippingPaid = internalMutation({
+  args: {
+    orderId: v.id("shopOrders"),
+    invoiceId: v.string(),
+    amount: v.number(),
+    tax: v.number(),
+    paymentIntent: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    const shipping = order?.shipping;
+    if (!(order && shipping) || shipping.invoiceId !== args.invoiceId) {
+      throw new ConvexError("Shipping charge does not match the order");
+    }
+    if (shipping.state === "paid") {
+      return null;
+    }
+    if (args.amount !== (shipping.cents ?? 0) + args.tax) {
+      throw new ConvexError("Shipping amount does not match the order");
+    }
+    await ctx.db.patch(order._id, {
+      shipping: {
+        ...shipping,
+        state: "paid",
+        tax: args.tax,
+        paymentIntent: args.paymentIntent,
+        error: undefined,
+      },
+    });
+    await refreshStatus(ctx, order._id);
+    await shopEmail(
+      ctx,
+      order,
+      `shop-shipping-paid:${order._id}`,
+      `Shipping charged for order ${order.number}`,
+      [
+        `We charged ${formatMoney(args.amount)} for shipping on order ${order.number}${args.tax ? `, including ${formatMoney(args.tax)} sales tax` : ""}. Keep this receipt for your records.`,
+        "We'll email you tracking details when your order ships.",
+      ].join("\n")
+    );
+    await audit(
+      ctx,
+      "system",
+      "shop-shipping-paid",
+      order._id,
+      formatMoney(args.amount)
+    );
+    return null;
+  },
+});
+
+/** Stripe gave the invoice: remember it before trying the saved card. */
+export const shippingInvoice = internalMutation({
+  args: {
+    orderId: v.id("shopOrders"),
+    invoiceId: v.string(),
+    hostedUrl: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (!order?.shipping) {
+      throw new ConvexError("Order not found");
+    }
+    await ctx.db.patch(order._id, {
+      shipping: {
+        ...order.shipping,
+        invoiceId: args.invoiceId,
+        hostedUrl: args.hostedUrl,
+      },
+    });
+    return null;
+  },
+});
+
+/**
+ * The saved card was declined or needs the buyer to authenticate, so the
+ * buyer gets Stripe's hosted invoice page to pay instead.
+ */
+export const shippingNeedsPayment = internalMutation({
+  args: {
+    orderId: v.id("shopOrders"),
+    invoiceId: v.string(),
+    hostedUrl: v.string(),
+    error: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    const shipping = order?.shipping;
+    if (!(order && shipping) || shipping.invoiceId !== args.invoiceId) {
+      throw new ConvexError("Shipping charge does not match the order");
+    }
+    if (shipping.state === "paid" || shipping.state === "link_sent") {
+      return null;
+    }
+    await ctx.db.patch(order._id, {
+      shipping: {
+        ...shipping,
+        state: "link_sent",
+        hostedUrl: args.hostedUrl,
+        error: args.error,
+      },
+    });
+    await shopEmail(
+      ctx,
+      order,
+      `shop-shipping-link:${order._id}:${args.invoiceId}`,
+      `Action needed: shipping payment for order ${order.number}`,
+      [
+        `Shipping for order ${order.number} is ${formatMoney(shipping.cents ?? 0)} plus any sales tax, but we couldn't charge the card you used at checkout.`,
+        "Pay securely with the button below. We'll ship your order once it's paid.",
+      ].join("\n"),
+      { label: "Pay for shipping", url: args.hostedUrl }
+    );
+    await audit(
+      ctx,
+      "system",
+      "shop-shipping-link-sent",
+      order._id,
+      args.error
+    );
+    return null;
+  },
+});
+
+/** A Stripe error before any invoice existed; staff can try again. */
+export const shippingFailed = internalMutation({
+  args: { orderId: v.id("shopOrders"), error: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (order?.shipping?.state !== "charging" || order.shipping.invoiceId) {
+      return null;
+    }
+    await ctx.db.patch(order._id, {
+      shipping: { state: "pending", error: args.error },
+    });
+    await audit(ctx, "system", "shop-shipping-failed", order._id, args.error);
+    return null;
+  },
+});
+
+export const refundData = internalQuery({
+  args: { id: v.id("shopRefunds") },
+  returns: doc(schema, "shopRefunds"),
+  handler: async (ctx, args) => {
+    const refund = await ctx.db.get(args.id);
+    if (!refund) {
+      throw new ConvexError("Refund not found");
+    }
+    return refund;
+  },
+});
+
+/** Codes not yet assigned to a fully refunded order are no longer owed. */
+async function afterRefund(ctx: MutationCtx, orderId: Id<"shopOrders">) {
+  const order = await refreshStatus(ctx, orderId);
+  if (order?.status !== "refunded") {
+    return;
+  }
+  const grants = await ctx.db
+    .query("shopCodeGrants")
+    .withIndex("by_orderId", (q) => q.eq("orderId", orderId))
+    .collect();
+  await Promise.all(
+    grants
+      .filter((grant) => grant.state === "pending")
+      .map((grant) => ctx.db.patch(grant._id, { state: "canceled" }))
+  );
+  await ctx.db.patch(orderId, { waitingCodes: 0 });
+}
+
+export const refundSettled = internalMutation({
+  args: {
+    id: v.id("shopRefunds"),
+    stripeId: v.string(),
+    amount: v.number(),
+    paymentIntent: v.string(),
+    succeeded: v.boolean(),
+    failed: v.boolean(),
+    error: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const refund = await ctx.db.get(args.id);
+    const order = refund ? await ctx.db.get(refund.orderId) : null;
+    if (
+      !(refund && order) ||
+      refund.cents !== args.amount ||
+      refund.paymentIntent !== args.paymentIntent
+    ) {
+      throw new ConvexError("Refund event mismatch");
+    }
+    if (refund.state !== "pending" || !(args.succeeded || args.failed)) {
+      return null;
+    }
+    await ctx.db.patch(refund._id, {
+      state: args.succeeded ? "succeeded" : "failed",
+      stripeId: args.stripeId,
+      error: args.failed ? (args.error ?? "Stripe refund failed") : undefined,
+    });
+    await ctx.db.patch(order._id, {
+      refunded: order.refunded + (args.succeeded ? refund.cents : 0),
+      refundReserved: order.refundReserved - refund.cents,
+    });
+    await audit(
+      ctx,
+      refund.actor,
+      args.succeeded ? "shop-refund-completed" : "shop-refund-failed",
+      order._id,
+      formatMoney(refund.cents)
+    );
+    if (args.succeeded) {
+      await afterRefund(ctx, order._id);
+    }
+    return null;
+  },
+});

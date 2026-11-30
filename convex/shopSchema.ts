@@ -1,0 +1,139 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+import { analyticsContext } from "../shared/registration/analytics-validator";
+import {
+  orderLine,
+  productFields,
+  shippingAddress,
+  shippingState,
+  shopOrderStatus,
+} from "../shared/shop/validators";
+
+/** The in-house shop. Kept apart from registration orders and rosters. */
+export const shopTables = {
+  shopCategories: defineTable({
+    title: v.string(),
+    slug: v.string(),
+    description: v.optional(v.string()),
+    sortOrder: v.number(),
+    shopifyHandle: v.optional(v.string()),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_sortOrder", ["sortOrder"]),
+  shopProducts: defineTable(productFields)
+    .index("by_slug", ["slug"])
+    .index("by_archived_and_sortOrder", ["archived", "sortOrder"])
+    .index("by_shopifyId", ["shopify.id"])
+    .index("by_materialId", ["materialId"]),
+  shopOrders: defineTable({
+    number: v.string(),
+    email: v.string(),
+    name: v.string(),
+    userId: v.optional(v.id("users")),
+    lines: v.array(orderLine),
+    /** Pre-tax item total in cents. */
+    subtotal: v.number(),
+    /** Sales tax Stripe collected on the items. */
+    tax: v.number(),
+    status: shopOrderStatus,
+    /** The cart submission this order came from, so a double click reuses it. */
+    requestKey: v.string(),
+    expires: v.number(),
+    live: v.boolean(),
+    stripeSession: v.optional(v.string()),
+    checkoutUrl: v.optional(v.string()),
+    stripeCustomerId: v.optional(v.string()),
+    paymentIntent: v.optional(v.string()),
+    /** The card saved at checkout for the later shipping charge. */
+    paymentMethod: v.optional(v.string()),
+    paidAt: v.optional(v.number()),
+    /** What the buyer agreed to at checkout about the later shipping charge. */
+    shippingConsent: v.optional(
+      v.object({ statement: v.string(), at: v.number() })
+    ),
+    shippingAddress: v.optional(shippingAddress),
+    shipping: v.optional(
+      v.object({
+        state: shippingState,
+        cents: v.optional(v.number()),
+        tax: v.optional(v.number()),
+        invoiceId: v.optional(v.string()),
+        hostedUrl: v.optional(v.string()),
+        paymentIntent: v.optional(v.string()),
+        error: v.optional(v.string()),
+        at: v.optional(v.number()),
+        actor: v.optional(v.string()),
+        note: v.optional(v.string()),
+      })
+    ),
+    tracking: v.optional(
+      v.object({
+        carrier: v.string(),
+        number: v.string(),
+        url: v.optional(v.string()),
+      })
+    ),
+    shippedAt: v.optional(v.number()),
+    deliveredAt: v.optional(v.number()),
+    /** Keycodes still waiting for stock in their pool. */
+    waitingCodes: v.number(),
+    refunded: v.number(),
+    refundReserved: v.number(),
+    analytics: v.optional(analyticsContext),
+    notes: v.optional(v.string()),
+  })
+    .index("by_number", ["number"])
+    .index("by_email", ["email"])
+    .index("by_requestKey", ["requestKey"])
+    .index("by_status", ["status"])
+    .index("by_status_and_expires", ["status", "expires"])
+    .index("by_stripeSession", ["stripeSession"])
+    .index("by_shippingInvoice", ["shipping.invoiceId"]),
+  /** One keycode owed to a shop order, filled from the keycode pool in paid order. */
+  shopCodeGrants: defineTable({
+    orderId: v.id("shopOrders"),
+    materialId: v.id("registrationMaterials"),
+    line: v.number(),
+    title: v.string(),
+    state: v.union(
+      v.literal("pending"),
+      v.literal("ready"),
+      v.literal("canceled")
+    ),
+    codeId: v.optional(v.id("registrationCodes")),
+    url: v.optional(v.string()),
+    paidAt: v.number(),
+  })
+    .index("by_orderId", ["orderId"])
+    .index("by_materialId_and_state_and_paidAt", [
+      "materialId",
+      "state",
+      "paidAt",
+    ]),
+  shopRefunds: defineTable({
+    orderId: v.id("shopOrders"),
+    key: v.string(),
+    cents: v.number(),
+    reason: v.string(),
+    actor: v.id("users"),
+    /** Which charge is refunded: the checkout payment or the shipping charge. */
+    payment: v.union(v.literal("items"), v.literal("shipping")),
+    paymentIntent: v.string(),
+    state: v.union(
+      v.literal("pending"),
+      v.literal("succeeded"),
+      v.literal("failed")
+    ),
+    stripeId: v.optional(v.string()),
+    error: v.optional(v.string()),
+  })
+    .index("by_key", ["key"])
+    .index("by_orderId", ["orderId"])
+    .index("by_state", ["state"]),
+  shopEvents: defineTable({
+    eventId: v.string(),
+    orderId: v.id("shopOrders"),
+    type: v.string(),
+    at: v.number(),
+  }).index("by_eventId", ["eventId"]),
+};

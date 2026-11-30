@@ -4,6 +4,7 @@ import { v } from "convex/values";
 
 import { alignedTables } from "./alignedSchema";
 import { registrationTables } from "./registrationSchema";
+import { shopTables } from "./shopSchema";
 import { studentCertificateTables } from "./studentCertificateSchema";
 
 const onboardingSteps = defineTable({
@@ -221,6 +222,7 @@ const schema = defineSchema({
 
   ...alignedTables,
   ...studentCertificateTables,
+  ...shopTables,
 
   profiles: defineTable({
     userId: v.id("users"), // Reference to auth users table

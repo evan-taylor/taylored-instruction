@@ -1,0 +1,306 @@
+"use node";
+import { ConvexError, v } from "convex/values";
+import Stripe from "stripe";
+import { analyticsContext } from "../shared/registration/analytics-validator";
+import {
+  assertRegistrationPaymentMode,
+  registrationStripeKey,
+} from "../shared/registration/environment";
+import { needsShipping, SHIPPING_CONSENT } from "../shared/shop/domain";
+import { cartItem } from "../shared/shop/validators";
+import { internal } from "./_generated/api";
+import { action, internalAction } from "./_generated/server";
+import { stripeCustomerFor } from "./registrationCustomers";
+
+/** Stripe's tax code for shipping charges. */
+const SHIPPING_TAX_CODE = "txcd_92010001";
+
+function stripe() {
+  return new Stripe(registrationStripeKey(), {
+    apiVersion: "2026-09-30.endive",
+  });
+}
+
+function siteUrl() {
+  const url = process.env.SITE_URL;
+  if (!url) {
+    throw new Error("Configure SITE_URL");
+  }
+  return new URL(url).origin;
+}
+
+/**
+ * Prices the cart into an order and opens a hosted Stripe Checkout page.
+ * Items and tax are charged now. Physical orders also collect a US shipping
+ * address and save the card for the shipping charge that follows.
+ */
+export const checkout = action({
+  args: {
+    items: v.array(cartItem),
+    email: v.string(),
+    name: v.string(),
+    requestKey: v.string(),
+    analytics: v.optional(analyticsContext),
+    shippingConsent: v.optional(v.boolean()),
+  },
+  returns: v.object({ url: v.string() }),
+  handler: async (ctx, args): Promise<{ url: string }> => {
+    const orderId = await ctx.runMutation(internal.shop.createOrder, {
+      items: args.items,
+      email: args.email,
+      name: args.name,
+      requestKey: args.requestKey,
+      analytics: args.analytics,
+      shippingConsent: args.shippingConsent ? SHIPPING_CONSENT : undefined,
+    });
+    const order = await ctx.runQuery(internal.shopFulfillment.checkoutOrder, {
+      orderId,
+      requestKey: args.requestKey,
+    });
+    if (order.checkoutUrl) {
+      return { url: order.checkoutUrl };
+    }
+    const physical = needsShipping(order.lines);
+    try {
+      const client = stripe();
+      const customer = await stripeCustomerFor(ctx, client, {
+        email: order.email,
+        name: order.name,
+      });
+      const base = siteUrl();
+      const session = await client.checkout.sessions.create(
+        {
+          mode: "payment",
+          customer,
+          customer_update: {
+            address: "auto",
+            name: "auto",
+            ...(physical ? { shipping: "auto" as const } : {}),
+          },
+          client_reference_id: order._id,
+          metadata: { shopOrder: order._id },
+          allowed_payment_method_types: ["card"],
+          billing_address_collection: "required",
+          automatic_tax: { enabled: true },
+          expires_at: Math.floor(order.expires / 1000),
+          line_items: order.lines.map((line) => ({
+            price_data: {
+              currency: "usd",
+              product_data: {
+                name: line.variantTitle
+                  ? `${line.title} (${line.variantTitle})`
+                  : line.title,
+                ...(line.taxCode ? { tax_code: line.taxCode } : {}),
+              },
+              unit_amount: line.cents,
+              tax_behavior: "exclusive",
+            },
+            quantity: line.quantity,
+          })),
+          payment_intent_data: {
+            metadata: { shopOrder: order._id },
+            ...(physical ? { setup_future_usage: "off_session" as const } : {}),
+          },
+          ...(physical
+            ? {
+                shipping_address_collection: { allowed_countries: ["US"] },
+                custom_text: { submit: { message: SHIPPING_CONSENT } },
+              }
+            : {}),
+          success_url: `${base}/shop/order?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${base}/shop/cart`,
+        },
+        { idempotencyKey: `shop:${order._id}` }
+      );
+      assertRegistrationPaymentMode(session.livemode);
+      if (!session.url) {
+        throw new ConvexError(
+          "Checkout could not be opened. Please try again."
+        );
+      }
+      await ctx.runMutation(internal.shopFulfillment.attachCheckout, {
+        orderId: order._id,
+        session: session.id,
+        url: session.url,
+        customer,
+      });
+      return { url: session.url };
+    } catch (error) {
+      await ctx.runMutation(internal.shopFulfillment.checkoutFailed, {
+        orderId: order._id,
+      });
+      throw error;
+    }
+  },
+});
+
+function stripeMessage(error: unknown) {
+  if (error instanceof Stripe.errors.StripeError) {
+    return error.code ? `${error.code}: ${error.message}` : error.message;
+  }
+  return error instanceof Error ? error.message : "Unknown error";
+}
+
+/**
+ * Bills shipping as a Stripe invoice so Stripe Tax applies to it and the
+ * buyer gets a receipt, then pays it off-session with the card saved at
+ * checkout. A decline or an authentication request leaves the invoice open
+ * and the buyer is emailed its hosted payment page.
+ */
+export const chargeShipping = internalAction({
+  args: { orderId: v.id("shopOrders") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const order = await ctx.runQuery(
+      internal.shopFulfillment.shippingOrder,
+      args
+    );
+    const { shipping } = order;
+    if (!(shipping && order.stripeCustomerId && order.paymentMethod)) {
+      throw new ConvexError("This order has no saved card");
+    }
+    const client = stripe();
+    const key = `shop-shipping:${order._id}:${shipping.at ?? 0}`;
+    let invoice: Stripe.Invoice;
+    try {
+      invoice = await client.invoices.create(
+        {
+          customer: order.stripeCustomerId,
+          collection_method: "charge_automatically",
+          default_payment_method: order.paymentMethod,
+          auto_advance: false,
+          automatic_tax: { enabled: true },
+          description: `Shipping for order ${order.number}`,
+          metadata: { shopOrder: order._id },
+          pending_invoice_items_behavior: "exclude",
+        },
+        { idempotencyKey: `${key}:invoice` }
+      );
+      await client.invoiceItems.create(
+        {
+          customer: order.stripeCustomerId,
+          invoice: invoice.id,
+          amount: shipping.cents ?? 0,
+          currency: "usd",
+          description: `Shipping for order ${order.number}`,
+          tax_behavior: "exclusive",
+          tax_code: SHIPPING_TAX_CODE,
+        },
+        { idempotencyKey: `${key}:item` }
+      );
+      invoice = await client.invoices.finalizeInvoice(invoice.id, {
+        auto_advance: false,
+      });
+    } catch (error) {
+      await ctx.runMutation(internal.shopFulfillment.shippingFailed, {
+        orderId: order._id,
+        error: stripeMessage(error),
+      });
+      return null;
+    }
+    await ctx.runMutation(internal.shopFulfillment.shippingInvoice, {
+      orderId: order._id,
+      invoiceId: invoice.id,
+      hostedUrl: invoice.hosted_invoice_url ?? undefined,
+    });
+    try {
+      invoice = await client.invoices.pay(
+        invoice.id,
+        { off_session: true },
+        { idempotencyKey: `${key}:pay` }
+      );
+    } catch (error) {
+      await ctx.runMutation(internal.shopFulfillment.shippingNeedsPayment, {
+        orderId: order._id,
+        invoiceId: invoice.id,
+        hostedUrl: invoice.hosted_invoice_url ?? "",
+        error: stripeMessage(error),
+      });
+      return null;
+    }
+    if (invoice.status === "paid") {
+      await ctx.runMutation(internal.shopFulfillment.shippingPaid, {
+        orderId: order._id,
+        invoiceId: invoice.id,
+        amount: invoice.amount_paid,
+        tax: invoiceTax(invoice),
+        paymentIntent: await invoicePaymentIntent(client, invoice.id),
+      });
+    }
+    return null;
+  },
+});
+
+function invoiceTax(invoice: Stripe.Invoice) {
+  const preTax = invoice.total_excluding_tax ?? invoice.subtotal;
+  return Math.max(0, invoice.total - preTax);
+}
+
+async function invoicePaymentIntent(client: Stripe, invoiceId: string) {
+  const payments = await client.invoicePayments.list({
+    invoice: invoiceId,
+    status: "paid",
+  });
+  for (const payment of payments.data) {
+    const intent = payment.payment.payment_intent;
+    if (typeof intent === "string") {
+      return intent;
+    }
+    if (intent?.id) {
+      return intent.id;
+    }
+  }
+}
+
+export const refund = internalAction({
+  args: { id: v.id("shopRefunds") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const intent = await ctx.runQuery(
+      internal.shopFulfillment.refundData,
+      args
+    );
+    if (intent.state !== "pending") {
+      return null;
+    }
+    try {
+      const result = await stripe().refunds.create(
+        {
+          payment_intent: intent.paymentIntent,
+          amount: intent.cents,
+          metadata: { shopRefund: intent._id },
+        },
+        { idempotencyKey: `shop-refund:${intent._id}` }
+      );
+      await ctx.runMutation(internal.shopFulfillment.refundSettled, {
+        id: intent._id,
+        stripeId: result.id,
+        amount: result.amount,
+        paymentIntent: intent.paymentIntent,
+        succeeded: result.status === "succeeded",
+        failed: result.status === "failed" || result.status === "canceled",
+      });
+    } catch (error) {
+      // Only a definite rejection fails the refund; anything else stays
+      // pending and the refund webhook settles it.
+      if (
+        !(
+          error instanceof Stripe.errors.StripeInvalidRequestError ||
+          error instanceof Stripe.errors.StripeCardError
+        )
+      ) {
+        throw error;
+      }
+      await ctx.runMutation(internal.shopFulfillment.refundSettled, {
+        id: intent._id,
+        stripeId: "",
+        amount: intent.cents,
+        paymentIntent: intent.paymentIntent,
+        succeeded: false,
+        failed: true,
+        error: stripeMessage(error),
+      });
+    }
+    return null;
+  },
+});

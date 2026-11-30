@@ -77,6 +77,14 @@ function messageBody(
     confirmation: "Registration confirmed",
     invoice: "Invoice",
     "invoice-reminder": "Payment reminder",
+    "shop-receipt": "Order receipt",
+    "shop-codes": "Your keycodes",
+    "shop-shipping-amount": "Shipping charge",
+    "shop-shipping-paid": "Shipping receipt",
+    "shop-shipping-link": "Shipping payment needed",
+    "shop-shipping-waived": "Free shipping",
+    "shop-shipped": "Order shipped",
+    "shop-shortage": "Keycodes needed",
   };
   const category = categories[kind ?? ""] ?? "Your training";
   let { body } = job;
