@@ -129,6 +129,45 @@ const ecard = {
   images: [{ url: "https://cdn.example.com/bls.png", alt: "BLS eCard" }],
 };
 
+async function physicalMaterial(f: Fixture) {
+  return await f.t.run(async (ctx) => {
+    const material = await ctx.db.insert("registrationMaterials", {
+      title: "Pocket mask",
+      sku: "MASK-1",
+      kind: "physical",
+      version: 1,
+      archived: false,
+      defaultPrice: 1500,
+    });
+    const course = await ctx.db.insert("registrationCourses", {
+      slug: "bls",
+      title: "BLS Provider",
+      description: "Test",
+      delivery: "scheduled",
+      publication: "published",
+      settings: {
+        tuition: 0,
+        materials: [
+          {
+            id: "mask",
+            materialId: material,
+            title: "Pocket mask",
+            policy: "included",
+            cents: 0,
+          },
+        ],
+        questions: [],
+        outcomes: [],
+        emails: [],
+        cutoffMinutes: 0,
+      },
+      enrollmentOpen: true,
+      revision: 1,
+    });
+    return { material, course };
+  });
+}
+
 async function products(f: Fixture) {
   return await f.t.run((ctx) => ctx.db.query("shopProducts").collect());
 }
@@ -469,6 +508,75 @@ describe("shop MCP tools", () => {
     expect(
       await f.t.run((ctx) => ctx.db.query("products").collect())
     ).toHaveLength(2);
+  });
+
+  it("lists physical materials with their courses and converts one into an inventory item", async () => {
+    const f = await setup();
+    const { material, course } = await physicalMaterial(f);
+    const listed = await f.call("inventory_list");
+    expect(listed.error).toBeUndefined();
+    expect(listed.data.materials).toEqual([
+      expect.objectContaining({
+        id: material,
+        title: "Pocket mask",
+        courses: [{ id: course, title: "BLS Provider", policy: "included" }],
+      }),
+    ]);
+    expect(
+      (listed.data.materials as { linked?: unknown }[])[0]?.linked
+    ).toBeUndefined();
+    const converted = await f.call("inventory_convert_material", {
+      materialId: material,
+      startingCount: 12,
+      cost: 350,
+    });
+    expect(converted.error).toBeUndefined();
+    const [product] = await products(f);
+    expect(product).toMatchObject({ kind: "physical", active: false });
+    expect(product?.variants[0]).toMatchObject({ stock: 12, costCents: 350 });
+    expect(converted.data.items).toEqual([
+      expect.objectContaining({
+        productId: product?._id,
+        available: 12,
+        materialIds: [material],
+      }),
+    ]);
+    const recorded = await f.call("inventory_record", {
+      productId: product?._id,
+      kind: "received",
+      delta: 3,
+    });
+    expect(recorded.error).toBeUndefined();
+    expect((await products(f))[0]?.variants[0]?.stock).toBe(15);
+  });
+
+  it("links a material to an existing physical product with a starting count", async () => {
+    const f = await setup();
+    const { material } = await physicalMaterial(f);
+    const created = await f.call("shop_create_product", {
+      title: "CPR Pocket Mask",
+      kind: "physical",
+      price: 1500,
+      visible: true,
+    });
+    expect(created.error).toBeUndefined();
+    const [product] = await products(f);
+    const missing = await f.call("inventory_link_material", {
+      materialId: material,
+      productId: product?._id,
+    });
+    expect(missing.error).toContain("how many are in storage");
+    const linked = await f.call("inventory_link_material", {
+      materialId: material,
+      productId: product?._id,
+      startingCount: 4,
+    });
+    expect(linked.error).toBeUndefined();
+    expect(
+      (linked.data.materials as { linked?: { productId: string } }[])[0]?.linked
+        ?.productId
+    ).toBe(product?._id);
+    expect((await products(f))[0]?.variants[0]?.stock).toBe(4);
   });
 
   it("keeps the legacy catalog and product saves admin-only", async () => {

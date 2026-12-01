@@ -55,6 +55,11 @@ export const GUIDE = `# Running Taylored Instruction from an agent
 - shop_update_product merges fields; variants and images replace the whole list. shop_archive_product hides a product and archived=false restores it.
 - legacy_ecard_products lists the retired /ecards catalog with its Stripe prices so it can be recreated as manual, instructors-only products.
 
+## Physical inventory
+- A physical registration material and a physical shop product share one count: the product variant's stock. inventory_list shows each material, the courses using it, and its linked item.
+- To set up an unlinked material, count what's in storage, then either inventory_convert_material (new item; listed=false keeps it out of the shop) or inventory_link_material (existing physical product). Both set units aside for paid attendees of upcoming classes, so available drops by that many.
+- inventory_record logs received, damaged, or corrected stock; delta is the change, not the new count.
+
 ## Money
 - Amounts are integer cents. Tuition is pre-tax; Stripe Tax adds tax at checkout and on invoices.
 - refund_order moves money; cancel_seat frees the seat. They are independent.
