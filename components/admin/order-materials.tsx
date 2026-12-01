@@ -72,7 +72,7 @@ function MaterialEditForm({
       />
       <Notice tone="info">
         {order.status === "settled"
-          ? "Added materials create a separate unpaid balance. After saving, choose when to invoice, record payment, or waive it. Delivery waits for settlement."
+          ? "Priced additions create a separate unpaid balance. After saving, choose when to invoice, record payment, or waive it. Delivery waits for settlement. $0 additions are granted immediately."
           : "Saving updates the unpaid order subtotal. No invoice or payment request is sent."}
       </Notice>
       {removed.length ? (
@@ -104,18 +104,24 @@ function MaterialEditForm({
         description={`Add ${addedCount} and remove ${removed.length} materials for ${seat.name}. Saving does not send an invoice or issue a refund.`}
         onClose={() => setReview(false)}
         onConfirm={async (reason) => {
-          const balance = await edit({
+          const saved = await edit({
             seatId: seat._id,
             materialIds: selected,
             revision,
             requestKey,
             reason,
           });
-          setMessage(
-            balance
-              ? "Saved. Review the new balance in Material balances below."
-              : "Materials updated. No refund or invoice was sent."
-          );
+          if (saved.granted) {
+            setMessage(
+              "Saved. The added materials cost $0, so they were granted now. No invoice was sent."
+            );
+          } else {
+            setMessage(
+              saved.balanceId
+                ? "Saved. Review the new balance in Material balances below."
+                : "Materials updated. No refund or invoice was sent."
+            );
+          }
           onClose();
         }}
         open={review}

@@ -57,7 +57,7 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
     {
       title: "Edit attendee materials",
       description:
-        "Replaces the complete material selection for one attendee, including removing included materials. Requires the revision from order_material_selection and a reason. Unpaid orders recalculate; paid additions create an unpaid material balance without reserving another seat. Saving never sends an invoice or issues a refund. Removed materials lose portal access and pending delivery. Use create_invoice with send=false to draft a balance invoice, then issue_invoice only when instructed; refund_order is separate. Settle unpaid transfers first. Unpaid coupons/card checkouts require re-enrollment; void draft/open invoices before editing. Resolve pending balances first.",
+        "Replaces the complete material selection for one attendee, including removing included materials. Requires the revision from order_material_selection and a reason. Unpaid orders recalculate; priced additions to paid orders create an unpaid material balance without reserving another seat, while $0 additions are granted immediately (granted: true) with their balance settled. Saving never sends an invoice or issues a refund. Removed materials lose portal access and pending delivery. Use create_invoice with send=false to draft a balance invoice, then issue_invoice only when instructed; refund_order is separate. Settle unpaid transfers first. Unpaid coupons/card checkouts require re-enrollment; void draft/open invoices before editing. Resolve pending balances first.",
       inputSchema: {
         seatId: id,
         materialIds: z
@@ -72,7 +72,7 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
     },
     (args) =>
       run(async () => {
-        const balanceId = await ctx.convex.mutation(
+        const saved = await ctx.convex.mutation(
           api.registrationMaterialOrders.edit,
           {
             seatId: args.seatId as Id<"registrationSeats">,
@@ -82,9 +82,17 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
             requestKey: args.operationKey ?? requestKey(),
           }
         );
+        if (saved.granted) {
+          return ok(
+            saved,
+            "Materials saved. The added materials cost $0, so they were granted now and the $0 balance settled automatically. No invoice sent or refund issued."
+          );
+        }
         return ok(
-          { balanceId },
-          "Materials saved. No invoice sent or refund issued."
+          saved,
+          saved.balanceId
+            ? "Materials saved. An unpaid material balance was created; delivery waits for payment. No invoice sent or refund issued."
+            : "Materials saved. No invoice sent or refund issued."
         );
       })
   );
