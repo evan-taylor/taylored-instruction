@@ -853,14 +853,16 @@ async function settleMaterialOrder(
     await grantMaterial(ctx, { ...seat, settledAt: now }, attachment);
   }, Promise.resolve());
   await syncSeatInventory(ctx, seat._id);
-  await enqueue(ctx, {
-    key: `receipt:${order._id}`,
-    kind: "email",
-    recipient: order.purchaser,
-    subject: `Receipt: ${order.title}`,
-    body: `Material balance settled: USD ${((order.total + (order.tax ?? 0)) / 100).toFixed(2)}. View materials in your registration portal.`,
-    due: now,
-  });
+  if (order.total + (order.tax ?? 0) > 0) {
+    await enqueue(ctx, {
+      key: `receipt:${order._id}`,
+      kind: "email",
+      recipient: order.purchaser,
+      subject: `Receipt: ${order.title}`,
+      body: `Material balance settled: USD ${((order.total + (order.tax ?? 0)) / 100).toFixed(2)}. View materials in your registration portal.`,
+      due: now,
+    });
+  }
   await trackRegistrationOrder(ctx, order, "registration_settled", {
     payment_source: source,
   });

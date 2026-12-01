@@ -4423,6 +4423,86 @@ async function materialOrderFixture(payment: "unpaid" | "offline" = "offline") {
 }
 
 describe("Staff material editing", () => {
+  it("delivers $0 material balances without a receipt, whether auto-settled or waived", async () => {
+    const f = await materialOrderFixture();
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: 0 }));
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: f.enrolled._id,
+        materialIds: [f.material, f.extra],
+        revision: 0,
+        reason: "Add included guide",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(true);
+    const waivedFixture = await materialOrderFixture();
+    const pending = await waivedFixture.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: waivedFixture.enrolled._id,
+        materialIds: [waivedFixture.material, waivedFixture.extra],
+        revision: 0,
+        reason: "Balance created before auto-settle",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    const { balanceId } = pending;
+    if (!balanceId) {
+      throw new Error("Expected material balance");
+    }
+    await waivedFixture.t.run(async (ctx) => {
+      const balance = await ctx.db.get(balanceId);
+      if (!balance) {
+        throw new Error("Expected material balance");
+      }
+      await ctx.db.patch(balanceId, {
+        total: 0,
+        seats: balance.seats.map((item) => ({
+          ...item,
+          total: 0,
+          lines: item.lines.map((line) => ({ ...line, cents: 0 })),
+        })),
+      });
+    });
+    await waivedFixture.adminClient.mutation(
+      api.registrationOperations.recordPayment,
+      { orderId: balanceId, source: "waived", reason: "Included material" }
+    );
+    const delivered = await Promise.all(
+      [
+        { setup: f, settledId: saved.balanceId },
+        { setup: waivedFixture, settledId: balanceId },
+      ].map(async ({ setup, settledId }) => ({
+        setup,
+        settledId,
+        jobs: await setup.t.run((ctx) =>
+          ctx.db.query("registrationJobs").collect()
+        ),
+        materials: await setup.adminClient.query(
+          api.registrationOperations.seatMaterials,
+          { seatId: setup.enrolled._id }
+        ),
+      }))
+    );
+    for (const { setup, settledId, jobs, materials } of delivered) {
+      expect(jobs.some((job) => job.key === `receipt:${settledId}`)).toBe(
+        false
+      );
+      expect(
+        jobs.some(
+          (job) =>
+            job.key.startsWith("material:") &&
+            job.recipient === setup.enrolled.email
+        )
+      ).toBe(true);
+      expect(
+        materials.find((item) => item.materialId === setup.extra)
+      ).toMatchObject({ state: "ready" });
+    }
+  });
+
   it("grants $0 additions on paid orders at once from the session keycode bank", async () => {
     const f = await materialOrderFixture();
     await f.t.run((ctx) =>
