@@ -7,9 +7,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { isAdminEmail } from "@/lib/admin";
+import { PRODUCT_LINKS } from "@/lib/service-links";
 import { workspaceLinks } from "@/lib/workspace-navigation";
 import { useProfile } from "../../hooks/useProfile";
 import { ConvexHeaderAccount } from "./header-account";
+import { MobileMenuPanel } from "./mobile-menu";
 import { WorkspaceMenu } from "./workspace-menu";
 
 const EXTERNAL_LINK_REGEX = /^https?:\/\//;
@@ -133,20 +135,7 @@ const generateNavLinks = (
   },
   {
     label: "Products",
-    dropdown: [
-      {
-        label: "Shop all products",
-        href: "/shop",
-      },
-      {
-        label: "AEDs",
-        href: "/shop/category/aeds",
-      },
-      {
-        label: "Instructor supplies",
-        href: "/shop/category/instructor-supplies",
-      },
-    ],
+    dropdown: PRODUCT_LINKS,
   },
   {
     label:
@@ -163,6 +152,7 @@ export const Header = () => {
     string | null
   >(null);
   const headerRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const _pathname = usePathname() ?? ""; // Provide default empty string if null
 
   // --- Authentication State ---
@@ -248,10 +238,10 @@ export const Header = () => {
 
   return (
     <header
-      className="sticky top-0 z-50 border-slate-200 border-b bg-background/95 shadow-xs backdrop-blur-sm"
+      className="sticky top-0 z-50 flex max-h-dvh flex-col border-slate-200 border-b bg-background/95 shadow-xs backdrop-blur-sm"
       ref={headerRef}
     >
-      <div className="container py-3">
+      <div className="container shrink-0 py-3">
         <div className="flex items-center justify-between">
           {/* Logo */}
           <Link
@@ -315,6 +305,7 @@ export const Header = () => {
             aria-label={isMenuOpen ? "Close menu" : "Open menu"}
             className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-text-light transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
+            ref={menuButtonRef}
             type="button"
           >
             {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
@@ -323,51 +314,48 @@ export const Header = () => {
       </div>
 
       {/* Mobile Menu */}
-      <div
-        className={`grid bg-background-light transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none lg:hidden ${isMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
-        id="mobile-menu"
-        inert={isMenuOpen ? undefined : true}
+      <MobileMenuPanel
+        onClose={closeMobileMenu}
+        open={isMenuOpen}
+        toggleRef={menuButtonRef}
+        trapRef={headerRef}
       >
-        <div className="min-h-0 overflow-hidden">
-          <div className="container py-4">
-            <MobileNavMenu
-              closeMenu={closeMobileMenu}
-              isInstructor={isInstructor}
-              isLoggedIn={isLoggedIn}
-              navLinks={visibleNavLinks}
-            />
-            <div className="mt-6 flex flex-col items-center space-y-4">
-              {/* Mobile Search & Cart - REMOVED */}
-              {/* <button className="flex items-center space-x-2 text-text hover:text-primary" aria-label="Search">
+        <MobileNavMenu
+          closeMenu={closeMobileMenu}
+          isInstructor={isInstructor}
+          isLoggedIn={isLoggedIn}
+          navLinks={visibleNavLinks}
+        />
+        <div className="mt-6 flex flex-col items-center space-y-4">
+          {/* Mobile Search & Cart - REMOVED */}
+          {/* <button className="flex items-center space-x-2 text-text hover:text-primary" aria-label="Search">
               <Search size={18} /> <span>Search</span>
             </button> */}
-              {/* <Link href="/cart" className="flex items-center space-x-2 text-text hover:text-primary" onClick={closeMobileMenu}>
+          {/* <Link href="/cart" className="flex items-center space-x-2 text-text hover:text-primary" onClick={closeMobileMenu}>
               <ShoppingCart size={20} /> <span>Cart</span>
             </Link> */}
-              <Link
-                className="btn btn-primary w-full text-center"
-                data-visitors-event="Register Now Click"
-                data-visitors-source="mobile_header"
-                href={REGISTER_URL}
-                onClick={closeMobileMenu}
-                rel={REGISTER_EXTERNAL ? "noopener noreferrer" : undefined}
-                target={REGISTER_EXTERNAL ? "_blank" : undefined}
-              >
-                Register now
-              </Link>
-              {isLoggedIn ? (
-                <button
-                  className="min-h-11 w-full rounded-md font-medium text-text-light transition-colors hover:text-primary"
-                  onClick={handleLogout}
-                  type="button"
-                >
-                  Sign out
-                </button>
-              ) : null}
-            </div>
-          </div>
+          <Link
+            className="btn btn-primary w-full text-center"
+            data-visitors-event="Register Now Click"
+            data-visitors-source="mobile_header"
+            href={REGISTER_URL}
+            onClick={closeMobileMenu}
+            rel={REGISTER_EXTERNAL ? "noopener noreferrer" : undefined}
+            target={REGISTER_EXTERNAL ? "_blank" : undefined}
+          >
+            Register now
+          </Link>
+          {isLoggedIn ? (
+            <button
+              className="min-h-11 w-full rounded-md font-medium text-text-light transition-colors hover:text-primary"
+              onClick={handleLogout}
+              type="button"
+            >
+              Sign out
+            </button>
+          ) : null}
         </div>
-      </div>
+      </MobileMenuPanel>
     </header>
   );
 };
