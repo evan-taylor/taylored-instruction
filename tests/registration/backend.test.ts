@@ -4423,6 +4423,148 @@ async function materialOrderFixture(payment: "unpaid" | "offline" = "offline") {
 }
 
 describe("Staff material editing", () => {
+  it("grants $0 additions on paid orders at once from the session keycode bank", async () => {
+    const f = await materialOrderFixture();
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.extra, {
+        kind: "keycode",
+        perSession: true,
+        url: undefined,
+        defaultPrice: 0,
+      })
+    );
+    await f.adminClient.mutation(api.registrationOperations.addStock, {
+      materialId: f.extra,
+      sessionId: f.session,
+      input: "https://example.test/free-keycode",
+      preview: false,
+    });
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: f.enrolled._id,
+        materialIds: [f.material, f.extra],
+        revision: 0,
+        reason: "Add included online content",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(true);
+    if (!saved.balanceId) {
+      throw new Error("Expected material balance");
+    }
+    const { balanceId } = saved;
+    const balance = await f.t.run((ctx) => ctx.db.get(balanceId));
+    expect(balance).toMatchObject({
+      status: "settled",
+      source: "staff-free",
+      total: 0,
+    });
+    const materials = await f.adminClient.query(
+      api.registrationOperations.seatMaterials,
+      { seatId: f.enrolled._id }
+    );
+    expect(materials.find((item) => item.materialId === f.extra)).toMatchObject(
+      {
+        sessionId: f.session,
+        url: "https://example.test/free-keycode",
+        state: "ready",
+      }
+    );
+    const stored = await f.t.run(async (ctx) => ({
+      seat: await ctx.db.get(f.enrolled._id),
+      unpaid: (await ctx.db.query("registrationOrders").collect()).filter(
+        (order) => order.status === "unpaid"
+      ),
+      invoices: await ctx.db.query("registrationInvoices").collect(),
+    }));
+    expect(
+      stored.seat?.snapshot.materials.some(
+        (item) => item.materialId === f.extra
+      )
+    ).toBe(true);
+    expect(stored.seat?.excludedMaterialIds ?? []).not.toContain(f.extra);
+    expect(stored.unpaid).toHaveLength(0);
+    expect(stored.invoices).toHaveLength(0);
+    const selection = await f.adminClient.query(
+      api.registrationMaterialOrders.selectionState,
+      { seatId: f.enrolled._id }
+    );
+    await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
+      seatId: f.enrolled._id,
+      materialIds: [f.extra],
+      revision: selection.revision,
+      reason: "Editable after auto-settle",
+      requestKey: crypto.randomUUID(),
+    });
+  });
+
+  it("routes $0 keycode additions to missing materials when the bank is empty", async () => {
+    const f = await materialOrderFixture();
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.extra, {
+        kind: "keycode",
+        perSession: true,
+        url: undefined,
+        defaultPrice: 0,
+      })
+    );
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: f.enrolled._id,
+        materialIds: [f.material, f.extra],
+        revision: 0,
+        reason: "Add included online content",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(true);
+    const missing = await f.adminClient.query(
+      api.registrationOperations.missingMaterials,
+      {
+        materialId: f.extra,
+        sessionId: f.session,
+        paginationOpts: { numItems: 10, cursor: null },
+      }
+    );
+    expect(missing.page).toHaveLength(1);
+    expect(missing.page.at(0)).toMatchObject({
+      seatId: f.enrolled._id,
+      state: "pending",
+    });
+  });
+
+  it("keeps priced additions on paid orders as an unpaid balance", async () => {
+    const f = await materialOrderFixture();
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: f.enrolled._id,
+        materialIds: [f.material, f.extra],
+        revision: 0,
+        reason: "Add workbook",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(false);
+    if (!saved.balanceId) {
+      throw new Error("Expected material balance");
+    }
+    const { balanceId } = saved;
+    expect(await f.t.run((ctx) => ctx.db.get(balanceId))).toMatchObject({
+      status: "unpaid",
+      total: 2500,
+    });
+    expect(
+      (
+        await f.adminClient.query(api.registrationOperations.seatMaterials, {
+          seatId: f.enrolled._id,
+        })
+      ).some((item) => item.materialId === f.extra)
+    ).toBe(false);
+  });
+
   it("fulfills paid additions from the attendee's session keycode bank", async () => {
     const f = await materialOrderFixture();
     await f.t.run((ctx) =>
@@ -4438,16 +4580,15 @@ describe("Staff material editing", () => {
       input: "https://example.test/session-keycode",
       preview: false,
     });
-    const balance = await f.adminClient.mutation(
-      api.registrationMaterialOrders.edit,
-      {
+    const balance = (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
         seatId: f.enrolled._id,
         materialIds: [f.material, f.extra],
         revision: 0,
         reason: "Add session prerequisite",
         requestKey: crypto.randomUUID(),
-      }
-    );
+      })
+    ).balanceId;
     if (!balance) {
       throw new Error("Expected material balance");
     }
@@ -4502,16 +4643,15 @@ describe("Staff material editing", () => {
 
   it("preserves staff exclusions and withholds pending additions through template propagation", async () => {
     const f = await materialOrderFixture();
-    const balance = await f.adminClient.mutation(
-      api.registrationMaterialOrders.edit,
-      {
+    const balance = (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
         seatId: f.enrolled._id,
         materialIds: [f.extra],
         revision: 0,
         reason: "Replace guide",
         requestKey: crypto.randomUUID(),
-      }
-    );
+      })
+    ).balanceId;
     if (!balance) {
       throw new Error("Expected material balance");
     }
@@ -4631,16 +4771,15 @@ describe("Staff material editing", () => {
 
   it("recalculates an unpaid order without sending mail, changing capacity, or granting materials", async () => {
     const f = await materialOrderFixture("unpaid");
-    const result = await f.adminClient.mutation(
-      api.registrationMaterialOrders.edit,
-      {
+    const result = (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
         seatId: f.enrolled._id,
         materialIds: [f.extra],
         revision: 0,
         reason: "Swap materials",
         requestKey: crypto.randomUUID(),
-      }
-    );
+      })
+    ).balanceId;
     expect(result).toBeNull();
     const saved = await f.t.run(async (ctx) => ({
       order: await ctx.db.get(f.order.orderId),
@@ -4712,15 +4851,15 @@ describe("Staff material editing", () => {
       reason: "Add workbook",
       requestKey: crypto.randomUUID(),
     };
-    const balance = await f.adminClient.mutation(
-      api.registrationMaterialOrders.edit,
-      args
-    );
+    const balance = (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, args)
+    ).balanceId;
     if (!balance) {
       throw new Error("Expected material balance");
     }
     expect(
-      await f.adminClient.mutation(api.registrationMaterialOrders.edit, args)
+      (await f.adminClient.mutation(api.registrationMaterialOrders.edit, args))
+        .balanceId
     ).toBe(balance);
     expect((await f.t.run((ctx) => ctx.db.get(balance)))?.total).toBe(2500);
     expect(
@@ -4845,16 +4984,15 @@ describe("Staff material editing", () => {
         .unique()
     );
     expect(canceledDelivery).toBeNull();
-    const balance = await f.adminClient.mutation(
-      api.registrationMaterialOrders.edit,
-      {
+    const balance = (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
         seatId: f.enrolled._id,
         materialIds: [f.material],
         revision: 1,
         reason: "Restore guide",
         requestKey: crypto.randomUUID(),
-      }
-    );
+      })
+    ).balanceId;
     if (!balance) {
       throw new Error("Expected balance");
     }
@@ -4876,16 +5014,15 @@ describe("Staff material editing", () => {
 
   it("cancels a pending material balance without canceling the registration or freeing a seat", async () => {
     const f = await materialOrderFixture();
-    const balance = await f.adminClient.mutation(
-      api.registrationMaterialOrders.edit,
-      {
+    const balance = (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
         seatId: f.enrolled._id,
         materialIds: [f.material, f.extra],
         revision: 0,
         reason: "Add guide",
         requestKey: crypto.randomUUID(),
-      }
-    );
+      })
+    ).balanceId;
     if (!balance) {
       throw new Error("Expected balance");
     }
@@ -4904,16 +5041,15 @@ describe("Staff material editing", () => {
 
   it("sends late material payments to reconciliation if the attendee was canceled", async () => {
     const f = await materialOrderFixture();
-    const balance = await f.adminClient.mutation(
-      api.registrationMaterialOrders.edit,
-      {
+    const balance = (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
         seatId: f.enrolled._id,
         materialIds: [f.material, f.extra],
         revision: 0,
         reason: "Add guide",
         requestKey: crypto.randomUUID(),
-      }
-    );
+      })
+    ).balanceId;
     if (!balance) {
       throw new Error("Expected balance");
     }
@@ -4954,16 +5090,15 @@ async function materialTarget(
 async function materialAddition(
   f: Awaited<ReturnType<typeof materialOrderFixture>>
 ) {
-  const balance = await f.adminClient.mutation(
-    api.registrationMaterialOrders.edit,
-    {
+  const balance = (
+    await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
       seatId: f.enrolled._id,
       materialIds: [f.material, f.extra],
       revision: 0,
       reason: "Add workbook",
       requestKey: crypto.randomUUID(),
-    }
-  );
+    })
+  ).balanceId;
   if (!balance) {
     throw new Error("Expected material balance");
   }
@@ -5487,10 +5622,12 @@ it.each(["unpaid", "offline"] as const)(
       requestKey: crypto.randomUUID(),
     };
     expect(
-      await f.adminClient.mutation(api.registrationMaterialOrders.edit, args)
+      (await f.adminClient.mutation(api.registrationMaterialOrders.edit, args))
+        .balanceId
     ).toBeNull();
     expect(
-      await f.adminClient.mutation(api.registrationMaterialOrders.edit, args)
+      (await f.adminClient.mutation(api.registrationMaterialOrders.edit, args))
+        .balanceId
     ).toBeNull();
     expect(
       (await f.t.run((ctx) => ctx.db.get(f.order.orderId)))?.materialRevision
@@ -5513,7 +5650,8 @@ it.each(["unpaid", "offline"] as const)(
       }));
     const before = await state();
     expect(
-      await f.adminClient.mutation(api.registrationMaterialOrders.edit, args)
+      (await f.adminClient.mutation(api.registrationMaterialOrders.edit, args))
+        .balanceId
     ).toBeNull();
     expect(await state()).toEqual(before);
     await expect(
@@ -5541,10 +5679,9 @@ it("replays a paid addition after settlement and rejects changing its operation 
     reason: "Add workbook",
     requestKey: crypto.randomUUID(),
   };
-  const balance = await f.adminClient.mutation(
-    api.registrationMaterialOrders.edit,
-    args
-  );
+  const balance = (
+    await f.adminClient.mutation(api.registrationMaterialOrders.edit, args)
+  ).balanceId;
   if (!balance) {
     throw new Error("Missing balance");
   }
@@ -5554,10 +5691,12 @@ it("replays a paid addition after settlement and rejects changing its operation 
     reason: "Paid",
   });
   expect(
-    await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
-      ...args,
-      materialIds: [f.extra, f.material],
-    })
+    (
+      await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
+        ...args,
+        materialIds: [f.extra, f.material],
+      })
+    ).balanceId
   ).toBe(balance);
   await expect(
     f.adminClient.mutation(api.registrationMaterialOrders.edit, {
@@ -5669,7 +5808,10 @@ it("applies MCP complete-selection overrides despite stale choices and replays s
     const retry = await client.callTool(edit);
     expect(first.isError).toBeFalsy();
     expect(retry.isError).toBeFalsy();
-    expect(first.structuredContent).toEqual({ balanceId: null });
+    expect(first.structuredContent).toEqual({
+      balanceId: null,
+      granted: false,
+    });
     expect(retry.structuredContent).toEqual(first.structuredContent);
     expect(
       (await f.t.run((ctx) => ctx.db.get(f.order.orderId)))?.materialRevision

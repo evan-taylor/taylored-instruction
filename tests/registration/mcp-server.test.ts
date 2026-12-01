@@ -690,7 +690,10 @@ it("exposes material selection, revision, linked balances, and separate payment 
   };
   const { client, calls } = await connect({
     "registrationMaterialOrders:selectionState": selection,
-    "registrationMaterialOrders:edit": "balance1",
+    "registrationMaterialOrders:edit": {
+      balanceId: "balance1",
+      granted: false,
+    },
     "registrationMaterialOrders:additions": [
       { _id: "balance1", parentOrderId: "order1" },
     ],
@@ -717,7 +720,10 @@ it("exposes material selection, revision, linked balances, and separate payment 
   ];
   for (const saved of responses) {
     expect(saved.isError).toBeFalsy();
-    expect(saved.structuredContent).toEqual({ balanceId: "balance1" });
+    expect(saved.structuredContent).toEqual({
+      balanceId: "balance1",
+      granted: false,
+    });
   }
   expect(calls.filter((call) => call.kind !== "query")).toEqual(
     [1, 2].map(() => ({
@@ -795,7 +801,7 @@ it("documents material edit annotations, input validation, and stale-edit errors
   ).toBe(true);
   expect(
     tools.find((tool) => tool.name === "edit_order_materials")?.annotations
-  ).toMatchObject({ destructiveHint: true, openWorldHint: false });
+  ).toMatchObject({ destructiveHint: true, openWorldHint: true });
   expect(
     tools.find((tool) => tool.name === "cancel_material_balance")?.annotations
   ).toMatchObject({ destructiveHint: true, openWorldHint: true });

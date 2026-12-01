@@ -12,6 +12,7 @@ import {
   materialJobEntitlementId,
   offering,
   release,
+  settle,
   staff,
 } from "./registrationHelpers";
 import { selectedMaterials } from "./registrationMaterialSelection";
@@ -217,6 +218,29 @@ async function pricedLines(
   );
 }
 
+/** Nothing is owed on a $0 balance, so grant its materials now through the normal settlement path. */
+async function settleFreeBalance(
+  ctx: MutationCtx,
+  balanceId: Doc<"registrationOrders">["_id"] | null
+) {
+  const balance = balanceId ? await ctx.db.get(balanceId) : null;
+  if (balance?.total === 0) {
+    await settle(ctx, balance, "staff-free");
+  }
+}
+
+/** A $0 balance settles during the edit, so its materials are already granted. */
+async function editResult(
+  ctx: QueryCtx,
+  balanceId: Doc<"registrationOrders">["_id"] | null
+) {
+  const balance = balanceId ? await ctx.db.get(balanceId) : null;
+  return {
+    balanceId,
+    granted: balance?.status === "settled" && balance.total === 0,
+  };
+}
+
 export const edit = mutation({
   args: {
     seatId: v.id("registrationSeats"),
@@ -225,7 +249,10 @@ export const edit = mutation({
     reason: v.string(),
     requestKey: v.string(),
   },
-  returns: v.union(v.id("registrationOrders"), v.null()),
+  returns: v.object({
+    balanceId: v.union(v.id("registrationOrders"), v.null()),
+    granted: v.boolean(),
+  }),
   handler: async (ctx, args) => {
     const actor = await staff(ctx);
     if (
@@ -251,7 +278,7 @@ export const edit = mutation({
           "Operation key already used for a different edit"
         );
       }
-      return savedEdit.balanceId;
+      return await editResult(ctx, savedEdit.balanceId);
     }
     const storedSeat = await ctx.db.get(args.seatId);
     if (!storedSeat) {
@@ -272,7 +299,7 @@ export const edit = mutation({
       if (previous.materialSeatId !== seat._id) {
         throw new ConvexError("Operation key already used");
       }
-      return previous._id;
+      return await editResult(ctx, previous._id);
     }
     const order = await editableOrder(ctx, seat, args.revision);
     const { config } = await offering(ctx, seat.courseId, seat.sessionId);
@@ -380,6 +407,7 @@ export const edit = mutation({
     await ctx.db.patch(order._id, {
       materialRevision: (order.materialRevision ?? 0) + 1,
     });
+    await settleFreeBalance(ctx, balanceId);
     await audit(
       ctx,
       actor.userId,
@@ -400,7 +428,7 @@ export const edit = mutation({
       seatId: seat._id,
       balanceId,
     });
-    return balanceId;
+    return await editResult(ctx, balanceId);
   },
 });
 

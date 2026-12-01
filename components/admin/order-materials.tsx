@@ -24,10 +24,12 @@ function MaterialEditForm({
   order,
   seat,
   onClose,
+  onSaved,
 }: {
   order: Order;
   seat: Seat;
   onClose: () => void;
+  onSaved: (message: string) => void;
 }) {
   const courses = useCourses();
   const sessions = useSessions();
@@ -38,7 +40,6 @@ function MaterialEditForm({
   const [revision] = useState(order.materialRevision ?? 0);
   const [requestKey] = useState(crypto.randomUUID());
   const [review, setReview] = useState(false);
-  const [message, setMessage] = useState("");
   const course = courses?.find((item) => item._id === seat.courseId);
   const session = sessions?.find((item) => item._id === seat.sessionId);
   if (!course || (seat.sessionId && !sessions)) {
@@ -72,7 +73,7 @@ function MaterialEditForm({
       />
       <Notice tone="info">
         {order.status === "settled"
-          ? "Added materials create a separate unpaid balance. After saving, choose when to invoice, record payment, or waive it. Delivery waits for settlement."
+          ? "Priced additions create a separate unpaid balance. After saving, choose when to invoice, record payment, or waive it. Delivery waits for settlement. $0 additions are granted immediately."
           : "Saving updates the unpaid order subtotal. No invoice or payment request is sent."}
       </Notice>
       {removed.length ? (
@@ -98,24 +99,29 @@ function MaterialEditForm({
           Cancel
         </Button>
       </div>
-      <ResultNotice message={message} />
       <ReasonDialog
         confirmLabel="Save material changes"
         description={`Add ${addedCount} and remove ${removed.length} materials for ${seat.name}. Saving does not send an invoice or issue a refund.`}
         onClose={() => setReview(false)}
         onConfirm={async (reason) => {
-          const balance = await edit({
+          const saved = await edit({
             seatId: seat._id,
             materialIds: selected,
             revision,
             requestKey,
             reason,
           });
-          setMessage(
-            balance
-              ? "Saved. Review the new balance in Material balances below."
-              : "Materials updated. No refund or invoice was sent."
-          );
+          if (saved.granted) {
+            onSaved(
+              "Saved. The added materials cost $0, so they were granted now. No invoice was sent."
+            );
+          } else {
+            onSaved(
+              saved.balanceId
+                ? "Saved. Review the new balance in Material balances below."
+                : "Materials updated. No refund or invoice was sent."
+            );
+          }
           onClose();
         }}
         open={review}
@@ -133,6 +139,7 @@ export function OrderMaterialEditor({
   seat: Seat;
 }) {
   const [editing, setEditing] = useState(false);
+  const [message, setMessage] = useState("");
   const materials = useQuery(api.registrationMaterialOrders.selection, {
     seatId: seat._id,
   });
@@ -149,6 +156,7 @@ export function OrderMaterialEditor({
       {editing ? (
         <MaterialEditForm
           onClose={() => setEditing(false)}
+          onSaved={setMessage}
           order={order}
           seat={{
             ...seat,
@@ -169,6 +177,7 @@ export function OrderMaterialEditor({
           Add or remove materials
         </Button>
       )}
+      <ResultNotice message={message} />
     </section>
   );
 }
