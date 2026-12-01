@@ -12,7 +12,7 @@ import {
   run,
   UPSERT,
 } from "../context";
-import { MAX_IMAGES, storeImages } from "../images";
+import { discardImages, MAX_IMAGES, storeImages } from "../images";
 import { id } from "../shapes";
 
 type AdminProduct = NonNullable<
@@ -435,6 +435,21 @@ async function updateInput(
   };
 }
 
+/** Saves through the editor's mutation and removes this call's new uploads if the save fails. */
+async function save(ctx: McpContext, input: SaveArgs, kept: string[] = []) {
+  try {
+    return await ctx.convex.mutation(api.shopAdmin.saveProduct, input);
+  } catch (error) {
+    await discardImages(
+      ctx,
+      input.images
+        .map((image) => image.storageId)
+        .filter((storageId) => !kept.includes(storageId))
+    );
+    throw error;
+  }
+}
+
 function registerReadTools(server: McpServer, ctx: McpContext) {
   server.registerTool(
     "shop_list_products",
@@ -510,7 +525,7 @@ function registerWriteTools(server: McpServer, ctx: McpContext) {
         const variants = createVariants(args);
         const categoryIds = await resolveCategories(ctx, args.categories);
         const stored = await storeImages(ctx, args.images, args.title);
-        const created = await ctx.convex.mutation(api.shopAdmin.saveProduct, {
+        const created = await save(ctx, {
           title: args.title,
           slug: args.slug ?? slugify(args.title),
           description: args.description,
@@ -544,7 +559,11 @@ function registerWriteTools(server: McpServer, ctx: McpContext) {
       run(async () => {
         const product = await readProduct(ctx, args.id);
         const input = await updateInput(ctx, product, args);
-        await ctx.convex.mutation(api.shopAdmin.saveProduct, input);
+        await save(
+          ctx,
+          input,
+          product.images.map((image) => image.storageId)
+        );
         return ok(await saved(ctx, product._id), "Product updated");
       })
   );

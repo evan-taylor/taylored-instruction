@@ -227,6 +227,13 @@ function validateVariant(
   if (variant.options.length !== input.options.length) {
     throw new ConvexError("Each variant needs one value per option");
   }
+  if (
+    variant.options.some(
+      (value, index) => !input.options[index]?.values.includes(value)
+    )
+  ) {
+    throw new ConvexError("Each variant must use one of its option's values");
+  }
   if (variant.costCents !== undefined) {
     cents(variant.costCents);
   }
@@ -375,6 +382,37 @@ export const saveProduct = mutation({
       fields.title
     );
     return created;
+  },
+});
+
+/** Uploads younger than this can be discarded after a failed product save. */
+const DISCARD_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * Deletes uploads from a product save that failed. Only recent files that no
+ * product uses are removed, so it cannot reach files saved elsewhere earlier.
+ */
+export const discardUploads = mutation({
+  args: { storageIds: v.array(v.id("_storage")) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await admin(ctx);
+    const used = new Set(
+      (await ctx.db.query("shopProducts").collect()).flatMap((product) => [
+        ...product.images.map((image) => image.storageId),
+        ...(product.file?.storageId ? [product.file.storageId] : []),
+      ])
+    );
+    const cutoff = Date.now() - DISCARD_WINDOW_MS;
+    await Promise.all(
+      args.storageIds.map(async (storageId) => {
+        const file = await ctx.db.system.get(storageId);
+        if (file && file._creationTime >= cutoff && !used.has(storageId)) {
+          await ctx.storage.delete(storageId);
+        }
+      })
+    );
+    return null;
   },
 });
 

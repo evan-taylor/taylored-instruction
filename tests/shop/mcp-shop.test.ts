@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import schema from "../../convex/schema";
+import { publicAddress, publicLookup } from "../../lib/mcp/images";
 import { createMcpServer } from "../../lib/mcp/server";
 import { ADMIN_EMAILS } from "../../shared/adminEmails";
 
@@ -331,6 +332,78 @@ describe("shop MCP tools", () => {
     }
     expect(f.uploads).toEqual([]);
     expect(await products(f)).toEqual([]);
+  });
+
+  it("only connects to public addresses", async () => {
+    for (const address of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "172.20.0.1",
+      "192.168.1.1",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "::1",
+      "::",
+      "fd00::1",
+      "fe80::1",
+      "::ffff:127.0.0.1",
+    ]) {
+      expect(publicAddress(address), address).toBe(false);
+    }
+    expect(publicAddress("93.184.215.14")).toBe(true);
+    expect(publicAddress("2606:4700::6810:84e5")).toBe(true);
+    const error = await new Promise<Error | null>((resolve) => {
+      publicLookup("localhost", { all: true }, (lookupError) =>
+        resolve(lookupError)
+      );
+    });
+    expect(error?.message).toBe("localhost resolves to a private address");
+  });
+
+  it("removes uploaded images when the save fails", async () => {
+    const f = await setup();
+    await f.call("shop_create_product", ecard);
+    const files = () =>
+      f.t.run(
+        async (ctx) => (await ctx.db.system.query("_storage").collect()).length
+      );
+    expect(await files()).toBe(1);
+    const again = await f.call("shop_create_product", ecard);
+    expect(again.error).toBe("Another product already uses that URL");
+    expect(f.uploads).toHaveLength(2);
+    expect(await files()).toBe(1);
+    const [product] = await products(f);
+    const broken = await f.call("shop_update_product", {
+      id: product?._id,
+      addImages: [{ url: "https://cdn.example.com/bls-back.png" }],
+      variants: [{ price: 100, image: 5 }],
+    });
+    expect(broken.error).toBe("A variant points at a missing image");
+    expect(await files()).toBe(1);
+  });
+
+  it("rejects variants that use values their options do not list", async () => {
+    const f = await setup();
+    const created = await f.call("shop_create_product", {
+      title: "Pocket mask",
+      kind: "physical",
+      visible: true,
+      options: [{ name: "Size", values: ["Small", "Large"] }],
+      variants: [
+        { options: ["Small"], price: 900 },
+        { options: ["Large"], price: 1100 },
+      ],
+    });
+    const renamed = await f.call("shop_update_product", {
+      id: created.data.id,
+      options: [{ name: "Size", values: ["Medium", "Large"] }],
+    });
+    expect(renamed.error).toBe(
+      "Each variant must use one of its option's values"
+    );
+    const [product] = await products(f);
+    expect(product?.options[0]?.values).toEqual(["Small", "Large"]);
   });
 
   it("validates the product before downloading images", async () => {
