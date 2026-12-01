@@ -109,7 +109,10 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           variantId: args.variantId ?? (await onlyVariant(ctx, productId)),
           startingCount: args.startingCount,
         });
-        return ok(await inventory(ctx), "Material linked");
+        return ok(
+          { materialId: args.materialId, productId },
+          "Material linked; inventory_list shows the new counts"
+        );
       })
   );
 
@@ -139,8 +142,8 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           }
         );
         return ok(
-          { productId, ...(await inventory(ctx)) },
-          "Inventory item created"
+          { productId, materialId: args.materialId },
+          "Inventory item created; inventory_list shows the new counts"
         );
       })
   );
@@ -173,7 +176,10 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           delta: args.delta,
           note: args.note,
         });
-        return ok(await inventory(ctx), "Stock recorded");
+        return ok(
+          { productId, kind: args.kind, delta: args.delta },
+          "Stock recorded; inventory_list shows the new counts"
+        );
       })
   );
 }

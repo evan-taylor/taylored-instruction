@@ -534,7 +534,9 @@ describe("shop MCP tools", () => {
     const [product] = await products(f);
     expect(product).toMatchObject({ kind: "physical", active: false });
     expect(product?.variants[0]).toMatchObject({ stock: 12, costCents: 350 });
-    expect(converted.data.items).toEqual([
+    expect(converted.data.productId).toBe(product?._id);
+    const after = await f.call("inventory_list");
+    expect(after.data.items).toEqual([
       expect.objectContaining({
         productId: product?._id,
         available: 12,
@@ -572,8 +574,9 @@ describe("shop MCP tools", () => {
       startingCount: 4,
     });
     expect(linked.error).toBeUndefined();
+    const after = await f.call("inventory_list");
     expect(
-      (linked.data.materials as { linked?: { productId: string } }[])[0]?.linked
+      (after.data.materials as { linked?: { productId: string } }[])[0]?.linked
         ?.productId
     ).toBe(product?._id);
     expect((await products(f))[0]?.variants[0]?.stock).toBe(4);
