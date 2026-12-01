@@ -4,6 +4,7 @@ import { cacheLife } from "next/cache";
 import Image from "next/image";
 import { Button } from "@/components/ui/Button";
 import { buildPageMetadata } from "@/lib/seo";
+import { SHOP_AEDS_HREF } from "@/lib/service-links";
 import {
   generateJSONLD,
   getAedProductSchema,
@@ -186,9 +187,14 @@ export default async function AedPage() {
               and any questions you may have. Contact us to discuss your AED
               needs.
             </p>
-            <Button href="/contact" size="lg" variant="primary">
-              Contact us about AEDs
-            </Button>
+            <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Button href="/contact" size="lg" variant="primary">
+                Contact us about AEDs
+              </Button>
+              <Button href={SHOP_AEDS_HREF} size="lg" variant="outline">
+                Shop AEDs online
+              </Button>
+            </div>
           </div>
         </div>
       </section>

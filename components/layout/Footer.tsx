@@ -5,6 +5,7 @@ import { LOCATIONS, locationName, locationPath } from "@/lib/locations";
 import {
   AHA_COURSE_LINKS,
   RED_CROSS_COURSE_LINKS,
+  SHOP_LINKS,
   type SiteLink,
   TRAINING_SERVICE_LINKS,
 } from "@/lib/service-links";
@@ -13,12 +14,6 @@ const LOCATION_LINKS = LOCATIONS.map((location) => ({
   label: locationName(location),
   href: locationPath(location),
 }));
-
-const SHOP_LINKS = [
-  { label: "Shop all products", href: "/shop" },
-  { label: "AEDs", href: "/shop/category/aeds" },
-  { label: "Instructor supplies", href: "/shop/category/instructor-supplies" },
-];
 
 const COURSE_GROUPS = [
   { label: "American Heart Association", links: AHA_COURSE_LINKS },
