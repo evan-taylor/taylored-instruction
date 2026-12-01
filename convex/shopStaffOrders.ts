@@ -19,15 +19,11 @@ import {
   type QueryCtx,
   query,
 } from "./_generated/server";
+import { adjustStock } from "./inventoryHelpers";
 import { audit, staff } from "./registrationHelpers";
 import { nextOrderNumber } from "./shop";
 import { settlePaid } from "./shopFulfillment";
-import {
-  adjustStock,
-  releaseStock,
-  shopEmail,
-  variantLabel,
-} from "./shopHelpers";
+import { releaseStock, shopEmail, variantLabel } from "./shopHelpers";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const MAX_DAYS_DUE = 60;
@@ -240,7 +236,6 @@ export const createStaffOrder = mutation({
       .withIndex("email", (q) => q.eq("email", email))
       .first();
     const now = Date.now();
-    const held = await adjustStock(ctx, lines, -1);
     const id = await ctx.db.insert("shopOrders", {
       number: await nextOrderNumber(ctx),
       email,
@@ -255,7 +250,6 @@ export const createStaffOrder = mutation({
       live: registrationIsLive(),
       shippingAddress: physical ? args.shippingAddress : undefined,
       waitingCodes: 0,
-      heldStock: held.length ? held : undefined,
       refunded: 0,
       refundReserved: 0,
       notes: args.notes?.trim().slice(0, 4000) || undefined,
@@ -268,6 +262,14 @@ export const createStaffOrder = mutation({
         daysUntilDue: args.daysUntilDue,
       },
     });
+    const held = await adjustStock(ctx, lines, -1, {
+      kind: "shop-sale",
+      orderId: id,
+      actor: actor.userId,
+    });
+    if (held.length) {
+      await ctx.db.patch(id, { heldStock: held });
+    }
     await audit(ctx, actor.userId, "shop-staff-order-created", id, "");
     await ctx.scheduler.runAfter(0, internal.shopCheckout.sendStaffInvoice, {
       orderId: id,

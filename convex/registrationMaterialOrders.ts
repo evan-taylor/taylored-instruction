@@ -5,6 +5,7 @@ import { materialAttachment } from "../shared/registration/validators";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
+import { syncSeatInventory } from "./inventoryHelpers";
 import {
   activeSeatMaterials,
   audit,
@@ -392,6 +393,7 @@ export const edit = mutation({
         reason: args.reason,
       })
     );
+    await syncSeatInventory(ctx, seat._id);
     await ctx.db.insert("registrationMaterialEdits", {
       requestKey: args.requestKey,
       input,

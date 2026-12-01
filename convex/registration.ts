@@ -41,6 +41,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { courseInUse } from "./aligned";
+import { syncSeatInventory } from "./inventoryHelpers";
 import {
   billingCodeByCode,
   coverSeats,
@@ -773,6 +774,10 @@ export const reserve = mutation({
         })
       )
     );
+    await seatIds.reduce(async (before, seatId) => {
+      await before;
+      await syncSeatInventory(ctx, seatId, !actor);
+    }, Promise.resolve());
     const order = await ctx.db.get(id);
     if (!order) {
       throw new ConvexError("Order insert failed");

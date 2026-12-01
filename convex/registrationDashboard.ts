@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { doc } from "convex-helpers/validators";
 import { BATCH } from "../shared/registration/domain";
+import { variantTitle } from "../shared/shop/domain";
 import { query } from "./_generated/server";
 import {
   isAbandonedOrder,
@@ -44,6 +45,15 @@ export const summary = query({
         id: v.id("registrationMaterials"),
         title: v.string(),
         available: v.number(),
+      })
+    ),
+    /** Physical items at or below their alert level, or owed to attendees with none left. */
+    lowInventory: v.array(
+      v.object({
+        id: v.string(),
+        title: v.string(),
+        available: v.number(),
+        short: v.number(),
       })
     ),
     nextSessions: v.array(doc(schema, "registrationSessions")),
@@ -95,6 +105,16 @@ export const summary = query({
       .withIndex("by_state", (q) => q.eq("state", "pending"))
       .take(BATCH);
     const materials = await ctx.db.query("registrationMaterials").take(BATCH);
+    const [products, shortHolds] = await Promise.all([
+      ctx.db
+        .query("shopProducts")
+        .withIndex("by_archived_and_sortOrder", (q) => q.eq("archived", false))
+        .take(BATCH),
+      ctx.db
+        .query("inventoryHolds")
+        .withIndex("by_state", (q) => q.eq("state", "short"))
+        .take(BATCH),
+    ]);
     const activity = await ctx.db
       .query("registrationActivity")
       .order("desc")
@@ -164,6 +184,32 @@ export const summary = query({
           title: m.title,
           available: m.availableCount ?? 0,
         })),
+      lowInventory: products.flatMap((product) =>
+        product.variants.flatMap((variant) => {
+          const short = shortHolds.filter(
+            (hold) =>
+              hold.productId === product._id && hold.variantId === variant.id
+          ).length;
+          const low =
+            variant.stock !== undefined &&
+            variant.lowStock !== undefined &&
+            variant.stock <= variant.lowStock;
+          if (!(low || short)) {
+            return [];
+          }
+          const label = product.options.length
+            ? variantTitle(variant.options)
+            : "";
+          return [
+            {
+              id: `${product._id}:${variant.id}`,
+              title: label ? `${product.title} (${label})` : product.title,
+              available: variant.stock ?? 0,
+              short,
+            },
+          ];
+        })
+      ),
       nextSessions: upcoming.slice(0, RECENT),
       recentOrders,
       recentActivity: activity,

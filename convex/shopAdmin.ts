@@ -5,6 +5,7 @@ import {
 import { ConvexError, type Infer, v } from "convex/values";
 import { doc } from "convex-helpers/validators";
 import {
+  BATCH,
   cents,
   csv,
   formatMoney,
@@ -23,6 +24,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
+import { adjustStock, recordMovement } from "./inventoryHelpers";
 import { audit, staff } from "./registrationHelpers";
 import schema from "./schema";
 import {
@@ -221,7 +223,7 @@ function validateVariant(
   variant: ProductInput["variants"][number]
 ) {
   cents(variant.cents);
-  if (variant.cents <= 0) {
+  if (variant.cents <= 0 && (input.active || input.kind !== "physical")) {
     throw new ConvexError("Prices must be more than $0.00");
   }
   if (variant.options.length !== input.options.length) {
@@ -334,6 +336,112 @@ function liveStock(
   });
 }
 
+/**
+ * Applies stock typed into the product editor through the movement log, so
+ * the count, its history, and attendees waiting on a short item stay in step.
+ */
+async function recordStockEdits(
+  ctx: MutationCtx,
+  productId: Id<"shopProducts">,
+  before: Doc<"shopProducts">["variants"],
+  after: Doc<"shopProducts">["variants"],
+  actor: string
+) {
+  const note = "Edited on the product page";
+  await after.reduce(async (previous, variant) => {
+    await previous;
+    const old = before.find((item) => item.id === variant.id)?.stock;
+    if (variant.stock === undefined || old === variant.stock) {
+      return;
+    }
+    const product = await ctx.db.get(productId);
+    if (!product) {
+      return;
+    }
+    if (old === undefined) {
+      await recordMovement(
+        ctx,
+        product,
+        variant.id,
+        { before: 0, after: variant.stock },
+        { kind: "starting-count", actor, note, at: Date.now() }
+      );
+      return;
+    }
+    await adjustStock(
+      ctx,
+      [
+        {
+          productId,
+          variantId: variant.id,
+          quantity: Math.abs(variant.stock - old),
+        },
+      ],
+      variant.stock > old ? 1 : -1,
+      { kind: "adjustment", actor, note }
+    );
+  }, Promise.resolve());
+}
+
+/**
+ * Refuses an edit that would stop counting a variant registration materials
+ * draw from: removing it, turning off its stock tracking, or making the
+ * product non-physical.
+ */
+async function keepInventoryLinks(
+  ctx: MutationCtx,
+  existing: Doc<"shopProducts">,
+  kind: Doc<"shopProducts">["kind"],
+  variants: { id: string; stock?: number }[]
+) {
+  const dropped = existing.variants.filter((old) => {
+    const next = variants.find((variant) => variant.id === old.id);
+    return (
+      old.stock !== undefined &&
+      (kind !== "physical" || next?.stock === undefined)
+    );
+  });
+  if (!dropped.length) {
+    return;
+  }
+  const materials = await ctx.db
+    .query("registrationMaterials")
+    .withIndex("by_inventoryProductId", (q) =>
+      q.eq("inventory.productId", existing._id)
+    )
+    .take(BATCH);
+  const inUse = await Promise.all(
+    dropped.map(async (variant) => {
+      const linked = materials.find(
+        (material) => material.inventory?.variantId === variant.id
+      );
+      if (linked) {
+        return linked.title;
+      }
+      const [held, short] = await Promise.all(
+        (["held", "short"] as const).map((state) =>
+          ctx.db
+            .query("inventoryHolds")
+            .withIndex("by_productId_and_variantId_and_state", (q) =>
+              q
+                .eq("productId", existing._id)
+                .eq("variantId", variant.id)
+                .eq("state", state)
+            )
+            .first()
+        )
+      );
+      return held || short ? "upcoming registrations" : null;
+    })
+  );
+  const reason = inUse.find(Boolean);
+  if (reason) {
+    throw new ConvexError(
+      `Keep tracking stock for this item: ${reason} counts from it. Change the link on the Inventory page first.`
+    );
+  }
+}
+
 export const saveProduct = mutation({
   args: {
     id: v.optional(v.id("shopProducts")),
@@ -351,15 +459,32 @@ export const saveProduct = mutation({
       if (!existing) {
         throw new ConvexError("Product not found");
       }
+      const variants = liveStock(
+        fields.variants,
+        existing.variants,
+        stockSeen ?? []
+      );
+      await keepInventoryLinks(ctx, existing, fields.kind, variants);
+      const before = (variantId: string) =>
+        existing.variants.find((variant) => variant.id === variantId);
       await ctx.db.patch(id, {
         ...fields,
-        variants: liveStock(
-          fields.variants,
-          existing.variants,
-          stockSeen ?? []
-        ),
+        variants: variants.map((variant) => {
+          const old = before(variant.id);
+          const lowStock = variant.lowStock ?? old?.lowStock;
+          return old?.stock === undefined || variant.stock === undefined
+            ? { ...variant, lowStock }
+            : { ...variant, lowStock, stock: old.stock };
+        }),
         updatedAt: Date.now(),
       });
+      await recordStockEdits(
+        ctx,
+        id,
+        existing.variants,
+        variants,
+        actor.userId
+      );
       await audit(ctx, actor.userId, "shop-product-updated", id, fields.title);
       return id;
     }
@@ -374,6 +499,7 @@ export const saveProduct = mutation({
       sortOrder: (last?.sortOrder ?? 0) + 1,
       updatedAt: Date.now(),
     });
+    await recordStockEdits(ctx, created, [], fields.variants, actor.userId);
     await audit(
       ctx,
       actor.userId,

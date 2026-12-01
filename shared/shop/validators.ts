@@ -33,6 +33,8 @@ export const productVariant = v.object({
   costCents: v.optional(v.number()),
   /** Physical products only. Absent means stock is not tracked. */
   stock: v.optional(v.number()),
+  /** Staff are alerted when available stock falls to this. Admin-only. */
+  lowStock: v.optional(v.number()),
   /** Index into the product's images shown when this variant is chosen. */
   image: v.optional(v.number()),
   shopifyId: v.optional(v.string()),
@@ -141,6 +143,35 @@ export const shippingAddress = v.object({
   phone: v.optional(v.string()),
 });
 export type ShippingAddress = Infer<typeof shippingAddress>;
+
+/** Why tracked stock moved. The sign of the movement's delta is the direction. */
+export const inventoryMovementKind = v.union(
+  /** A shop checkout or staff invoice took units. */
+  v.literal("shop-sale"),
+  /** A shop checkout ended unpaid or its invoice was voided. */
+  v.literal("shop-release"),
+  /** A class registration took a unit for an attendee. */
+  v.literal("registration"),
+  /** A canceled, refunded, or changed registration gave its unit back. */
+  v.literal("cancellation"),
+  v.literal("received"),
+  v.literal("damaged"),
+  v.literal("adjustment"),
+  /** The count entered when a registration material became an inventory item. */
+  v.literal("starting-count")
+);
+export type InventoryMovementKind = Infer<typeof inventoryMovementKind>;
+
+export const inventoryHoldState = v.union(
+  /** One unit is set aside for the attendee. */
+  v.literal("held"),
+  /** None was left when the attendee registered; staff were alerted. */
+  v.literal("short"),
+  /** Handed out, or the class started, so the unit has left storage. */
+  v.literal("consumed"),
+  /** Given back, or no longer owed. */
+  v.literal("released")
+);
 
 export const cartItem = v.object({
   productId: v.id("shopProducts"),

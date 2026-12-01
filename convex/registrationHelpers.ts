@@ -12,6 +12,7 @@ import { defaultConfirmation } from "../shared/registration/email-defaults";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { syncSeatInventory } from "./inventoryHelpers";
 import { returnBalanceLines } from "./registrationBillingLedger";
 
 /** Scheduled with the business transaction; retries of settlement do not create new events. */
@@ -256,6 +257,10 @@ export async function release(
   await Promise.all(
     active.map((seat) => ctx.db.patch(seat._id, { state: "canceled" }))
   );
+  await active.reduce(async (before, seat) => {
+    await before;
+    await syncSeatInventory(ctx, seat._id);
+  }, Promise.resolve());
   if (order.sessionId) {
     const session = await ctx.db.get(order.sessionId);
     if (session) {
@@ -642,6 +647,7 @@ export async function activateSeat(
     // The confirmation includes every material ready at signup.
     await grantMaterial(ctx, active, attachment, false);
   }, Promise.resolve());
+  await syncSeatInventory(ctx, seat._id);
   const confirmation =
     config.confirmationEmail ?? defaultConfirmation(!session);
   await enqueue(ctx, {
@@ -846,6 +852,7 @@ async function settleMaterialOrder(
     await previous;
     await grantMaterial(ctx, { ...seat, settledAt: now }, attachment);
   }, Promise.resolve());
+  await syncSeatInventory(ctx, seat._id);
   await enqueue(ctx, {
     key: `receipt:${order._id}`,
     kind: "email",

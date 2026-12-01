@@ -540,6 +540,32 @@ describe("shop stock", () => {
     expect(await manikinStock(f)).toBe(4);
   });
 
+  it("logs every shop movement against its order", async () => {
+    const f = await setup();
+    const placed = await order(
+      f,
+      [{ productId: f.manikin, variantId: "single", quantity: 2 }],
+      { consent: true }
+    );
+    vi.advanceTimersByTime(3 * 60 * 60 * 1000);
+    await f.t.mutation(internal.shopFulfillment.expireCheckouts, {});
+    const log = await f.t.run((ctx) =>
+      ctx.db.query("inventoryMovements").collect()
+    );
+    expect(
+      log.map(({ kind, delta, stock, orderId }) => ({
+        kind,
+        delta,
+        stock,
+        orderId,
+      }))
+    ).toEqual([
+      { kind: "starting-count", delta: 5, stock: 5, orderId: undefined },
+      { kind: "shop-sale", delta: -2, stock: 3, orderId: placed.order._id },
+      { kind: "shop-release", delta: 2, stock: 5, orderId: placed.order._id },
+    ]);
+  });
+
   it("gives stock back when the buyer leaves Checkout, and never for untracked units", async () => {
     const f = await setup();
     const placed = await order(
