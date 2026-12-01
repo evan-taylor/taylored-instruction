@@ -48,6 +48,13 @@ export const GUIDE = `# Running Taylored Instruction from an agent
 - Removal cancels access and pending delivery. For a partial refund, call refund_order separately on the original order or balance that received the payment. Already-delivered goods/codes cannot be recalled.
 - Settle an unpaid transfer before editing materials. Void draft/open invoices first; unpaid coupons or an attached card checkout require cancellation and re-enrollment. Resolve pending balances before another edit.
 
+## Shop products
+- shop_list_products and shop_get_product read the catalog. Kinds: physical (shipped, optional stock), keycode (sells a course material: shared keycode pool, PDF, or link), file (a download link), manual (delivered by staff by hand, such as AHA eCards).
+- audience "instructors" hides a product from the public shop; signed-in instructors buy it at /instructor/shop.
+- shop_create_product takes price in cents for one price, or options plus variants. Images download from public https URLs. Create with visible=false to review first, then shop_update_product with visible=true.
+- shop_update_product merges fields; variants and images replace the whole list. shop_archive_product hides a product and archived=false restores it.
+- legacy_ecard_products lists the retired /ecards catalog with its Stripe prices so it can be recreated as manual, instructors-only products.
+
 ## Money
 - Amounts are integer cents. Tuition is pre-tax; Stripe Tax adds tax at checkout and on invoices.
 - refund_order moves money; cancel_seat frees the seat. They are independent.

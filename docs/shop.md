@@ -46,6 +46,15 @@ its product pages. Signed-in instructors and aligned instructors see them in
 the instructor shop at `/instructor/shop`, and checkout re-checks that access
 on the server. The old `/ecards` pages redirect there.
 
+Agents manage products through the admin MCP server (`lib/mcp/tools/shop.ts`):
+`shop_list_products`, `shop_get_product`, `shop_create_product`,
+`shop_update_product` and `shop_archive_product` call the same
+`shopAdmin` functions as the editor, so validation and the activity log are
+identical. Images are downloaded from public https URLs (JPEG, PNG, WebP, GIF
+or AVIF, up to 10 MB each) and uploaded through the editor's upload URL.
+`legacy_ecard_products` reads the retired `products` table, which #156 left
+in the schema, with each row's price read back from Stripe.
+
 ## Our cost and profit
 
 Each variant can have an "Our cost" next to its price. Only admins see it: no

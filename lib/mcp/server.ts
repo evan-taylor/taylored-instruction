@@ -9,6 +9,7 @@ import { registerOverviewTools } from "./tools/overview";
 import { registerPeopleTools } from "./tools/people";
 import { registerRegistrationTools } from "./tools/registrations";
 import { registerSalesTools } from "./tools/sales";
+import { registerShopTools } from "./tools/shop";
 
 export const SERVER_INFO = {
   name: "taylored-instruction-admin",
@@ -17,7 +18,7 @@ export const SERVER_INFO = {
 } as const;
 
 export const INSTRUCTIONS =
-  "Admin workspace for Taylored Instruction, a CPR/first-aid training business. Tools mirror the admin dashboard: course templates, sessions, registrations and payments, groups and invoices, coupons, materials and keycodes, and instructors. Read taylored://guide first. Amounts are integer cents. Tools marked destructive or that send email/charge money should be confirmed with the person when intent is unclear.";
+  "Admin workspace for Taylored Instruction, a CPR/first-aid training business. Tools mirror the admin dashboard: course templates, sessions, registrations and payments, groups and invoices, coupons, materials and keycodes, instructors, and shop products. Read taylored://guide first. Amounts are integer cents. Tools marked destructive or that send email/charge money should be confirmed with the person when intent is unclear.";
 
 /** Builds a server bound to one authenticated administrator. */
 export function createMcpServer(ctx: McpContext) {
@@ -29,6 +30,7 @@ export function createMcpServer(ctx: McpContext) {
   registerSalesTools(server, ctx);
   registerFulfillmentTools(server, ctx);
   registerPeopleTools(server, ctx);
+  registerShopTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server);
   return server;
