@@ -3,7 +3,6 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
-  DESTRUCTIVE,
   DESTRUCTIVE_EXTERNAL,
   type McpContext,
   ok,
@@ -57,7 +56,7 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
     {
       title: "Edit attendee materials",
       description:
-        "Replaces the complete material selection for one attendee, including removing included materials. Requires the revision from order_material_selection and a reason. Unpaid orders recalculate; priced additions to paid orders create an unpaid material balance without reserving another seat, while $0 additions are granted immediately (granted: true) with their balance settled. Saving never sends an invoice or issues a refund. Removed materials lose portal access and pending delivery. Use create_invoice with send=false to draft a balance invoice, then issue_invoice only when instructed; refund_order is separate. Settle unpaid transfers first. Unpaid coupons/card checkouts require re-enrollment; void draft/open invoices before editing. Resolve pending balances first.",
+        "Replaces the complete material selection for one attendee, including removing included materials. Requires the revision from order_material_selection and a reason. Unpaid orders recalculate; priced additions to paid orders create an unpaid material balance without reserving another seat, while $0 additions are granted immediately (granted: true) with their balance settled, which emails the purchaser a receipt and the attendee their material or code. Saving never sends an invoice or issues a refund. Removed materials lose portal access and pending delivery. Use create_invoice with send=false to draft a balance invoice, then issue_invoice only when instructed; refund_order is separate. Settle unpaid transfers first. Unpaid coupons/card checkouts require re-enrollment; void draft/open invoices before editing. Resolve pending balances first.",
       inputSchema: {
         seatId: id,
         materialIds: z
@@ -68,7 +67,7 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
         reason: z.string().min(1),
         operationKey,
       },
-      annotations: DESTRUCTIVE,
+      annotations: DESTRUCTIVE_EXTERNAL,
     },
     (args) =>
       run(async () => {

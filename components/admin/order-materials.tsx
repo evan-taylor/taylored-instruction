@@ -24,10 +24,12 @@ function MaterialEditForm({
   order,
   seat,
   onClose,
+  onSaved,
 }: {
   order: Order;
   seat: Seat;
   onClose: () => void;
+  onSaved: (message: string) => void;
 }) {
   const courses = useCourses();
   const sessions = useSessions();
@@ -38,7 +40,6 @@ function MaterialEditForm({
   const [revision] = useState(order.materialRevision ?? 0);
   const [requestKey] = useState(crypto.randomUUID());
   const [review, setReview] = useState(false);
-  const [message, setMessage] = useState("");
   const course = courses?.find((item) => item._id === seat.courseId);
   const session = sessions?.find((item) => item._id === seat.sessionId);
   if (!course || (seat.sessionId && !sessions)) {
@@ -98,7 +99,6 @@ function MaterialEditForm({
           Cancel
         </Button>
       </div>
-      <ResultNotice message={message} />
       <ReasonDialog
         confirmLabel="Save material changes"
         description={`Add ${addedCount} and remove ${removed.length} materials for ${seat.name}. Saving does not send an invoice or issue a refund.`}
@@ -112,11 +112,11 @@ function MaterialEditForm({
             reason,
           });
           if (saved.granted) {
-            setMessage(
+            onSaved(
               "Saved. The added materials cost $0, so they were granted now. No invoice was sent."
             );
           } else {
-            setMessage(
+            onSaved(
               saved.balanceId
                 ? "Saved. Review the new balance in Material balances below."
                 : "Materials updated. No refund or invoice was sent."
@@ -139,6 +139,7 @@ export function OrderMaterialEditor({
   seat: Seat;
 }) {
   const [editing, setEditing] = useState(false);
+  const [message, setMessage] = useState("");
   const materials = useQuery(api.registrationMaterialOrders.selection, {
     seatId: seat._id,
   });
@@ -155,6 +156,7 @@ export function OrderMaterialEditor({
       {editing ? (
         <MaterialEditForm
           onClose={() => setEditing(false)}
+          onSaved={setMessage}
           order={order}
           seat={{
             ...seat,
@@ -175,6 +177,7 @@ export function OrderMaterialEditor({
           Add or remove materials
         </Button>
       )}
+      <ResultNotice message={message} />
     </section>
   );
 }
