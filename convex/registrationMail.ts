@@ -445,8 +445,23 @@ async function offerEntry(ctx: MutationCtx, job: Doc<"registrationJobs">) {
   return { entry, token };
 }
 
-/** A re-offer mints a new token, so an older offer job for the entry is stale. */
-async function offerStillOpen(ctx: MutationCtx, job: Doc<"registrationJobs">) {
+/**
+ * Waitlist mail still applies: a join confirmation only while the person is
+ * waiting, and an offer only while its own token is the open one (a re-offer
+ * mints a new token, so an older offer job for the entry is stale).
+ */
+async function waitlistStillOpen(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">
+) {
+  if (job.key.startsWith("waitlist:")) {
+    const id = ctx.db.normalizeId(
+      "registrationWaitlist",
+      job.key.split(":")[1] ?? ""
+    );
+    const joined = id ? await ctx.db.get(id) : null;
+    return joined?.state === "waiting";
+  }
   if (!job.key.startsWith("offer:")) {
     return true;
   }
@@ -458,15 +473,26 @@ async function offerStillOpen(ctx: MutationCtx, job: Doc<"registrationJobs">) {
   );
 }
 
-export const waitlistMailValidator = v.object({
-  kind: v.literal("offer"),
-  name: v.string(),
-  course: v.string(),
-  schedule: v.string(),
-  registerPath: v.string(),
-  declinePath: v.string(),
-  holdUntil: v.string(),
-});
+export const waitlistMailValidator = v.union(
+  v.object({
+    kind: v.literal("offer"),
+    name: v.string(),
+    course: v.string(),
+    schedule: v.string(),
+    registerPath: v.string(),
+    declinePath: v.string(),
+    holdUntil: v.string(),
+  }),
+  v.object({
+    kind: v.literal("joined"),
+    name: v.string(),
+    course: v.string(),
+    schedule: v.string(),
+    classPath: v.string(),
+    offerWindow: v.string(),
+    closes: v.string(),
+  })
+);
 
 const INVITATION_LINK = /^\/s\/[A-Za-z0-9_-]+#invitation=[A-Za-z0-9-]+$/u;
 
@@ -483,16 +509,55 @@ function sessionTime(ms: number, timeZone: string) {
   }).format(ms);
 }
 
+function duration(minutes: number) {
+  const [count, unit] =
+    minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+/** A join confirmation: how offers work, the hold length, and when they stop. */
+async function joinedMail(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">,
+  session: Doc<"registrationSessions">
+) {
+  const id = ctx.db.normalizeId(
+    "registrationWaitlist",
+    job.key.split(":")[1] ?? ""
+  );
+  const entry = id ? await ctx.db.get(id) : null;
+  const course = await ctx.db.get(session.courseId);
+  if (!(entry && course)) {
+    return;
+  }
+  const cutoff =
+    session.firstStart -
+    effective(course.settings, session.overrides).cutoffMinutes * 60_000;
+  return {
+    kind: "joined" as const,
+    name: entry.name,
+    course: session.title,
+    schedule: formatSchedule(session.meetings, session.timeZone),
+    classPath: `/s/${session.code}`,
+    offerWindow: duration(session.offerMinutes),
+    closes: sessionTime(cutoff, session.timeZone),
+  };
+}
+
 /**
- * The waitlist template's content for an offer queued with its invitation
- * link. Offers queued before the template carry the link in their body and
- * render through the general registration template instead.
+ * The waitlist template's content for a join confirmation, or for an offer
+ * queued with its invitation link. Offers queued before the template carry
+ * the link in their body and render through the general registration
+ * template instead.
  */
 async function waitlistMail(
   ctx: MutationCtx,
   job: Doc<"registrationJobs">,
   session: Doc<"registrationSessions"> | null
 ) {
+  if (session && job.key.startsWith("waitlist:")) {
+    return await joinedMail(ctx, job, session);
+  }
   const register = job.link?.url;
   if (!(session && register && INVITATION_LINK.test(register))) {
     return;
@@ -681,7 +746,7 @@ export const claim = internalMutation({
       job.key.startsWith("instructor:");
     const invoiceOpen = await invoiceStillOpen(ctx, job);
     const paymentOpen = await paymentStillOpen(ctx, job);
-    const offerOpen = await offerStillOpen(ctx, job);
+    const offerOpen = await waitlistStillOpen(ctx, job);
     const certificateEligible = await certificateReminderEligible(
       ctx,
       job,

@@ -125,12 +125,22 @@ export const join = mutation({
       return null;
     }
     const last = await waitingQueue(ctx, session._id).order("desc").first();
-    await ctx.db.insert("registrationWaitlist", {
+    const entryId = await ctx.db.insert("registrationWaitlist", {
       sessionId: session._id,
       name: args.name.trim(),
       email: normalized,
       state: "waiting",
       position: (last?.position ?? 0) + 1,
+    });
+    await enqueue(ctx, {
+      key: `waitlist:${entryId}`,
+      kind: "email",
+      recipient: normalized,
+      subject: `You’re on the waitlist for ${session.title}`,
+      body: `${args.name.trim()} joined the waitlist for ${session.title}. We’ll email if a seat opens.`,
+      link: { label: "View class details", url: `/s/${session.code}` },
+      due: Date.now(),
+      sessionId: session._id,
     });
     await ctx.scheduler.runAfter(0, internal.registrationWaitlist.advance, {
       sessionId: session._id,

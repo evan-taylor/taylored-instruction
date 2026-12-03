@@ -204,17 +204,30 @@ export function registrationEmail(job: RenderableJob, origin: string) {
 }
 
 /** A waitlist email as the mailer claims it; paths are relative to the site. */
-export type WaitlistMail = {
-  kind: "offer";
-  name: string;
-  course: string;
-  schedule: string;
-  registerPath: string;
-  declinePath: string;
-  holdUntil: string;
-};
+export type WaitlistMail =
+  | {
+      kind: "offer";
+      name: string;
+      course: string;
+      schedule: string;
+      registerPath: string;
+      declinePath: string;
+      holdUntil: string;
+    }
+  | {
+      kind: "joined";
+      name: string;
+      course: string;
+      schedule: string;
+      classPath: string;
+      offerWindow: string;
+      closes: string;
+    };
 
-/** Branded waitlist mail: a held seat with Register and Decline links. */
+/**
+ * Branded waitlist mail: the join confirmation explaining how offers work,
+ * or a held seat with Register and Decline links.
+ */
 export function waitlistEmail(
   mail: WaitlistMail,
   subject: string,
@@ -222,11 +235,34 @@ export function waitlistEmail(
 ) {
   const url = (path: string) => new URL(path, origin).href;
   const greeting = mail.name.split(" ")[0] || mail.name;
-  const details = [
+  const classDetails = [
     { label: "Class", value: mail.course },
     ...(mail.schedule
       ? [{ label: "Dates and location", value: mail.schedule }]
       : []),
+  ];
+  if (mail.kind === "joined") {
+    return {
+      subject,
+      ...brandedEmail({
+        title: "You’re on the waitlist",
+        preview: `${mail.course}. We’ll email you if a seat opens.`,
+        paragraphs: [
+          `Hi ${greeting}, you’re on the waitlist for ${mail.course}. You don’t need to do anything else right now.`,
+          `If a seat opens, we’ll email you at this address and hold the seat for you for ${mail.offerWindow}. Seats are offered one at a time in waitlist order. If the hold ends before you register, the seat goes to the next person.`,
+          `Offers stop when registration closes on ${mail.closes}. A hold never runs past that time, so an offer made close to it is shorter.`,
+        ],
+        action: { label: "View class details", url: url(mail.classPath) },
+        details: [
+          ...classDetails,
+          { label: "Seat hold", value: mail.offerWindow },
+          { label: "Registration closes", value: mail.closes },
+        ],
+      }),
+    };
+  }
+  const details = [
+    ...classDetails,
     { label: "Seat held until", value: mail.holdUntil },
   ];
   return {

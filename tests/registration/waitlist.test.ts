@@ -5,9 +5,12 @@ import type { Id } from "../../convex/_generated/dataModel";
 import schema from "../../convex/schema";
 import { ADMIN_EMAILS } from "../../shared/adminEmails";
 import { waitlistEmail } from "../../shared/registration/email";
+import { agreement } from "./fixtures/policy";
 
 const ORIGIN = "https://tayloredinstruction.com";
 const INVITATION = /#invitation=([A-Za-z0-9-]+)/u;
+const CLOSES =
+  /Registration closes: \w+day, \w+ \d+ at \d+:\d{2} [AP]M P[SD]T/u;
 const HELD_UNTIL =
   /Seat held until: \w+day, \w+ \d+ at \d+:\d{2} [AP]M P[SD]T/u;
 
@@ -347,8 +350,75 @@ describe("waitlist offer email", () => {
     expect(mails).toHaveLength(2);
     const [stale, current] = mails;
     expect(stale).toBeNull();
-    const token = current?.waitlist?.registerPath.match(INVITATION)?.[1] ?? "";
+    const offer = current?.waitlist;
+    const token =
+      offer?.kind === "offer"
+        ? (offer.registerPath.match(INVITATION)?.[1] ?? "")
+        : "";
     await f.t.mutation(api.registrationWaitlist.decline, { token });
     expect(await stateOf(f, ana)).toBe("declined");
+  });
+});
+
+describe("waitlist join confirmation", () => {
+  async function joinJobs(f: Fixture) {
+    const jobs = await f.t.run((ctx) =>
+      ctx.db.query("registrationJobs").collect()
+    );
+    return jobs.filter((job) => job.key.startsWith("waitlist:"));
+  }
+
+  it("emails how offers work once, and not again on a duplicate join", async () => {
+    const f = await fixture();
+    await join(f, "Ana");
+    await join(f, "Ana");
+    const jobs = await joinJobs(f);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.recipient).toBe("ana@example.test");
+    const [mail] = await claimed(f, "waitlist:");
+    if (mail?.waitlist?.kind !== "joined") {
+      throw new Error("Join confirmation was not claimed");
+    }
+    const email = waitlistEmail(mail.waitlist, mail.subject, ORIGIN);
+    expect(email.subject).toBe(
+      "You’re on the waitlist for BLS Provider, Vancouver"
+    );
+    expect(email.html).toContain(`href="${ORIGIN}/s/bls-vancouver"`);
+    expect(email.text).toContain("hold the seat for you for 24 hours");
+    expect(email.text).toContain("Seat hold: 24 hours");
+    expect(email.text).toContain("Offers stop when registration closes on");
+    expect(email.text).toMatch(CLOSES);
+    expect(email.text).toContain("2101 E 4th Plain Blvd, Vancouver, WA");
+  });
+
+  it("sends nothing when the person already holds an offer or a seat", async () => {
+    const f = await fixture();
+    await join(f, "Ana");
+    await openSeats(f, 1);
+    await advance(f);
+    await join(f, "Ana");
+    await openSeats(f, 1);
+    await f.t.mutation(api.registration.reserve, {
+      courseId: f.course,
+      sessionId: f.session,
+      requestKey: crypto.randomUUID(),
+      purchaser: "dee@example.test",
+      purchaserName: "Dee",
+      attendees: [
+        {
+          name: "Dee",
+          email: "dee@example.test",
+          selected: [],
+          waived: [],
+          answers: [],
+        },
+      ],
+      cancellationPolicy: agreement,
+    });
+    await join(f, "Dee");
+    expect((await joinJobs(f)).map((job) => job.recipient)).toEqual([
+      "ana@example.test",
+    ]);
+    expect(await claimed(f, "waitlist:")).toEqual([null]);
   });
 });

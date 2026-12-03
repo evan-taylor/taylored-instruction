@@ -27,6 +27,7 @@ const KINDS: Record<string, string> = {
   staff: "Staff message",
   step: "Course email",
   transfer: "Transfer",
+  waitlist: "Waitlist confirmation",
 };
 
 /** A short label for the kind of message a registration job sends. */
