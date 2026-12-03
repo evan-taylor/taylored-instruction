@@ -359,6 +359,41 @@ describe("waitlist offer email", () => {
     await f.t.mutation(api.registrationWaitlist.decline, { token });
     expect(await stateOf(f, ana)).toBe("declined");
   });
+
+  it("checks offers queued before keys carried a token against the current invitation", async () => {
+    const f = await fixture();
+    await join(f, "Ana");
+    await openSeats(f, 1);
+    await advance(f);
+    const ana = await idOf(f, "Ana");
+    const [current] = await claimed(f, "offer:");
+    const offer = current?.waitlist;
+    const token =
+      offer?.kind === "offer"
+        ? (offer.registerPath.match(INVITATION)?.[1] ?? "")
+        : "";
+    const [live, stale] = await f.t.run(async (ctx) => {
+      const legacy = async (invitation: string) =>
+        await ctx.db.insert("registrationJobs", {
+          key: `offer:${ana}`,
+          kind: "email",
+          recipient: "ana@example.test",
+          subject: "A seat is available: BLS Provider, Vancouver",
+          body: `Register at /s/bls-vancouver#invitation=${invitation}`,
+          due: Date.now(),
+          sessionId: f.session,
+          state: "pending",
+          attempts: 0,
+        });
+      return [await legacy(token), await legacy("expired-invitation")];
+    });
+    expect(
+      await f.t.mutation(internal.registrationMail.claim, { id: live })
+    ).not.toBeNull();
+    expect(
+      await f.t.mutation(internal.registrationMail.claim, { id: stale })
+    ).toBeNull();
+  });
 });
 
 describe("waitlist join confirmation", () => {
@@ -421,6 +456,31 @@ describe("waitlist join confirmation", () => {
     expect((await joinJobs(f)).map((job) => job.recipient)).toEqual([
       "ana@example.test",
     ]);
+    expect(await claimed(f, "waitlist:")).toEqual([null]);
+  });
+
+  it("drops the confirmation when staff register the person before it sends", async () => {
+    const f = await fixture();
+    await join(f, "Ana");
+    await openSeats(f, 1);
+    await f.t.mutation(api.registration.reserve, {
+      courseId: f.course,
+      sessionId: f.session,
+      requestKey: crypto.randomUUID(),
+      purchaser: "ana@example.test",
+      purchaserName: "Ana",
+      attendees: [
+        {
+          name: "Ana",
+          email: "ana@example.test",
+          selected: [],
+          waived: [],
+          answers: [],
+        },
+      ],
+      cancellationPolicy: agreement,
+    });
+    expect(await stateOf(f, await idOf(f, "Ana"))).toBe("waiting");
     expect(await claimed(f, "waitlist:")).toEqual([null]);
   });
 });

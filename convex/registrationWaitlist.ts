@@ -40,7 +40,7 @@ async function offerRules(ctx: QueryCtx, session: Doc<"registrationSessions">) {
   return { open, cutoff };
 }
 
-async function registered(
+export async function registered(
   ctx: QueryCtx,
   sessionId: Id<"registrationSessions">,
   address: string

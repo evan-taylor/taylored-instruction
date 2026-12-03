@@ -15,9 +15,11 @@ import { preferenceToken } from "./emailPreferences";
 import { certificateStatus } from "./registrationCertificates";
 import {
   activeSeatMaterials,
+  hash,
   materialJobEntitlementId,
 } from "./registrationHelpers";
 import { citedAcknowledgement, policyEmailNotice } from "./registrationPolicy";
+import { registered } from "./registrationWaitlist";
 import { certificateAgency } from "./studentCertificateSchema";
 import { reminderBlocked } from "./studentCertificates";
 
@@ -434,14 +436,19 @@ async function invoiceStillOpen(
   return !invoiceId || invoice?.status === "open";
 }
 
-/** The waitlist entry an offer job invites, and its token hash prefix. */
+/**
+ * The waitlist entry an offer job invites, and its token hash prefix. Offers
+ * queued before keys carried the prefix hash the invitation in their body.
+ */
 async function offerEntry(ctx: MutationCtx, job: Doc<"registrationJobs">) {
-  const [kind, reference, token] = job.key.split(":");
+  const [kind, reference, prefix] = job.key.split(":");
   const id =
     kind === "offer"
       ? ctx.db.normalizeId("registrationWaitlist", reference ?? "")
       : null;
   const entry = id ? await ctx.db.get(id) : null;
+  const legacy = job.body.match(LEGACY_INVITATION)?.[1];
+  const token = prefix ?? (legacy ? await hash(legacy) : "");
   return { entry, token };
 }
 
@@ -460,7 +467,10 @@ async function waitlistStillOpen(
       job.key.split(":")[1] ?? ""
     );
     const joined = id ? await ctx.db.get(id) : null;
-    return joined?.state === "waiting";
+    return (
+      joined?.state === "waiting" &&
+      !(await registered(ctx, joined.sessionId, joined.email))
+    );
   }
   if (!job.key.startsWith("offer:")) {
     return true;
@@ -469,7 +479,8 @@ async function waitlistStillOpen(
   return (
     entry?.state === "offered" &&
     (entry.expires ?? 0) > Date.now() &&
-    (token === undefined || entry.tokenHash?.startsWith(token) === true)
+    token !== "" &&
+    entry.tokenHash?.startsWith(token) === true
   );
 }
 
@@ -494,6 +505,7 @@ export const waitlistMailValidator = v.union(
   })
 );
 
+const LEGACY_INVITATION = /#invitation=([A-Za-z0-9-]+)/u;
 const INVITATION_LINK = /^\/s\/[A-Za-z0-9_-]+#invitation=[A-Za-z0-9-]+$/u;
 
 /** Dates and places only; meeting instructions are for registered attendees. */
