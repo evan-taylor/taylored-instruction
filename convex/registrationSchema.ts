@@ -582,7 +582,18 @@ export const registrationTables = {
     ),
     tokenHash: v.optional(v.string()),
     expires: v.optional(v.number()),
+    /**
+     * Queue order among waiting entries, lowest first. Rows created before
+     * positions existed have none and sort ahead of numbered rows in creation
+     * order, which was the queue order when they joined.
+     */
+    position: v.optional(v.number()),
   })
+    .index("by_sessionId_and_state_and_position", [
+      "sessionId",
+      "state",
+      "position",
+    ])
     .index("by_sessionId_and_state_and_expires", [
       "sessionId",
       "state",

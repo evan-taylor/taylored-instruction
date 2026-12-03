@@ -9,7 +9,7 @@ import { attributeEmail } from "../shared/email-attribution";
 import { registrationProperties } from "../shared/registration/analytics";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import { certificateEmail } from "../shared/registration/certificate-email";
-import { registrationEmail } from "../shared/registration/email";
+import { registrationEmail, waitlistEmail } from "../shared/registration/email";
 import {
   assertRegistrationPaymentMode,
   registrationRecipient,
@@ -179,6 +179,16 @@ type ClaimedJob = NonNullable<
  */
 function renderJob(job: ClaimedJob, send: string) {
   const attribution = { campaign: job.campaign, send };
+  if (job.waitlist) {
+    return {
+      rendered: attributeEmail(
+        waitlistEmail(job.waitlist, job.subject, baseUrl()),
+        attribution,
+        baseUrl()
+      ),
+      headers: undefined,
+    };
+  }
   if (!job.certificate) {
     return {
       rendered: attributeEmail(

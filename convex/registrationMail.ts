@@ -15,9 +15,11 @@ import { preferenceToken } from "./emailPreferences";
 import { certificateStatus } from "./registrationCertificates";
 import {
   activeSeatMaterials,
+  hash,
   materialJobEntitlementId,
 } from "./registrationHelpers";
 import { citedAcknowledgement, policyEmailNotice } from "./registrationPolicy";
+import { registered } from "./registrationWaitlist";
 import { certificateAgency } from "./studentCertificateSchema";
 import { reminderBlocked } from "./studentCertificates";
 
@@ -434,13 +436,165 @@ async function invoiceStillOpen(
   return !invoiceId || invoice?.status === "open";
 }
 
-async function offerStillOpen(ctx: MutationCtx, job: Doc<"registrationJobs">) {
+/**
+ * The waitlist entry an offer job invites, and its token hash prefix. Offers
+ * queued before keys carried the prefix hash the invitation in their body.
+ */
+async function offerEntry(ctx: MutationCtx, job: Doc<"registrationJobs">) {
+  const [kind, reference, prefix] = job.key.split(":");
+  const id =
+    kind === "offer"
+      ? ctx.db.normalizeId("registrationWaitlist", reference ?? "")
+      : null;
+  const entry = id ? await ctx.db.get(id) : null;
+  const legacy = job.body.match(LEGACY_INVITATION)?.[1];
+  const token = prefix ?? (legacy ? await hash(legacy) : "");
+  return { entry, token };
+}
+
+/**
+ * Waitlist mail still applies: a join confirmation only while the person is
+ * waiting, and an offer only while its own token is the open one (a re-offer
+ * mints a new token, so an older offer job for the entry is stale).
+ */
+async function waitlistStillOpen(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">
+) {
+  if (job.key.startsWith("waitlist:")) {
+    const id = ctx.db.normalizeId(
+      "registrationWaitlist",
+      job.key.split(":")[1] ?? ""
+    );
+    const joined = id ? await ctx.db.get(id) : null;
+    return (
+      joined?.state === "waiting" &&
+      !(await registered(ctx, joined.sessionId, joined.email))
+    );
+  }
   if (!job.key.startsWith("offer:")) {
     return true;
   }
-  const id = ctx.db.normalizeId("registrationWaitlist", job.key.slice(6));
-  const offer = id ? await ctx.db.get(id) : null;
-  return offer?.state === "offered" && (offer.expires ?? 0) > Date.now();
+  const { entry, token } = await offerEntry(ctx, job);
+  return (
+    entry?.state === "offered" &&
+    (entry.expires ?? 0) > Date.now() &&
+    token !== "" &&
+    entry.tokenHash?.startsWith(token) === true
+  );
+}
+
+export const waitlistMailValidator = v.union(
+  v.object({
+    kind: v.literal("offer"),
+    name: v.string(),
+    course: v.string(),
+    schedule: v.string(),
+    registerPath: v.string(),
+    declinePath: v.string(),
+    holdUntil: v.string(),
+  }),
+  v.object({
+    kind: v.literal("joined"),
+    name: v.string(),
+    course: v.string(),
+    schedule: v.string(),
+    classPath: v.string(),
+    offerWindow: v.string(),
+    closes: v.string(),
+  })
+);
+
+const LEGACY_INVITATION = /#invitation=([A-Za-z0-9-]+)/u;
+const INVITATION_LINK = /^\/s\/[A-Za-z0-9_-]+#invitation=[A-Za-z0-9-]+$/u;
+
+/** Dates and places only; meeting instructions are for registered attendees. */
+function publicSchedule(session: Doc<"registrationSessions">) {
+  return formatSchedule(
+    session.meetings.map((m) => ({ ...m, instructions: undefined })),
+    session.timeZone
+  );
+}
+
+/** A day and time in the session's own time zone, with its abbreviation. */
+function sessionTime(ms: number, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(ms);
+}
+
+function duration(minutes: number) {
+  const [count, unit] =
+    minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+/** A join confirmation: how offers work, the hold length, and when they stop. */
+async function joinedMail(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">,
+  session: Doc<"registrationSessions">
+) {
+  const id = ctx.db.normalizeId(
+    "registrationWaitlist",
+    job.key.split(":")[1] ?? ""
+  );
+  const entry = id ? await ctx.db.get(id) : null;
+  const course = await ctx.db.get(session.courseId);
+  if (!(entry && course)) {
+    return;
+  }
+  const cutoff =
+    session.firstStart -
+    effective(course.settings, session.overrides).cutoffMinutes * 60_000;
+  return {
+    kind: "joined" as const,
+    name: entry.name,
+    course: session.title,
+    schedule: publicSchedule(session),
+    classPath: `/s/${session.code}`,
+    offerWindow: duration(session.offerMinutes),
+    closes: sessionTime(cutoff, session.timeZone),
+  };
+}
+
+/**
+ * The waitlist template's content for a join confirmation, or for an offer
+ * queued with its invitation link. Offers queued before the template carry
+ * the link in their body and render through the general registration
+ * template instead.
+ */
+async function waitlistMail(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">,
+  session: Doc<"registrationSessions"> | null
+) {
+  if (session && job.key.startsWith("waitlist:")) {
+    return await joinedMail(ctx, job, session);
+  }
+  const register = job.link?.url;
+  if (!(session && register && INVITATION_LINK.test(register))) {
+    return;
+  }
+  const { entry } = await offerEntry(ctx, job);
+  if (!entry?.expires) {
+    return;
+  }
+  return {
+    kind: "offer" as const,
+    name: entry.name,
+    course: session.title,
+    schedule: publicSchedule(session),
+    registerPath: register,
+    declinePath: `${register}&decline=1`,
+    holdUntil: sessionTime(entry.expires, session.timeZone),
+  };
 }
 
 async function paymentStillOpen(
@@ -582,6 +736,7 @@ export const claim = internalMutation({
       link: v.optional(v.object({ label: v.string(), url: v.string() })),
       afterClass: v.boolean(),
       certificate: v.optional(certificateMailValidator),
+      waitlist: v.optional(waitlistMailValidator),
       campaign: v.string(),
       analytics: v.optional(analyticsContext),
       policy: v.optional(
@@ -611,7 +766,7 @@ export const claim = internalMutation({
       job.key.startsWith("instructor:");
     const invoiceOpen = await invoiceStillOpen(ctx, job);
     const paymentOpen = await paymentStillOpen(ctx, job);
-    const offerOpen = await offerStillOpen(ctx, job);
+    const offerOpen = await waitlistStillOpen(ctx, job);
     const certificateEligible = await certificateReminderEligible(
       ctx,
       job,
@@ -679,6 +834,7 @@ export const claim = internalMutation({
       link: job.link,
       afterClass,
       certificate,
+      waitlist: await waitlistMail(ctx, job, session),
       ...(await emailAnalytics(ctx, job, seat, session, certificate?.agency)),
     };
   },

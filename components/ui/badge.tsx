@@ -69,6 +69,11 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   quoted: "warning",
   scheduled: "success",
   closed: "neutral",
+  // Waitlist entries
+  waiting: "info",
+  offered: "primary",
+  accepted: "success",
+  declined: "neutral",
   // Jobs and inventory
   sent: "success",
   sending: "info",

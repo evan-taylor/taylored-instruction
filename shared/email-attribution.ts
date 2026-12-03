@@ -111,6 +111,7 @@ const JOB_CAMPAIGNS: Record<string, string> = {
   invoice: "invoice",
   "invoice-reminder": "invoice_reminder",
   offer: "waitlist_offer",
+  waitlist: "waitlist_joined",
   "group-request": "group_request",
   material: "course_materials",
   assigned: "course_materials",

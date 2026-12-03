@@ -3,6 +3,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
+  DESTRUCTIVE,
   DESTRUCTIVE_EXTERNAL,
   EXTERNAL,
   errorMessage,
@@ -658,5 +659,84 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
         });
         return ok({ waitlisted: args.email });
       })
+  );
+
+  server.registerTool(
+    "waitlist_list",
+    {
+      title: "List waitlist",
+      description:
+        "A session's waitlist: open offers first, then waiting entries in offer order (rank 1 is offered next), then accepted, expired, and declined entries newest first. Each entry has its state, join time, and offer expiry.",
+      inputSchema: { sessionId: id },
+      annotations: READ,
+    },
+    (args) =>
+      run(async () =>
+        ok(
+          await ctx.convex.query(api.registrationWaitlist.list, {
+            sessionId: args.sessionId as Id<"registrationSessions">,
+          })
+        )
+      )
+  );
+
+  server.registerTool(
+    "waitlist_move",
+    {
+      title: "Reorder waitlist",
+      description:
+        "Moves a waiting entry one place up or down, or to the top of the queue. Seats are offered in queue order.",
+      inputSchema: {
+        entryId: id,
+        to: z.enum(["up", "down", "top"]),
+      },
+      annotations: WRITE,
+    },
+    (args) =>
+      run(async () =>
+        ok(
+          await ctx.convex.mutation(api.registrationWaitlist.move, {
+            entryId: args.entryId as Id<"registrationWaitlist">,
+            to: args.to,
+          })
+        )
+      )
+  );
+
+  server.registerTool(
+    "waitlist_remove",
+    {
+      title: "Remove from waitlist",
+      description:
+        "Deletes a waitlist entry. Removing an entry with an open offer releases the held seat to the next person in the queue.",
+      inputSchema: { entryId: id },
+      annotations: DESTRUCTIVE,
+    },
+    (args) =>
+      run(async () => {
+        await ctx.convex.mutation(api.registrationWaitlist.remove, {
+          entryId: args.entryId as Id<"registrationWaitlist">,
+        });
+        return ok({ removed: args.entryId });
+      })
+  );
+
+  server.registerTool(
+    "waitlist_offer",
+    {
+      title: "Offer a waitlist seat",
+      description:
+        "Offers an unreserved seat to a specific waiting or expired entry, out of queue order, and emails them a registration link. Fails when every seat is registered or held, registration is closed, or the person is already registered.",
+      inputSchema: { entryId: id },
+      annotations: EXTERNAL,
+    },
+    (args) =>
+      run(async () =>
+        ok(
+          await ctx.convex.mutation(api.registrationWaitlist.offer, {
+            entryId: args.entryId as Id<"registrationWaitlist">,
+          })
+        )
+      )
   );
 }
