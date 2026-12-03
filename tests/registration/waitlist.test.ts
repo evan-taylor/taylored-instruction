@@ -4,6 +4,12 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import schema from "../../convex/schema";
 import { ADMIN_EMAILS } from "../../shared/adminEmails";
+import { waitlistEmail } from "../../shared/registration/email";
+
+const ORIGIN = "https://tayloredinstruction.com";
+const INVITATION = /#invitation=([A-Za-z0-9-]+)/u;
+const HELD_UNTIL =
+  /Seat held until: \w+day, \w+ \d+ at \d+:\d{2} [AP]M P[SD]T/u;
 
 const modules = import.meta.glob("../../convex/**/*.ts");
 const START = Date.now() + 3 * 86_400_000;
@@ -110,6 +116,18 @@ async function advance(f: Fixture) {
   await f.t.mutation(internal.registrationWaitlist.advance, {
     sessionId: f.session,
   });
+}
+
+async function claimed(f: Fixture, prefix: string) {
+  const jobs = await f.t.run((ctx) =>
+    ctx.db.query("registrationJobs").collect()
+  );
+  const matching = jobs.filter((job) => job.key.startsWith(prefix));
+  return Promise.all(
+    matching.map((job) =>
+      f.t.mutation(internal.registrationMail.claim, { id: job._id })
+    )
+  );
 }
 
 async function stateOf(f: Fixture, id: Id<"registrationWaitlist">) {
@@ -281,5 +299,56 @@ describe("staff waitlist management", () => {
     await expect(
       f.t.query(api.registrationWaitlist.list, { sessionId: f.session })
     ).rejects.toThrow("staff sign-in");
+  });
+});
+
+describe("waitlist offer email", () => {
+  it("renders the branded offer with an absolute register link and a working decline link", async () => {
+    const f = await fixture();
+    await join(f, "Ana");
+    await openSeats(f, 1);
+    await advance(f);
+    const [mail] = await claimed(f, "offer:");
+    if (!mail?.waitlist) {
+      throw new Error("Offer mail was not claimed with waitlist content");
+    }
+    const email = waitlistEmail(mail.waitlist, mail.subject, ORIGIN);
+    const token = email.text.match(INVITATION)?.[1] ?? "";
+    expect(token).toHaveLength(72);
+    const register = `${ORIGIN}/s/bls-vancouver#invitation=${token}`;
+    expect(email.subject).toBe("A seat is available: BLS Provider, Vancouver");
+    expect(email.html).toContain(`href="${register}"`);
+    expect(email.html).toContain(`href="${register}&amp;decline=1"`);
+    expect(email.html).toContain("Decline this seat");
+    expect(email.text).toContain(`Register: ${register}`);
+    expect(email.text).toContain(`Decline this seat: ${register}&decline=1`);
+    expect(email.text).toContain("2101 E 4th Plain Blvd, Vancouver, WA");
+    expect(email.text).toMatch(HELD_UNTIL);
+    expect(email.html).not.toContain("registration portal");
+
+    const ana = await idOf(f, "Ana");
+    await f.t.mutation(api.registrationWaitlist.decline, { token });
+    expect(await stateOf(f, ana)).toBe("declined");
+    expect(await reserved(f)).toBe(1);
+  });
+
+  it("cancels an older offer email after the entry is offered again", async () => {
+    const f = await fixture();
+    await join(f, "Ana");
+    await openSeats(f, 1);
+    await advance(f);
+    const ana = await idOf(f, "Ana");
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(ana, { state: "expired" });
+      await ctx.db.patch(f.session, { reserved: 1 });
+    });
+    await f.admin.mutation(api.registrationWaitlist.offer, { entryId: ana });
+    const mails = await claimed(f, "offer:");
+    expect(mails).toHaveLength(2);
+    const [stale, current] = mails;
+    expect(stale).toBeNull();
+    const token = current?.waitlist?.registerPath.match(INVITATION)?.[1] ?? "";
+    await f.t.mutation(api.registrationWaitlist.decline, { token });
+    expect(await stateOf(f, ana)).toBe("declined");
   });
 });

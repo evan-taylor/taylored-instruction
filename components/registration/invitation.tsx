@@ -1,7 +1,7 @@
 "use client";
 import { useMutation } from "convex/react";
 import { Ticket } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ResultNotice } from "@/components/ui/page-header";
 import { api } from "@/convex/_generated/api";
@@ -15,11 +15,19 @@ export function InvitationActions() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
+  const [declining, setDeclining] = useState(false);
+  const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    setToken(
-      new URLSearchParams(window.location.hash.slice(1)).get("invitation") ?? ""
-    );
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    setToken(hash.get("invitation") ?? "");
+    setDeclining(hash.get("decline") === "1");
   }, []);
+  useEffect(() => {
+    if (token && declining) {
+      panel.current?.scrollIntoView({ block: "center" });
+      panel.current?.querySelector("button")?.focus();
+    }
+  }, [token, declining]);
   if (!token) {
     return null;
   }
@@ -27,6 +35,7 @@ export function InvitationActions() {
     <aside
       aria-label="Waitlist invitation"
       className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 px-5 py-4"
+      ref={panel}
     >
       <div className="flex items-start gap-3">
         <span className="mt-0.5 rounded-lg bg-white p-2 text-primary shadow-xs">
@@ -34,12 +43,14 @@ export function InvitationActions() {
         </span>
         <div className="min-w-0">
           <p className="font-semibold text-slate-900">
-            You have a reserved opening
+            {declining
+              ? "Decline your reserved seat?"
+              : "You have a reserved opening"}
           </p>
           <p className="mt-0.5 text-slate-600 text-sm">
-            Register using the invited attendee’s email before the expiry shown
-            in your email. If you no longer need the seat, decline it so the
-            next person can be offered the opening.
+            {declining
+              ? "Confirm below and we’ll offer the seat to the next person on the waitlist. You can’t undo this."
+              : "Register using the invited attendee’s email before the expiry shown in your email. If you no longer need the seat, decline it so the next person can be offered the opening."}
           </p>
         </div>
       </div>
@@ -66,7 +77,7 @@ export function InvitationActions() {
           }}
           size="sm"
           type="button"
-          variant="secondary"
+          variant={declining ? "danger" : "secondary"}
         >
           {busy ? "Working…" : "Decline this opening"}
         </Button>

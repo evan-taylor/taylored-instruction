@@ -20,6 +20,8 @@ export type TransactionalEmailProps = {
   code?: string;
   amounts?: { rows: DetailRow[]; total?: DetailRow };
   action?: { label: string; url: string };
+  /** A quieter link under the button, introduced by `lead`. */
+  secondary?: { lead: string; label: string; url: string };
   review?: { label: string; url: string };
   details?: DetailRow[];
   note?: string;
@@ -41,6 +43,7 @@ export default function TransactionalEmail({
   code,
   amounts,
   action,
+  secondary,
   review,
   details,
   note,
@@ -57,6 +60,12 @@ export default function TransactionalEmail({
       {amounts ? <Amounts {...amounts} /> : null}
       {action ? (
         <PrimaryButton href={action.url}>{action.label}</PrimaryButton>
+      ) : null}
+      {secondary ? (
+        <Paragraph>
+          {secondary.lead}{" "}
+          <TextLink href={secondary.url}>{secondary.label}</TextLink>
+        </Paragraph>
       ) : null}
       {review ? (
         <Paragraph>

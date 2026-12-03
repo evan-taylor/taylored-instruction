@@ -434,16 +434,82 @@ async function invoiceStillOpen(
   return !invoiceId || invoice?.status === "open";
 }
 
+/** The waitlist entry an offer job invites, and its token hash prefix. */
+async function offerEntry(ctx: MutationCtx, job: Doc<"registrationJobs">) {
+  const [kind, reference, token] = job.key.split(":");
+  const id =
+    kind === "offer"
+      ? ctx.db.normalizeId("registrationWaitlist", reference ?? "")
+      : null;
+  const entry = id ? await ctx.db.get(id) : null;
+  return { entry, token };
+}
+
+/** A re-offer mints a new token, so an older offer job for the entry is stale. */
 async function offerStillOpen(ctx: MutationCtx, job: Doc<"registrationJobs">) {
   if (!job.key.startsWith("offer:")) {
     return true;
   }
-  const id = ctx.db.normalizeId(
-    "registrationWaitlist",
-    job.key.split(":")[1] ?? ""
+  const { entry, token } = await offerEntry(ctx, job);
+  return (
+    entry?.state === "offered" &&
+    (entry.expires ?? 0) > Date.now() &&
+    (token === undefined || entry.tokenHash?.startsWith(token) === true)
   );
-  const offer = id ? await ctx.db.get(id) : null;
-  return offer?.state === "offered" && (offer.expires ?? 0) > Date.now();
+}
+
+export const waitlistMailValidator = v.object({
+  kind: v.literal("offer"),
+  name: v.string(),
+  course: v.string(),
+  schedule: v.string(),
+  registerPath: v.string(),
+  declinePath: v.string(),
+  holdUntil: v.string(),
+});
+
+const INVITATION_LINK = /^\/s\/[A-Za-z0-9_-]+#invitation=[A-Za-z0-9-]+$/u;
+
+/** A day and time in the session's own time zone, with its abbreviation. */
+function sessionTime(ms: number, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(ms);
+}
+
+/**
+ * The waitlist template's content for an offer queued with its invitation
+ * link. Offers queued before the template carry the link in their body and
+ * render through the general registration template instead.
+ */
+async function waitlistMail(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">,
+  session: Doc<"registrationSessions"> | null
+) {
+  const register = job.link?.url;
+  if (!(session && register && INVITATION_LINK.test(register))) {
+    return;
+  }
+  const { entry } = await offerEntry(ctx, job);
+  if (!entry?.expires) {
+    return;
+  }
+  return {
+    kind: "offer" as const,
+    name: entry.name,
+    course: session.title,
+    schedule: formatSchedule(session.meetings, session.timeZone),
+    registerPath: register,
+    declinePath: `${register}&decline=1`,
+    holdUntil: sessionTime(entry.expires, session.timeZone),
+  };
 }
 
 async function paymentStillOpen(
@@ -585,6 +651,7 @@ export const claim = internalMutation({
       link: v.optional(v.object({ label: v.string(), url: v.string() })),
       afterClass: v.boolean(),
       certificate: v.optional(certificateMailValidator),
+      waitlist: v.optional(waitlistMailValidator),
       campaign: v.string(),
       analytics: v.optional(analyticsContext),
       policy: v.optional(
@@ -682,6 +749,7 @@ export const claim = internalMutation({
       link: job.link,
       afterClass,
       certificate,
+      waitlist: await waitlistMail(ctx, job, session),
       ...(await emailAnalytics(ctx, job, seat, session, certificate?.agency)),
     };
   },

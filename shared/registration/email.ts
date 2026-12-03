@@ -21,6 +21,7 @@ type EmailContent = {
   variables?: Record<string, string>;
   details?: EmailDetail[];
   action?: { label: string; url: string };
+  secondary?: { lead: string; label: string; url: string };
   review?: { label: string; url: string };
   note?: string;
   code?: string;
@@ -70,6 +71,10 @@ export function brandedEmail(content: EmailContent) {
         label: content.action.label,
         url: emailUrl(content.action.url),
       },
+      secondary: content.secondary && {
+        ...content.secondary,
+        url: emailUrl(content.secondary.url),
+      },
       review: content.review && {
         label: content.review.label,
         url: emailUrl(content.review.url),
@@ -95,6 +100,9 @@ export function brandedEmail(content: EmailContent) {
     ...details.map(({ label, value }) => `${label}: ${value}`),
     content.action
       ? `${content.action.label}: ${content.action.url}`
+      : undefined,
+    content.secondary
+      ? `${content.secondary.lead} ${content.secondary.label}: ${content.secondary.url}`
       : undefined,
     content.review
       ? `${REVIEW_PROMPT} ${content.review.label}: ${content.review.url}`
@@ -191,6 +199,53 @@ export function registrationEmail(job: RenderableJob, origin: string) {
         .filter(Boolean)
         .join(" "),
       policy: job.policy,
+    }),
+  };
+}
+
+/** A waitlist email as the mailer claims it; paths are relative to the site. */
+export type WaitlistMail = {
+  kind: "offer";
+  name: string;
+  course: string;
+  schedule: string;
+  registerPath: string;
+  declinePath: string;
+  holdUntil: string;
+};
+
+/** Branded waitlist mail: a held seat with Register and Decline links. */
+export function waitlistEmail(
+  mail: WaitlistMail,
+  subject: string,
+  origin: string
+) {
+  const url = (path: string) => new URL(path, origin).href;
+  const greeting = mail.name.split(" ")[0] || mail.name;
+  const details = [
+    { label: "Class", value: mail.course },
+    ...(mail.schedule
+      ? [{ label: "Dates and location", value: mail.schedule }]
+      : []),
+    { label: "Seat held until", value: mail.holdUntil },
+  ];
+  return {
+    subject,
+    ...brandedEmail({
+      title: "A seat opened up for you",
+      preview: `${mail.course}. Your seat is held until ${mail.holdUntil}.`,
+      paragraphs: [
+        `Hi ${greeting}, a seat opened in ${mail.course} and we’re holding it for you until ${mail.holdUntil}.`,
+        "Register before then and list yourself as an attendee with the email address this message was sent to. When the hold ends, the seat goes to the next person on the waitlist.",
+      ],
+      action: { label: "Register", url: url(mail.registerPath) },
+      secondary: {
+        lead: "Can’t make it?",
+        label: "Decline this seat",
+        url: url(mail.declinePath),
+      },
+      details,
+      note: "If you decline, we’ll offer the seat to the next person right away.",
     }),
   };
 }

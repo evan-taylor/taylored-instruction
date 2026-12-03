@@ -66,17 +66,18 @@ async function offerSeat(
 ) {
   const token = crypto.randomUUID() + crypto.randomUUID();
   const expires = Math.min(cutoff, Date.now() + session.offerMinutes * 60_000);
-  await ctx.db.patch(entry._id, {
-    state: "offered",
-    tokenHash: await hash(token),
-    expires,
-  });
+  const tokenHash = await hash(token);
+  await ctx.db.patch(entry._id, { state: "offered", tokenHash, expires });
   await enqueue(ctx, {
-    key: `offer:${entry._id}:${expires}`,
+    key: `offer:${entry._id}:${tokenHash.slice(0, 16)}`,
     kind: "email",
     recipient: entry.email,
     subject: `A seat is available: ${session.title}`,
-    body: `An opening is reserved for you until ${new Intl.DateTimeFormat("en-US", { timeZone: session.timeZone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(expires)}. Register at /s/${session.code}#invitation=${token}`,
+    body: `A seat in ${session.title} is held for ${entry.name} until ${new Intl.DateTimeFormat("en-US", { timeZone: session.timeZone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(expires)}.`,
+    link: {
+      label: "Register",
+      url: `/s/${session.code}#invitation=${token}`,
+    },
     due: Date.now(),
     sessionId: session._id,
   });
