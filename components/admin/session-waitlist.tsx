@@ -1,5 +1,5 @@
 "use client";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   ArrowDown,
@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/page-header";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 
 type Waitlist = FunctionReturnType<typeof api.registrationWaitlist.list>;
 type Entry = Waitlist["entries"][number];
@@ -288,4 +288,20 @@ export function SessionWaitlist({
       </ConfirmDialog>
     </div>
   );
+}
+
+/** The waitlist on an instructor's roster page: read-only unless they're an administrator. */
+export function RosterWaitlist({
+  sessionId,
+}: {
+  sessionId: Id<"registrationSessions">;
+}) {
+  const session = useQuery(api.registrationOperations.sessionForStaff, {
+    sessionId,
+  });
+  const waitlist = useQuery(api.registrationWaitlist.list, { sessionId });
+  if (!session) {
+    return <Skeleton className="h-40" />;
+  }
+  return <SessionWaitlist session={session} waitlist={waitlist} />;
 }

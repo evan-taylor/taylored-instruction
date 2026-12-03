@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { SessionFiles } from "@/components/admin/session-files";
+import { RosterWaitlist } from "@/components/admin/session-waitlist";
 import { Button } from "@/components/ui/Button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1170,6 +1171,10 @@ export function InstructorRoster({
             this session. You can add files too.
           </p>
           <SessionFiles sessionId={sessionId} />
+        </section>
+        <section className="space-y-4">
+          <h2 className="font-semibold text-slate-900 text-xl">Waitlist</h2>
+          <RosterWaitlist sessionId={sessionId} />
         </section>
       </div>
     </div>
