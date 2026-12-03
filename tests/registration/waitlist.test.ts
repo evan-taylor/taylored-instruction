@@ -62,7 +62,7 @@ async function fixture(capacity = 2) {
           start: START,
           end: START + 4 * 3_600_000,
           location: "2101 E 4th Plain Blvd, Vancouver, WA",
-          instructions: "",
+          instructions: "Door code 4417",
           sequence: 0,
         },
       ],
@@ -328,6 +328,7 @@ describe("waitlist offer email", () => {
     expect(email.text).toContain("2101 E 4th Plain Blvd, Vancouver, WA");
     expect(email.text).toMatch(HELD_UNTIL);
     expect(email.html).not.toContain("registration portal");
+    expect(email.text).not.toContain("Door code");
 
     const ana = await idOf(f, "Ana");
     await f.t.mutation(api.registrationWaitlist.decline, { token });
@@ -389,6 +390,7 @@ describe("waitlist join confirmation", () => {
     expect(email.text).toContain("Offers stop when registration closes on");
     expect(email.text).toMatch(CLOSES);
     expect(email.text).toContain("2101 E 4th Plain Blvd, Vancouver, WA");
+    expect(email.text).not.toContain("Door code");
   });
 
   it("sends nothing when the person already holds an offer or a seat", async () => {

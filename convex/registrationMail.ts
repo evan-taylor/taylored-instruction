@@ -496,6 +496,14 @@ export const waitlistMailValidator = v.union(
 
 const INVITATION_LINK = /^\/s\/[A-Za-z0-9_-]+#invitation=[A-Za-z0-9-]+$/u;
 
+/** Dates and places only; meeting instructions are for registered attendees. */
+function publicSchedule(session: Doc<"registrationSessions">) {
+  return formatSchedule(
+    session.meetings.map((m) => ({ ...m, instructions: undefined })),
+    session.timeZone
+  );
+}
+
 /** A day and time in the session's own time zone, with its abbreviation. */
 function sessionTime(ms: number, timeZone: string) {
   return new Intl.DateTimeFormat("en-US", {
@@ -537,7 +545,7 @@ async function joinedMail(
     kind: "joined" as const,
     name: entry.name,
     course: session.title,
-    schedule: formatSchedule(session.meetings, session.timeZone),
+    schedule: publicSchedule(session),
     classPath: `/s/${session.code}`,
     offerWindow: duration(session.offerMinutes),
     closes: sessionTime(cutoff, session.timeZone),
@@ -570,7 +578,7 @@ async function waitlistMail(
     kind: "offer" as const,
     name: entry.name,
     course: session.title,
-    schedule: formatSchedule(session.meetings, session.timeZone),
+    schedule: publicSchedule(session),
     registerPath: register,
     declinePath: `${register}&decline=1`,
     holdUntil: sessionTime(entry.expires, session.timeZone),
