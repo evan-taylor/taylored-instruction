@@ -438,7 +438,10 @@ async function offerStillOpen(ctx: MutationCtx, job: Doc<"registrationJobs">) {
   if (!job.key.startsWith("offer:")) {
     return true;
   }
-  const id = ctx.db.normalizeId("registrationWaitlist", job.key.slice(6));
+  const id = ctx.db.normalizeId(
+    "registrationWaitlist",
+    job.key.split(":")[1] ?? ""
+  );
   const offer = id ? await ctx.db.get(id) : null;
   return offer?.state === "offered" && (offer.expires ?? 0) > Date.now();
 }

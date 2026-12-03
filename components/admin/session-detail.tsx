@@ -32,12 +32,20 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { staffLabel } from "./instructor-picker";
 import { SessionFiles } from "./session-files";
 import { SessionKeycodes } from "./session-keycodes";
+import { activeWaitlistCount, SessionWaitlist } from "./session-waitlist";
 import { SessionEditDialog } from "./sessions";
 
-type DetailTab = "overview" | "roster" | "certificates" | "keycodes" | "files";
+type DetailTab =
+  | "overview"
+  | "roster"
+  | "waitlist"
+  | "certificates"
+  | "keycodes"
+  | "files";
 const TABS: { id: DetailTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "roster", label: "Roster" },
+  { id: "waitlist", label: "Waitlist" },
   { id: "certificates", label: "Certificates" },
   { id: "keycodes", label: "Keycodes" },
   { id: "files", label: "Files" },
@@ -61,6 +69,8 @@ export function SessionDetail({
   const rosterCount = useQuery(api.registrationOperations.rosterCount, {
     sessionId,
   });
+  const waitlist = useQuery(api.registrationWaitlist.list, { sessionId });
+  const waitlistCount = activeWaitlistCount(waitlist);
   const courses = useCourses();
   const directory = useQuery(api.registrationOperations.staffDirectory);
   const params = useSearchParams();
@@ -157,9 +167,14 @@ export function SessionDetail({
       <Tabs
         label="Session sections"
         onChange={go}
-        tabs={TABS.map((entry) =>
-          entry.id === "roster" ? { ...entry, count: rosterCount } : entry
-        )}
+        tabs={TABS.map((entry) => {
+          if (entry.id === "roster") {
+            return { ...entry, count: rosterCount };
+          }
+          return entry.id === "waitlist"
+            ? { ...entry, count: waitlistCount }
+            : entry;
+        })}
         value={tab}
       />
       <TabPanel active={tab === "overview"} id="overview">
@@ -223,6 +238,13 @@ export function SessionDetail({
                       : pluralize(session.instructors.length, "instructor"),
                   },
                   {
+                    label: "Waitlist",
+                    value:
+                      waitlistCount === undefined
+                        ? "Loading…"
+                        : pluralize(waitlistCount, "person", "people"),
+                  },
+                  {
                     label: "Waitlist offer window",
                     value:
                       session.offerMinutes % 60 === 0
@@ -237,6 +259,9 @@ export function SessionDetail({
       </TabPanel>
       <TabPanel active={tab === "roster"} id="roster">
         <InstructorRoster embedded sessionId={sessionId} />
+      </TabPanel>
+      <TabPanel active={tab === "waitlist"} id="waitlist">
+        <SessionWaitlist session={session} waitlist={waitlist} />
       </TabPanel>
       <TabPanel active={tab === "certificates"} id="certificates">
         <SessionCertificates target={{ kind: "session", id: sessionId }} />
