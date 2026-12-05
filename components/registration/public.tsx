@@ -635,16 +635,18 @@ export function ClassDiscovery({ initial }: { initial?: DiscoveryFirstPage }) {
 
 /**
  * Why an open scheduled class can't take this many attendees right now:
- * it's full, or it has fewer seats left than attendees entered.
+ * it's full, or it has fewer seats left than attendees entered. A waitlist
+ * invitation brings the seat already held for it, as `reserve` allows.
  */
 export function seatLimit(
   offering: Pick<Offering, "state" | "available">,
-  attendees: number
+  attendees: number,
+  invited = false
 ) {
-  const left = offering.available;
-  if (offering.state !== "open" || left === undefined) {
+  if (offering.state !== "open" || offering.available === undefined) {
     return null;
   }
+  const left = offering.available + (invited ? 1 : 0);
   if (left === 0) {
     return { full: true, left, over: attendees } as const;
   }
@@ -721,7 +723,13 @@ function useRegistrationForm(
       rows.length >= MAX_SEATS ? rows : [...rows, newAttendee()]
     );
   }, []);
-  const seats = review ? null : seatLimit(offering, attendees.length);
+  const [invited, setInvited] = useState(false);
+  useEffect(() => {
+    setInvited(
+      new URLSearchParams(window.location.hash.slice(1)).has("invitation")
+    );
+  }, []);
+  const seats = review ? null : seatLimit(offering, attendees.length, invited);
   async function submit() {
     if (submitting.current || review || seats) {
       return;

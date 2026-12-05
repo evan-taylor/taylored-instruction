@@ -76,3 +76,10 @@ it("blocks payment when more attendees are entered than seats are left", () => {
   expect(seatLimit({ state: "open", available: undefined }, 5)).toBeNull();
   expect(seatLimit({ ...open, state: "closed" }, 5)).toBeNull();
 });
+
+it("lets a waitlist invitation claim the seat held for it", () => {
+  const full = { state: "open", available: 0 } as const;
+  expect(seatLimit(full, 1, true)).toBeNull();
+  expect(seatLimit(full, 2, true)).toEqual({ full: false, left: 1, over: 1 });
+  expect(seatLimit({ state: "open", available: 1 }, 2, true)).toBeNull();
+});
