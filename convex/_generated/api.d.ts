@@ -27,7 +27,6 @@ import type * as migration from "../migration.js";
 import type * as notifications from "../notifications.js";
 import type * as onboarding from "../onboarding.js";
 import type * as profiles from "../profiles.js";
-import type * as qaScratch from "../qaScratch.js";
 import type * as registration from "../registration.js";
 import type * as registrationAttendees from "../registrationAttendees.js";
 import type * as registrationBilling from "../registrationBilling.js";
@@ -98,7 +97,6 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   onboarding: typeof onboarding;
   profiles: typeof profiles;
-  qaScratch: typeof qaScratch;
   registration: typeof registration;
   registrationAttendees: typeof registrationAttendees;
   registrationBilling: typeof registrationBilling;
