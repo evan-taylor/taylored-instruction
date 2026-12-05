@@ -633,6 +633,30 @@ export function ClassDiscovery({ initial }: { initial?: DiscoveryFirstPage }) {
 
 /* ------------------------------- Detail ------------------------------ */
 
+/**
+ * Why an open scheduled class can't take this many attendees right now:
+ * it's full, or it has fewer seats left than attendees entered.
+ */
+export function seatLimit(
+  offering: Pick<Offering, "state" | "available">,
+  attendees: number
+) {
+  const left = offering.available;
+  if (offering.state !== "open" || left === undefined) {
+    return null;
+  }
+  if (left === 0) {
+    return { full: true, left, over: attendees } as const;
+  }
+  return attendees > left
+    ? ({ full: false, left, over: attendees - left } as const)
+    : null;
+}
+
+function shortage({ left, over }: { left: number; over: number }) {
+  return `Only ${pluralize(left, "seat")} left. Remove ${pluralize(over, "attendee")} to continue.`;
+}
+
 function useRegistrationForm(
   offering: Offering,
   sessionId: Id<"registrationSessions"> | undefined
@@ -697,8 +721,9 @@ function useRegistrationForm(
       rows.length >= MAX_SEATS ? rows : [...rows, newAttendee()]
     );
   }, []);
+  const seats = review ? null : seatLimit(offering, attendees.length);
   async function submit() {
-    if (submitting.current || review) {
+    if (submitting.current || review || seats) {
       return;
     }
     if (!agreed) {
@@ -835,6 +860,7 @@ function useRegistrationForm(
     submit,
     reset,
     estimate,
+    seats,
   };
 }
 type RegistrationForm = ReturnType<typeof useRegistrationForm>;
@@ -1579,6 +1605,7 @@ function WaitlistAction({
   const join = useMutation(api.registrationWaitlist.join);
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [error, setError] = useState("");
   const ready = Boolean(form.purchaser && form.name);
   if (joined) {
     return (
@@ -1601,7 +1628,7 @@ function WaitlistAction({
         disabled={busy || form.busy || !ready}
         onClick={async () => {
           setBusy(true);
-          form.setError("");
+          setError("");
           try {
             trackRegistration("registration_waitlist_submitted", {
               class_session_id: sessionId,
@@ -1615,14 +1642,12 @@ function WaitlistAction({
             trackRegistration("registration_waitlist_failed", {
               class_session_id: sessionId,
             });
-            form.setError(errorText(e));
+            setError(errorText(e));
           } finally {
             setBusy(false);
           }
         }}
-        size="sm"
         type="button"
-        variant="secondary"
       >
         {busy ? "Joining…" : "Join the waitlist"}
       </Button>
@@ -1631,7 +1656,44 @@ function WaitlistAction({
           Enter your name and email above first.
         </p>
       )}
+      <ResultNotice message={error} tone="danger" />
     </div>
+  );
+}
+
+/** Payment for a class with room, or the waitlist once it's full. */
+function OrderAction({
+  form,
+  open,
+  sessionId,
+}: {
+  form: RegistrationForm;
+  open: boolean;
+  sessionId?: Id<"registrationSessions">;
+}) {
+  if (!open) {
+    return <ResultNotice message={form.error} tone="danger" />;
+  }
+  if (form.seats?.full) {
+    return sessionId ? (
+      <WaitlistAction form={form} sessionId={sessionId} />
+    ) : null;
+  }
+  return (
+    <>
+      {form.seats ? (
+        <Notice tone="warning">{shortage(form.seats)}</Notice>
+      ) : (
+        <ResultNotice message={form.error} tone="danger" />
+      )}
+      <Button
+        className="mt-2 w-full"
+        disabled={form.busy || !form.attendees.length || Boolean(form.seats)}
+        type="submit"
+      >
+        {form.busy ? "Reserving seats…" : "Continue to payment"}
+      </Button>
+    </>
   );
 }
 
@@ -1645,6 +1707,7 @@ function OrderSummary({
   form: RegistrationForm;
 }) {
   const open = offering.state === "open";
+  const full = Boolean(form.seats?.full);
   return (
     <Card>
       <CardHeader>
@@ -1698,26 +1761,16 @@ function OrderSummary({
                 Before any coupon. {TAX_NOTE}
               </p>
             </div>
-            <ResultNotice message={form.error} tone="danger" />
-            {open ? (
-              <Button
-                className="mt-2 w-full"
-                disabled={form.busy || !form.attendees.length}
-                type="submit"
-              >
-                {form.busy ? "Reserving seats…" : "Continue to payment"}
-              </Button>
-            ) : null}
-            {open && offering.available === 0 && sessionId ? (
-              <WaitlistAction form={form} sessionId={sessionId} />
-            ) : null}
+            <OrderAction form={form} open={open} sessionId={sessionId} />
           </>
         )}
-        <p className="flex items-start gap-2 text-slate-500 text-sm leading-relaxed">
-          <ShieldCheck aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
-          Seats are held for {CHECKOUT_HOLD_MINUTES} minutes while you pay.
-          Payments are processed securely by Stripe.
-        </p>
+        {full ? null : (
+          <p className="flex items-start gap-2 text-slate-500 text-sm leading-relaxed">
+            <ShieldCheck aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+            Seats are held for {CHECKOUT_HOLD_MINUTES} minutes while you pay.
+            Payments are processed securely by Stripe.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
@@ -1725,8 +1778,16 @@ function OrderSummary({
 
 /** Keeps the total and the submit reachable while scrolling a long form on a phone. */
 function MobileCheckoutBar({ form }: { form: RegistrationForm }) {
+  if (form.seats?.full) {
+    return null;
+  }
   return (
     <div className="sticky bottom-0 z-10 -mx-4 border-slate-200 border-t bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:-mx-6 sm:px-6 lg:hidden">
+      {form.seats ? (
+        <p className="mb-2 text-amber-900 text-xs" role="status">
+          {shortage(form.seats)}
+        </p>
+      ) : null}
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm">
           <span className="block text-slate-500 text-xs">Estimated total</span>
@@ -1735,7 +1796,7 @@ function MobileCheckoutBar({ form }: { form: RegistrationForm }) {
           </span>
         </p>
         <Button
-          disabled={form.busy || !form.attendees.length}
+          disabled={form.busy || !form.attendees.length || Boolean(form.seats)}
           size="sm"
           type="submit"
         >
