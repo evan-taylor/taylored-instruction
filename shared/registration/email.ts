@@ -213,6 +213,7 @@ export type WaitlistMail =
       registerPath: string;
       declinePath: string;
       holdUntil: string;
+      when: string;
     }
   | {
       kind: "joined";
@@ -222,11 +223,12 @@ export type WaitlistMail =
       classPath: string;
       offerWindow: string;
       closes: string;
+      when: string;
     };
 
 /**
- * Branded waitlist mail: the join confirmation explaining how offers work,
- * or a held seat with Register and Decline links.
+ * Branded waitlist mail: the join confirmation, or a held seat with Register
+ * and Decline links.
  */
 export function waitlistEmail(
   mail: WaitlistMail,
@@ -248,16 +250,12 @@ export function waitlistEmail(
         title: "You’re on the waitlist",
         preview: `${mail.course}. We’ll email you if a seat opens.`,
         paragraphs: [
-          `Hi ${greeting}, you’re on the waitlist for ${mail.course}. You don’t need to do anything else right now.`,
-          `If a seat opens, we’ll email you at this address and hold the seat for you for ${mail.offerWindow}. Seats are offered one at a time in waitlist order. If the hold ends before you register, the seat goes to the next person.`,
-          `Offers stop when registration closes on ${mail.closes}. A hold never runs past that time, so an offer made close to it is shorter.`,
+          `Hi ${greeting}, you’re on the waitlist for ${mail.course} ${mail.when}.`,
+          `If a seat opens, we’ll email you and hold it for ${mail.offerWindow}.`,
+          `Waitlist offers end when registration closes on ${mail.closes}.`,
         ],
         action: { label: "View class details", url: url(mail.classPath) },
-        details: [
-          ...classDetails,
-          { label: "Seat hold", value: mail.offerWindow },
-          { label: "Registration closes", value: mail.closes },
-        ],
+        details: classDetails,
       }),
     };
   }
@@ -271,8 +269,8 @@ export function waitlistEmail(
       title: "A seat opened up for you",
       preview: `${mail.course}. Your seat is held until ${mail.holdUntil}.`,
       paragraphs: [
-        `Hi ${greeting}, a seat opened in ${mail.course} and we’re holding it for you until ${mail.holdUntil}.`,
-        "Register before then and list yourself as an attendee with the email address this message was sent to. When the hold ends, the seat goes to the next person on the waitlist.",
+        `Hi ${greeting}, a seat opened up in ${mail.course} ${mail.when}. We’re holding it for you until ${mail.holdUntil}.`,
+        "To take it, register before then and add yourself as an attendee using this email address.",
       ],
       action: { label: "Register", url: url(mail.registerPath) },
       secondary: {
@@ -281,7 +279,6 @@ export function waitlistEmail(
         url: url(mail.declinePath),
       },
       details,
-      note: "If you decline, we’ll offer the seat to the next person right away.",
     }),
   };
 }

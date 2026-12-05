@@ -493,6 +493,7 @@ export const waitlistMailValidator = v.union(
     registerPath: v.string(),
     declinePath: v.string(),
     holdUntil: v.string(),
+    when: v.string(),
   }),
   v.object({
     kind: v.literal("joined"),
@@ -502,6 +503,7 @@ export const waitlistMailValidator = v.union(
     classPath: v.string(),
     offerWindow: v.string(),
     closes: v.string(),
+    when: v.string(),
   })
 );
 
@@ -527,6 +529,19 @@ function sessionTime(ms: number, timeZone: string) {
     minute: "2-digit",
     timeZoneName: "short",
   }).format(ms);
+}
+
+/** "on Saturday, January 9", or "starting …" for a class that meets on more than one day. */
+function sessionWhen(session: Doc<"registrationSessions">) {
+  const day = new Intl.DateTimeFormat("en-US", {
+    timeZone: session.timeZone,
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+  const days = new Set(session.meetings.map((m) => day.format(m.start)));
+  const prefix = days.size > 1 ? "starting" : "on";
+  return `${prefix} ${day.format(session.firstStart)}`;
 }
 
 function duration(minutes: number) {
@@ -561,6 +576,7 @@ async function joinedMail(
     classPath: `/s/${session.code}`,
     offerWindow: duration(session.offerMinutes),
     closes: sessionTime(cutoff, session.timeZone),
+    when: sessionWhen(session),
   };
 }
 
@@ -594,6 +610,7 @@ async function waitlistMail(
     registerPath: register,
     declinePath: `${register}&decline=1`,
     holdUntil: sessionTime(entry.expires, session.timeZone),
+    when: sessionWhen(session),
   };
 }
 
