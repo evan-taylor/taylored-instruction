@@ -229,6 +229,24 @@ export const decline = mutation({
   },
 });
 
+/** Whether a waitlist invitation still holds a seat in this session for its link to claim. */
+export const invitationOpen = query({
+  args: { token: v.string(), sessionId: v.id("registrationSessions") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const digest = await hash(args.token);
+    const entry = await ctx.db
+      .query("registrationWaitlist")
+      .withIndex("by_tokenHash", (q) => q.eq("tokenHash", digest))
+      .unique();
+    return (
+      entry?.state === "offered" &&
+      entry.sessionId === args.sessionId &&
+      (entry.expires ?? 0) > Date.now()
+    );
+  },
+});
+
 const entryState = v.union(
   v.literal("waiting"),
   v.literal("offered"),

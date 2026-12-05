@@ -723,13 +723,19 @@ function useRegistrationForm(
       rows.length >= MAX_SEATS ? rows : [...rows, newAttendee()]
     );
   }, []);
-  const [invited, setInvited] = useState(false);
+  const [offerToken, setOfferToken] = useState("");
   useEffect(() => {
-    setInvited(
-      new URLSearchParams(window.location.hash.slice(1)).has("invitation")
+    setOfferToken(
+      new URLSearchParams(window.location.hash.slice(1)).get("invitation") ?? ""
     );
   }, []);
-  const seats = review ? null : seatLimit(offering, attendees.length, invited);
+  const invited = useQuery(
+    api.registrationWaitlist.invitationOpen,
+    offerToken && sessionId ? { token: offerToken, sessionId } : "skip"
+  );
+  const seats = review
+    ? null
+    : seatLimit(offering, attendees.length, invited === true);
   async function submit() {
     if (submitting.current || review || seats) {
       return;

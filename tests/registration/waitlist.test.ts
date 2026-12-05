@@ -334,9 +334,18 @@ describe("waitlist offer email", () => {
     expect(email.html).not.toContain("registration portal");
     expect(email.text).not.toContain("Door code");
 
+    const open = (value: string) =>
+      f.t.query(api.registrationWaitlist.invitationOpen, {
+        token: value,
+        sessionId: f.session,
+      });
+    expect(await open(token)).toBe(true);
+    expect(await open("not-a-real-invitation")).toBe(false);
+
     const ana = await idOf(f, "Ana");
     await f.t.mutation(api.registrationWaitlist.decline, { token });
     expect(await stateOf(f, ana)).toBe("declined");
+    expect(await open(token)).toBe(false);
     expect(await reserved(f)).toBe(1);
   });
 
