@@ -10,7 +10,10 @@ import { agreement } from "./fixtures/policy";
 const ORIGIN = "https://tayloredinstruction.com";
 const INVITATION = /#invitation=([A-Za-z0-9-]+)/u;
 const CLOSES =
-  /Registration closes: \w+day, \w+ \d+ at \d+:\d{2} [AP]M P[SD]T/u;
+  /Waitlist offers end when registration closes on \w+day, \w+ \d+ at \d+:\d{2} [AP]M P[SD]T\./u;
+const ON_DAY = /for BLS Provider, Vancouver on \w+day, \w+ \d+\./u;
+const OPENED =
+  /a seat opened up in BLS Provider, Vancouver on \w+day, \w+ \d+\./u;
 const HELD_UNTIL =
   /Seat held until: \w+day, \w+ \d+ at \d+:\d{2} [AP]M P[SD]T/u;
 
@@ -327,12 +330,22 @@ describe("waitlist offer email", () => {
     expect(email.text).toContain(`Decline this seat: ${register}&decline=1`);
     expect(email.text).toContain("2101 E 4th Plain Blvd, Vancouver, WA");
     expect(email.text).toMatch(HELD_UNTIL);
+    expect(email.text).toMatch(OPENED);
     expect(email.html).not.toContain("registration portal");
     expect(email.text).not.toContain("Door code");
+
+    const open = (value: string) =>
+      f.t.query(api.registrationWaitlist.invitationOpen, {
+        token: value,
+        sessionId: f.session,
+      });
+    expect(await open(token)).toBe(true);
+    expect(await open("not-a-real-invitation")).toBe(false);
 
     const ana = await idOf(f, "Ana");
     await f.t.mutation(api.registrationWaitlist.decline, { token });
     expect(await stateOf(f, ana)).toBe("declined");
+    expect(await open(token)).toBe(false);
     expect(await reserved(f)).toBe(1);
   });
 
@@ -420,10 +433,12 @@ describe("waitlist join confirmation", () => {
       "You’re on the waitlist for BLS Provider, Vancouver"
     );
     expect(email.html).toContain(`href="${ORIGIN}/s/bls-vancouver"`);
-    expect(email.text).toContain("hold the seat for you for 24 hours");
-    expect(email.text).toContain("Seat hold: 24 hours");
-    expect(email.text).toContain("Offers stop when registration closes on");
+    expect(email.text).toMatch(ON_DAY);
+    expect(email.text).toContain(
+      "If a seat opens, we’ll email you and hold it for 24 hours."
+    );
     expect(email.text).toMatch(CLOSES);
+    expect(email.text).not.toContain("waitlist order");
     expect(email.text).toContain("2101 E 4th Plain Blvd, Vancouver, WA");
     expect(email.text).not.toContain("Door code");
   });
