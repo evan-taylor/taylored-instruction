@@ -254,19 +254,16 @@ async function paidValue(
     .filter((refund) => refund.state !== "failed")
     .flatMap((refund) => refund.allocations ?? [])
     .filter((item) => item.email === purchase.attendee.email);
-  if (seat.transferredFrom && !order.materialSeatId) {
-    const paidAdjustment =
-      order.source === "waived"
-        ? 0
-        : Math.max(
-            0,
-            order.total - allocations.reduce((sum, item) => sum + item.cents, 0)
-          );
-    return await transferredValue(ctx, seat, paidAdjustment, materialId);
-  }
   const refunded = allocations
     .filter((item) => item.lineId === line.id)
     .reduce((sum, item) => sum + item.cents, 0);
+  if (seat.transferredFrom && !order.materialSeatId) {
+    const paidAdjustment = order.source === "waived" ? 0 : order.total;
+    return Math.max(
+      0,
+      (await transferredValue(ctx, seat, paidAdjustment, materialId)) - refunded
+    );
+  }
   const paid =
     order.source === "waived"
       ? 0

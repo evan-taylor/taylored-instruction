@@ -5584,6 +5584,68 @@ describe("Silent staff material fixes and swap credit", () => {
         ?.total
     ).toBe(1500);
   });
+
+  it("keeps material credit after a transfer when only tuition was refunded", async () => {
+    const f = await materialOrderFixture();
+    const target = await f.t.run(async (ctx) => {
+      const source = await ctx.db.get(f.session);
+      if (!source) {
+        throw new Error("Missing session");
+      }
+      const { _id, _creationTime, ...value } = source;
+      return await ctx.db.insert("registrationSessions", {
+        ...value,
+        code: "pricier-target",
+        reserved: 0,
+        overrides: { tuition: 20_000 },
+      });
+    });
+    const moved = await f.adminClient.mutation(
+      api.registrationTransfers.transfer,
+      {
+        seatId: f.enrolled._id,
+        sessionId: target,
+        choice: "collect",
+        reason: "Moved to a longer class",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: moved.orderId,
+      source: "offline",
+      reason: "Paid the difference",
+    });
+    await f.t.run(async (ctx) => {
+      const actor = await ctx.db.query("users").first();
+      if (!actor) {
+        throw new Error("Missing admin user");
+      }
+      await ctx.db.insert("registrationRefunds", {
+        orderId: moved.orderId,
+        key: crypto.randomUUID(),
+        cents: 5000,
+        reason: "Partial tuition refund",
+        actor: actor._id,
+        state: "succeeded",
+        allocations: [
+          { email: f.enrolled.email, lineId: "tuition", cents: 5000 },
+        ],
+      });
+    });
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: 1500 }));
+    const order = await f.t.run((ctx) => ctx.db.get(moved.orderId));
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: moved.seatId,
+        materialIds: [f.extra],
+        revision: order?.materialRevision ?? 0,
+        reason: "Swap after tuition refund",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(true);
+  });
 });
 
 async function materialTarget(
