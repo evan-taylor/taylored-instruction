@@ -239,11 +239,17 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
     {
       title: "Record offline payment or waiver",
       description:
-        "Marks an unpaid order as settled because payment arrived outside Stripe (check, PO, cash) or is waived. Activates seats, grants materials, and sends confirmations.",
+        "Marks an unpaid order as settled because payment arrived outside Stripe (check, PO, cash) or is waived. Activates seats, grants materials, and sends the receipt and confirmations. Pass notify=false for staff settlements that should stay silent: no receipt, confirmation, or material delivery emails; access and materials are still granted, and the course template's scheduled email steps (reminders) still run.",
       inputSchema: {
         orderId: id,
         source: z.enum(["offline", "waived"]),
         reason: z.string().min(1),
+        notify: z
+          .boolean()
+          .optional()
+          .describe(
+            "Default true. False sends no receipt, confirmation, or delivery email"
+          ),
       },
       annotations: EXTERNAL,
     },
@@ -253,6 +259,7 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
           orderId: args.orderId as Id<"registrationOrders">,
           source: args.source,
           reason: args.reason,
+          notify: args.notify,
         });
         return ok({ settled: args.orderId });
       })

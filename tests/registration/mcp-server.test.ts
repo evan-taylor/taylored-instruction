@@ -829,3 +829,55 @@ it("documents material edit annotations, input validation, and stale-edit errors
     "Saving never sends an invoice or issues a refund"
   );
 });
+
+it("forwards notify=false for silent staff fixes and cancels queued email by id", async () => {
+  const { client, calls } = await connect({
+    "registrationMaterialOrders:edit": { balanceId: "balance1", granted: true },
+    "registrationOperations:cancelEmail": new ConvexError(
+      "Only pending or scheduled emails can be canceled; this email is sent"
+    ),
+  });
+  const saved = await client.callTool({
+    name: "edit_order_materials",
+    arguments: {
+      seatId: "seat1",
+      materialIds: ["material2"],
+      revision: 1,
+      reason: "Swap workbook",
+      notify: false,
+    },
+  });
+  expect(calls.at(-1)).toMatchObject({
+    name: "registrationMaterialOrders:edit",
+    args: { notify: false },
+  });
+  expect(JSON.stringify(saved.content)).toContain("No emails sent");
+  await client.callTool({
+    name: "record_offline_payment",
+    arguments: {
+      orderId: "balance1",
+      source: "waived",
+      reason: "Staff fix",
+      notify: false,
+    },
+  });
+  expect(calls.at(-1)).toMatchObject({
+    name: "registrationOperations:recordPayment",
+    args: { orderId: "balance1", source: "waived", notify: false },
+  });
+  const { tools } = await client.listTools();
+  expect(
+    tools.find((tool) => tool.name === "cancel_email")?.annotations
+  ).toMatchObject({ destructiveHint: true });
+  const refused = await client.callTool({
+    name: "cancel_email",
+    arguments: { jobId: "job1", reason: "No emails wanted" },
+  });
+  expect(calls.at(-1)).toMatchObject({
+    name: "registrationOperations:cancelEmail",
+    args: { id: "job1", reason: "No emails wanted" },
+  });
+  expect(refused.isError).toBe(true);
+  const guide = await client.readResource({ uri: "taylored://guide" });
+  expect(JSON.stringify(guide)).toContain("cancel_email");
+});

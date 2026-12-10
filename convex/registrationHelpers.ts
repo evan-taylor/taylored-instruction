@@ -380,7 +380,8 @@ export async function grantMaterial(
   ctx: MutationCtx,
   seat: Doc<"registrationSeats">,
   attachment: Doc<"registrationSeats">["snapshot"]["materials"][number],
-  notify = true
+  notify = true,
+  silent = false
 ) {
   const [sameMaterial, sameAttachment] = await Promise.all([
     ctx.db
@@ -428,7 +429,12 @@ export async function grantMaterial(
         : "ready",
     sessionId,
   });
-  if (notify && material.kind !== "keycode" && material.kind !== "physical") {
+  if (
+    notify &&
+    !silent &&
+    material.kind !== "keycode" &&
+    material.kind !== "physical"
+  ) {
     await enqueue(ctx, {
       key: `material:${id}`,
       kind: "email",
@@ -441,7 +447,15 @@ export async function grantMaterial(
     });
   }
   if (material.kind === "keycode") {
-    await fulfillKeycode(ctx, seat, material, id, sessionId, notify);
+    await fulfillKeycode(
+      ctx,
+      seat,
+      material,
+      id,
+      sessionId,
+      notify && !silent,
+      silent
+    );
   }
 }
 /** Assigns a code now if this seat is next in its bank, else reports a shortage. */
@@ -451,7 +465,8 @@ async function fulfillKeycode(
   material: Doc<"registrationMaterials">,
   id: Id<"registrationEntitlements">,
   sessionId: Id<"registrationSessions"> | undefined,
-  notify: boolean
+  notify: boolean,
+  silent: boolean
 ) {
   const code = await nextCode(ctx, material._id, sessionId);
   const firstPending = await ctx.db
@@ -474,16 +489,18 @@ async function fulfillKeycode(
     });
   }
   const session = sessionId ? await ctx.db.get(sessionId) : null;
-  await enqueue(ctx, {
-    key: `shortage:${id}`,
-    kind: "shortage",
-    recipient: seat.email,
-    subject: `Material pending: ${material.title}`,
-    body: "Your registration is confirmed. Please contact Taylored Instruction for your missing keycode. Other available materials are in your portal.",
-    due: Date.now(),
-    seatId: seat._id,
-    entitlementId: id,
-  });
+  if (!silent) {
+    await enqueue(ctx, {
+      key: `shortage:${id}`,
+      kind: "shortage",
+      recipient: seat.email,
+      subject: `Material pending: ${material.title}`,
+      body: "Your registration is confirmed. Please contact Taylored Instruction for your missing keycode. Other available materials are in your portal.",
+      due: Date.now(),
+      seatId: seat._id,
+      entitlementId: id,
+    });
+  }
   await enqueue(ctx, {
     key: `admin-shortage:${id}`,
     kind: "admin-shortage",
@@ -638,28 +655,31 @@ export async function activateSeat(
   seat: Doc<"registrationSeats">,
   session: Doc<"registrationSessions"> | null,
   config: Doc<"registrationCourses">["settings"],
-  now: number
+  now: number,
+  notify = true
 ) {
   await ctx.db.patch(seat._id, { state: "active", settledAt: now });
   const active = { ...seat, state: "active" as const, settledAt: now };
   await seat.snapshot.materials.reduce(async (before, attachment) => {
     await before;
     // The confirmation includes every material ready at signup.
-    await grantMaterial(ctx, active, attachment, false);
+    await grantMaterial(ctx, active, attachment, false, !notify);
   }, Promise.resolve());
   await syncSeatInventory(ctx, seat._id);
-  const confirmation =
-    config.confirmationEmail ?? defaultConfirmation(!session);
-  await enqueue(ctx, {
-    key: `confirmation:${seat._id}`,
-    kind: "email",
-    recipient: seat.email,
-    subject: confirmation.subject,
-    body: confirmation.body,
-    due: now,
-    seatId: seat._id,
-    sessionId: session?._id,
-  });
+  if (notify) {
+    const confirmation =
+      config.confirmationEmail ?? defaultConfirmation(!session);
+    await enqueue(ctx, {
+      key: `confirmation:${seat._id}`,
+      kind: "email",
+      recipient: seat.email,
+      subject: confirmation.subject,
+      body: confirmation.body,
+      due: now,
+      seatId: seat._id,
+      sessionId: session?._id,
+    });
+  }
   await scheduleEmails(ctx, active, session, config, true);
 }
 export async function settle(
@@ -667,7 +687,8 @@ export async function settle(
   order: Doc<"registrationOrders">,
   source: string,
   paymentIntent?: string,
-  paidAt = Date.now()
+  paidAt = Date.now(),
+  notify = true
 ) {
   if (order.status === "settled") {
     return;
@@ -688,7 +709,7 @@ export async function settle(
     return;
   }
   if (order.materialSeatId) {
-    await settleMaterialOrder(ctx, order, source, paymentIntent);
+    await settleMaterialOrder(ctx, order, source, paymentIntent, notify);
     return;
   }
   if (order.organizationBalance) {
@@ -763,8 +784,22 @@ export async function settle(
     if (seat.state === "active" && seat.settledAt) {
       return;
     }
-    await activateSeat(ctx, seat, session, config, now);
+    await activateSeat(ctx, seat, session, config, now, notify);
   }, Promise.resolve());
+  if (notify) {
+    await enqueueReceipt(ctx, order, now);
+  }
+  await trackRegistrationOrder(ctx, order, "registration_settled", {
+    payment_source: source,
+  });
+  await audit(ctx, "system", "settled", order._id, source);
+}
+
+async function enqueueReceipt(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">,
+  now: number
+) {
   await enqueue(ctx, {
     key: `receipt:${order._id}`,
     kind: "email",
@@ -775,17 +810,14 @@ export async function settle(
       : `Payment recorded: USD ${((order.total + (order.tax ?? 0)) / 100).toFixed(2)}${order.tax ? ` (includes USD ${(order.tax / 100).toFixed(2)} sales tax)` : ""}. Attendees: ${order.seats.map((s) => s.attendee.name).join(", ")}. Request secure purchaser access to view your order.`,
     due: now,
   });
-  await trackRegistrationOrder(ctx, order, "registration_settled", {
-    payment_source: source,
-  });
-  await audit(ctx, "system", "settled", order._id, source);
 }
 
 async function settleMaterialOrder(
   ctx: MutationCtx,
   order: Doc<"registrationOrders">,
   source: string,
-  paymentIntent?: string
+  paymentIntent: string | undefined,
+  notify: boolean
 ) {
   const seat = order.materialSeatId
     ? await ctx.db.get(order.materialSeatId)
@@ -850,10 +882,16 @@ async function settleMaterialOrder(
   });
   await purchase.materials.reduce(async (previous, attachment) => {
     await previous;
-    await grantMaterial(ctx, { ...seat, settledAt: now }, attachment);
+    await grantMaterial(
+      ctx,
+      { ...seat, settledAt: now },
+      attachment,
+      notify,
+      !notify
+    );
   }, Promise.resolve());
   await syncSeatInventory(ctx, seat._id);
-  if (order.total + (order.tax ?? 0) > 0) {
+  if (notify && order.total + (order.tax ?? 0) > 0) {
     await enqueue(ctx, {
       key: `receipt:${order._id}`,
       kind: "email",

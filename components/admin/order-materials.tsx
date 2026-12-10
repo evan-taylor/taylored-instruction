@@ -11,7 +11,7 @@ import {
 } from "@/components/registration/operations";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/badge";
-import { Money } from "@/components/ui/field";
+import { Money, Toggle } from "@/components/ui/field";
 import { Notice, ResultNotice } from "@/components/ui/page-header";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -40,6 +40,7 @@ function MaterialEditForm({
   const [revision] = useState(order.materialRevision ?? 0);
   const [requestKey] = useState(crypto.randomUUID());
   const [review, setReview] = useState(false);
+  const [notify, setNotify] = useState(true);
   const course = courses?.find((item) => item._id === seat.courseId);
   const session = sessions?.find((item) => item._id === seat.sessionId);
   if (!course || (seat.sessionId && !sessions)) {
@@ -73,7 +74,7 @@ function MaterialEditForm({
       />
       <Notice tone="info">
         {order.status === "settled"
-          ? "Priced additions create a separate unpaid balance. After saving, choose when to invoice, record payment, or waive it. Delivery waits for settlement. $0 additions are granted immediately."
+          ? "Priced additions create a separate unpaid balance, less what was paid for any removed materials. After saving, choose when to invoice, record payment, or waive it. Delivery waits for settlement. Additions with nothing owed are granted immediately."
           : "Saving updates the unpaid order subtotal. No invoice or payment request is sent."}
       </Notice>
       {removed.length ? (
@@ -82,7 +83,7 @@ function MaterialEditForm({
           purchase value on this order: <Money cents={removedValue} /> before
           tax.{" "}
           {order.status === "settled"
-            ? "No refund is issued by saving. Use the payment controls on the order that charged for the material to choose a partial refund. Delivered links, codes, and physical items cannot be recalled; assigned codes are never returned to inventory."
+            ? "What was paid for it is credited toward materials added in this change. Any remaining value is not refunded by saving. Use the payment controls on the order that charged for the material to choose a partial refund. Delivered links, codes, and physical items cannot be recalled; assigned codes are never returned to inventory."
             : "The removed material charges will be deducted from the unpaid total."}
         </Notice>
       ) : null}
@@ -110,10 +111,13 @@ function MaterialEditForm({
             revision,
             requestKey,
             reason,
+            notify,
           });
           if (saved.granted) {
             onSaved(
-              "Saved. The added materials cost $0, so they were granted now. No invoice was sent."
+              notify
+                ? "Saved. Nothing was owed, so the added materials were granted now. No invoice was sent."
+                : "Saved. Nothing was owed, so the added materials were granted now. No emails were sent."
             );
           } else {
             onSaved(
@@ -126,7 +130,16 @@ function MaterialEditForm({
         }}
         open={review}
         title="Review material changes"
-      />
+      >
+        {order.status === "settled" ? (
+          <Toggle
+            checked={notify}
+            description="Emails the attendee their new materials and the purchaser a receipt when this change settles. Turn off for silent staff fixes; the materials still appear in the portal."
+            label="Notify attendee and purchaser"
+            onChange={setNotify}
+          />
+        ) : null}
+      </ReasonDialog>
     </div>
   );
 }

@@ -56,7 +56,7 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
     {
       title: "Edit attendee materials",
       description:
-        "Replaces the complete material selection for one attendee, including removing included materials. Requires the revision from order_material_selection and a reason. Unpaid orders recalculate; priced additions to paid orders create an unpaid material balance without reserving another seat, while $0 additions are granted immediately (granted: true) with their balance settled, which emails the attendee their material or code (no receipt is sent for a $0 balance). Saving never sends an invoice or issues a refund. Removed materials lose portal access and pending delivery. Use create_invoice with send=false to draft a balance invoice, then issue_invoice only when instructed; refund_order is separate. Settle unpaid transfers first. Unpaid coupons/card checkouts require re-enrollment; void draft/open invoices before editing. Resolve pending balances first.",
+        "Replaces the complete material selection for one attendee, including removing included materials. Requires the revision from order_material_selection and a reason. Unpaid orders recalculate; priced additions to paid orders create an unpaid material balance without reserving another seat, less a credit for what was paid for materials removed in the same edit, so an equal-price swap owes nothing. A balance with nothing owed is granted immediately (granted: true) and settled, which emails the attendee their material or code (no receipt is sent for a $0 balance). A net-negative swap is not refunded. Pass notify=false for silent staff fixes: no receipt, delivery, or portal emails for this edit, while materials still appear in the attendee portal. Saving never sends an invoice or issues a refund. Removed materials lose portal access and pending delivery. Use create_invoice with send=false to draft a balance invoice, then issue_invoice only when instructed; refund_order is separate. Settle unpaid transfers first. Unpaid coupons/card checkouts require re-enrollment; void draft/open invoices before editing. Resolve pending balances first.",
       inputSchema: {
         seatId: id,
         materialIds: z
@@ -66,6 +66,12 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
         revision: z.number().int().min(0),
         reason: z.string().min(1),
         operationKey,
+        notify: z
+          .boolean()
+          .optional()
+          .describe(
+            "Default true. False sends no receipt, delivery, or portal email for this edit"
+          ),
       },
       annotations: DESTRUCTIVE_EXTERNAL,
     },
@@ -79,12 +85,13 @@ export function registerOrderMaterialTools(server: McpServer, ctx: McpContext) {
             revision: args.revision,
             reason: args.reason,
             requestKey: args.operationKey ?? requestKey(),
+            notify: args.notify,
           }
         );
         if (saved.granted) {
           return ok(
             saved,
-            "Materials saved. The added materials cost $0, so they were granted now and the $0 balance settled automatically. No invoice sent or refund issued."
+            `Materials saved. Nothing was owed, so they were granted now and the balance settled automatically. No invoice sent or refund issued.${args.notify === false ? " No emails sent." : ""}`
           );
         }
         return ok(
