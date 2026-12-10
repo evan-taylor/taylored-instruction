@@ -12,12 +12,18 @@ import { startPostHog } from "@/lib/posthog-browser";
 import { whenPageIsIdle } from "@/lib/when-page-is-idle";
 import { isPrivateRegistrationPath } from "@/shared/registration/privacy";
 
+// Outlook SafeLinks scans links in a headless browser and rejects with this
+// CefSharp bridge message on every page it opens.
+const safeLinksScannerRejection =
+  /^Non-Error promise rejection captured with value: Object Not Found Matching Id:\d+, MethodName:\w+, ParamCount:\d+$/;
+
 startPostHog();
 
 export const onRouterTransitionStart = captureRouterTransitionStart;
 
 init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  ignoreErrors: [safeLinksScannerRejection],
 
   beforeSend: (event) =>
     isPrivateRegistrationPath(window.location.pathname) ? null : event,

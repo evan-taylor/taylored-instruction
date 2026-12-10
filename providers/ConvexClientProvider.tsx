@@ -3,6 +3,7 @@
 import { ConvexAuthNextjsProvider } from "@convex-dev/auth/nextjs";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import type { ReactNode } from "react";
+import { tolerateBlockedWebSocket } from "@/lib/convex-websocket";
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
 
@@ -12,7 +13,12 @@ if (!convexUrl) {
   );
 }
 
-const convex = new ConvexReactClient(convexUrl);
+const convex = new ConvexReactClient(convexUrl, {
+  webSocketConstructor:
+    typeof WebSocket === "undefined"
+      ? undefined
+      : tolerateBlockedWebSocket(WebSocket),
+});
 
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
   return (

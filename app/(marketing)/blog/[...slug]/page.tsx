@@ -7,6 +7,7 @@ import {
   getRevnuPostMetadata,
   renderRevnuPost,
 } from "@/components/blog/revnuPostRoute";
+import { isBlogPostPath } from "@/lib/blogPostPath";
 import { getRevnuPosts, REVNU_CACHE_TAG } from "@/lib/revnu";
 import { buildPageMetadata } from "@/lib/seo";
 
@@ -19,6 +20,10 @@ type BlogPostPageProps = {
 const emptyBlogStaticParamsSlug = "__empty-blog-static-param__";
 
 const toCanonicalPath = (slug: string[]) => `/${slug.join("/")}`;
+
+const isPostSlug = (slug: string[]) =>
+  !slug.includes(emptyBlogStaticParamsSlug) &&
+  isBlogPostPath(toCanonicalPath(slug));
 
 export async function generateStaticParams() {
   const posts = await getRevnuPosts().catch(() => []);
@@ -37,9 +42,9 @@ export async function generateMetadata(
 ): Promise<Metadata> {
   const { slug } = await props.params;
   const canonicalPath = toCanonicalPath(slug);
-  const metadata = slug.includes(emptyBlogStaticParamsSlug)
-    ? null
-    : await getRevnuPostMetadata(canonicalPath);
+  const metadata = isPostSlug(slug)
+    ? await getRevnuPostMetadata(canonicalPath)
+    : null;
 
   return (
     metadata ??
@@ -58,7 +63,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
   cacheTag(REVNU_CACHE_TAG);
 
   const { slug } = await props.params;
-  if (slug.includes(emptyBlogStaticParamsSlug)) {
+  if (!isPostSlug(slug)) {
     notFound();
   }
 

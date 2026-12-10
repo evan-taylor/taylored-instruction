@@ -212,6 +212,28 @@ describe("Revnu rate limiting", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("reads a 404 body instead of cancelling it, which hangs inside use cache", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode("{}"));
+                controller.close();
+              },
+              cancel: () => new Promise<void>(() => null),
+            }),
+            { status: 404 }
+          )
+        )
+      )
+    );
+
+    await expect(fetchRevnuPost("e24b46ae.txt")).resolves.toBeNull();
+  });
+
   it("keeps at most four requests in flight until their bodies are read", async () => {
     let inFlight = 0;
     let peak = 0;
