@@ -448,6 +448,10 @@ export const registrationTables = {
     stepId: v.optional(v.string()),
     onlyMissingCertificate: v.optional(v.boolean()),
     scheduleRevision: v.optional(v.number()),
+    /** Staff stopped this email; schedule rebuilds must not revive or replace it. */
+    staffCanceled: v.optional(
+      v.object({ actor: v.string(), reason: v.string(), at: v.number() })
+    ),
     /** This send carried the Google review ask. */
     reviewAsked: v.optional(v.boolean()),
     error: v.optional(v.string()),

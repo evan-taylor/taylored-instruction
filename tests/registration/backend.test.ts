@@ -5433,6 +5433,104 @@ describe("Silent staff material fixes and swap credit", () => {
       Promise.resolve()
     );
   });
+
+  it("keeps a staff-canceled reminder canceled through reschedules", async () => {
+    const f = await fixture();
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.course, {
+        settings: {
+          ...config,
+          tuition: 0,
+          emails: [
+            {
+              id: "reminder",
+              anchor: "first",
+              offsetMinutes: -60,
+              subject: "Reminder",
+              body: "Hello {{attendeeName}}",
+            },
+          ],
+        },
+      })
+    );
+    await f.t.mutation(api.registration.reserve, attempt(f.course, f.session));
+    const reminder = await f.t.run((ctx) =>
+      ctx.db
+        .query("registrationJobs")
+        .filter((q) => q.eq(q.field("stepId"), "reminder"))
+        .first()
+    );
+    if (!reminder) {
+      throw new Error("Expected scheduled reminder");
+    }
+    await f.adminClient.mutation(api.registrationOperations.cancelEmail, {
+      id: reminder._id,
+      reason: "Attendee asked for no reminders",
+    });
+    const reschedule = async (revision: number) => {
+      await f.t.run(async (ctx) => {
+        const session = await ctx.db.get(f.session);
+        if (session) {
+          await ctx.db.patch(f.session, {
+            revision,
+            firstStart: session.firstStart + 86_400_000,
+          });
+        }
+      });
+      await f.t.mutation(internal.registrationOperations.reschedule, {
+        sessionId: f.session,
+        notify: false,
+        cursor: null,
+      });
+    };
+    await reschedule(reminder.scheduleRevision ?? 0);
+    await reschedule((reminder.scheduleRevision ?? 0) + 1);
+    const jobs = await f.t.run((ctx) =>
+      ctx.db.query("registrationJobs").collect()
+    );
+    expect(
+      jobs.filter((job) => job.stepId === "reminder" && job.state === "pending")
+    ).toHaveLength(0);
+  });
+
+  it("credits a material carried through a same-price session transfer", async () => {
+    const f = await materialOrderFixture();
+    const target = await f.t.run(async (ctx) => {
+      const source = await ctx.db.get(f.session);
+      if (!source) {
+        throw new Error("Missing session");
+      }
+      const { _id, _creationTime, ...value } = source;
+      return await ctx.db.insert("registrationSessions", {
+        ...value,
+        code: "same-price-target",
+        reserved: 0,
+      });
+    });
+    const moved = await f.adminClient.mutation(
+      api.registrationTransfers.transfer,
+      {
+        seatId: f.enrolled._id,
+        sessionId: target,
+        choice: "keep",
+        reason: "Moved sessions",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: 1500 }));
+    const order = await f.t.run((ctx) => ctx.db.get(moved.orderId));
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: moved.seatId,
+        materialIds: [f.extra],
+        revision: order?.materialRevision ?? 0,
+        reason: "Swap after transfer",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(true);
+  });
 });
 
 async function materialTarget(

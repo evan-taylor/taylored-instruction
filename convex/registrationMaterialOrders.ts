@@ -226,9 +226,10 @@ async function pricedLines(
 async function paidValue(
   ctx: MutationCtx,
   orders: Doc<"registrationOrders">[],
-  email: string,
+  seat: Doc<"registrationSeats">,
   materialId: Doc<"registrationMaterials">["_id"]
 ) {
+  const { email } = seat;
   const sale = orders
     .map((candidate) => {
       const purchase = candidate.materialSeatId
@@ -256,12 +257,38 @@ async function paidValue(
         item.email === purchase.attendee.email && item.lineId === line.id
     )
     .reduce((sum, item) => sum + item.cents, 0);
+  if (seat.transferredFrom && !order.materialSeatId) {
+    return Math.max(0, transferredValue(seat, materialId) - refunded);
+  }
   const paid =
     order.source === "waived"
       ? 0
       : Math.max(0, line.cents - line.discount - refunded);
   // Balance orders carry no coupons, so their discount is swap credit.
   return paid + (order.materialSeatId ? line.discount : 0);
+}
+
+/**
+ * A transfer order's lines hold only the price adjustment. The seat keeps the
+ * destination quote, and its total is what the carried credit and adjustment
+ * covered, so value the material by that share of its quoted line.
+ */
+function transferredValue(
+  seat: Doc<"registrationSeats">,
+  materialId: Doc<"registrationMaterials">["_id"]
+) {
+  const line = seat.snapshot.lines.find(
+    (item) => item.materialId === materialId
+  );
+  const quoted = seat.snapshot.lines.reduce(
+    (sum, item) => sum + item.cents - item.discount,
+    0
+  );
+  if (!(line && quoted > 0)) {
+    return 0;
+  }
+  const covered = Math.min(1, seat.snapshot.total / quoted);
+  return Math.floor((line.cents - line.discount) * covered);
 }
 
 /** Credits removed materials against additions so equal-price swaps owe nothing. */
@@ -287,7 +314,7 @@ async function swapCredit(
     order,
   ];
   const values = await Promise.all(
-    removed.map((item) => paidValue(ctx, orders, seat.email, item.materialId))
+    removed.map((item) => paidValue(ctx, orders, seat, item.materialId))
   );
   let remaining = values.reduce((sum, value) => sum + value, 0);
   const credited = lines.map((line) => {

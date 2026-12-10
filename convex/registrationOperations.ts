@@ -1661,7 +1661,10 @@ export const cancelEmail = mutation({
         `Only pending or scheduled emails can be canceled; this email is ${job.state}`
       );
     }
-    await ctx.db.patch(job._id, { state: "canceled" });
+    await ctx.db.patch(job._id, {
+      state: "canceled",
+      staffCanceled: { actor: actor.userId, reason, at: Date.now() },
+    });
     await audit(
       ctx,
       actor.userId,

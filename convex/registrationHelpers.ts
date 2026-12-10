@@ -183,6 +183,7 @@ export async function enqueue(
   if (
     existing &&
     job.stepId &&
+    !existing.staffCanceled &&
     (existing.state === "pending" || existing.state === "canceled")
   ) {
     await ctx.db.patch(existing._id, { ...job, state: "pending", attempts: 0 });
@@ -604,13 +605,24 @@ export async function scheduleEmails(
   );
   await Promise.all(
     config.emails.map(async (step) => {
-      const sent = await ctx.db
-        .query("registrationJobs")
-        .withIndex("by_seatId_and_stepId_and_state", (q) =>
-          q.eq("seatId", seat._id).eq("stepId", step.id).eq("state", "sent")
-        )
-        .first();
-      if (sent) {
+      const [sent, canceled] = await Promise.all([
+        ctx.db
+          .query("registrationJobs")
+          .withIndex("by_seatId_and_stepId_and_state", (q) =>
+            q.eq("seatId", seat._id).eq("stepId", step.id).eq("state", "sent")
+          )
+          .first(),
+        ctx.db
+          .query("registrationJobs")
+          .withIndex("by_seatId_and_stepId_and_state", (q) =>
+            q
+              .eq("seatId", seat._id)
+              .eq("stepId", step.id)
+              .eq("state", "canceled")
+          )
+          .take(100),
+      ]);
+      if (sent || canceled.some((job) => job.staffCanceled)) {
         return;
       }
       const anchor = {
