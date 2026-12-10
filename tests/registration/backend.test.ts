@@ -5531,6 +5531,59 @@ describe("Silent staff material fixes and swap credit", () => {
     );
     expect(saved.granted).toBe(true);
   });
+
+  it("credits nothing after a comped registration is transferred and its balance waived", async () => {
+    const f = await materialOrderFixture("unpaid");
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: f.order.orderId,
+      source: "waived",
+      reason: "Comped seat",
+    });
+    const target = await f.t.run(async (ctx) => {
+      const source = await ctx.db.get(f.session);
+      if (!source) {
+        throw new Error("Missing session");
+      }
+      const { _id, _creationTime, ...value } = source;
+      return await ctx.db.insert("registrationSessions", {
+        ...value,
+        code: "comped-target",
+        reserved: 0,
+      });
+    });
+    const moved = await f.adminClient.mutation(
+      api.registrationTransfers.transfer,
+      {
+        seatId: f.enrolled._id,
+        sessionId: target,
+        choice: "collect",
+        reason: "Moved sessions",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: moved.orderId,
+      source: "waived",
+      reason: "Still comped",
+    });
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: 1500 }));
+    const order = await f.t.run((ctx) => ctx.db.get(moved.orderId));
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: moved.seatId,
+        materialIds: [f.extra],
+        revision: order?.materialRevision ?? 0,
+        reason: "Swap after comped transfer",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(false);
+    expect(
+      (await f.t.run((ctx) => ctx.db.get(saved.balanceId ?? moved.orderId)))
+        ?.total
+    ).toBe(1500);
+  });
 });
 
 async function materialTarget(

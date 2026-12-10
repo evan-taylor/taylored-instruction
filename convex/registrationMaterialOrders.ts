@@ -16,6 +16,7 @@ import {
   staff,
 } from "./registrationHelpers";
 import { selectedMaterials } from "./registrationMaterialSelection";
+import { retainedCredit } from "./registrationTransfers";
 import schema from "./schema";
 
 async function currentSelection(
@@ -249,17 +250,23 @@ async function paidValue(
     .query("registrationRefunds")
     .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
     .take(1000);
-  const refunded = refunds
+  const allocations = refunds
     .filter((refund) => refund.state !== "failed")
     .flatMap((refund) => refund.allocations ?? [])
-    .filter(
-      (item) =>
-        item.email === purchase.attendee.email && item.lineId === line.id
-    )
-    .reduce((sum, item) => sum + item.cents, 0);
+    .filter((item) => item.email === purchase.attendee.email);
   if (seat.transferredFrom && !order.materialSeatId) {
-    return Math.max(0, transferredValue(seat, materialId) - refunded);
+    const paidAdjustment =
+      order.source === "waived"
+        ? 0
+        : Math.max(
+            0,
+            order.total - allocations.reduce((sum, item) => sum + item.cents, 0)
+          );
+    return await transferredValue(ctx, seat, paidAdjustment, materialId);
   }
+  const refunded = allocations
+    .filter((item) => item.lineId === line.id)
+    .reduce((sum, item) => sum + item.cents, 0);
   const paid =
     order.source === "waived"
       ? 0
@@ -269,12 +276,14 @@ async function paidValue(
 }
 
 /**
- * A transfer order's lines hold only the price adjustment. The seat keeps the
- * destination quote, and its total is what the carried credit and adjustment
- * covered, so value the material by that share of its quoted line.
+ * A transfer order's lines hold only the price adjustment. Value the material
+ * by the share of the destination quote actually covered by credit carried
+ * from earlier registrations plus the adjustment paid, excluding waivers.
  */
-function transferredValue(
+async function transferredValue(
+  ctx: MutationCtx,
   seat: Doc<"registrationSeats">,
+  paidAdjustment: number,
   materialId: Doc<"registrationMaterials">["_id"]
 ) {
   const line = seat.snapshot.lines.find(
@@ -284,10 +293,14 @@ function transferredValue(
     (sum, item) => sum + item.cents - item.discount,
     0
   );
-  if (!(line && quoted > 0)) {
+  const previous = seat.transferredFrom
+    ? await ctx.db.get(seat.transferredFrom)
+    : null;
+  if (!(line && previous && quoted > 0)) {
     return 0;
   }
-  const covered = Math.min(1, seat.snapshot.total / quoted);
+  const carried = await retainedCredit(ctx, previous);
+  const covered = Math.min(1, (carried + paidAdjustment) / quoted);
   return Math.floor((line.cents - line.discount) * covered);
 }
 
