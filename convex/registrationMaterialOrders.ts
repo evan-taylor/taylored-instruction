@@ -16,6 +16,7 @@ import {
   staff,
 } from "./registrationHelpers";
 import { selectedMaterials } from "./registrationMaterialSelection";
+import { retainedCredit } from "./registrationTransfers";
 import schema from "./schema";
 
 async function currentSelection(
@@ -218,14 +219,219 @@ async function pricedLines(
   );
 }
 
+/**
+ * What the attendee already paid for a material, from the latest settled
+ * order that sold it: the line price less discounts and refunds, plus any
+ * swap credit applied to it. Waived orders contribute only carried credit.
+ */
+async function paidValue(
+  ctx: MutationCtx,
+  orders: Doc<"registrationOrders">[],
+  seat: Doc<"registrationSeats">,
+  materialId: Doc<"registrationMaterials">["_id"]
+) {
+  const { email } = seat;
+  const sale = orders
+    .map((candidate) => {
+      const purchase = candidate.materialSeatId
+        ? candidate.seats[0]
+        : candidate.seats.find((item) => item.attendee.email === email);
+      const line = purchase?.lines.find(
+        (item) => item.materialId === materialId
+      );
+      return purchase && line ? { order: candidate, purchase, line } : null;
+    })
+    .find((item) => item !== null);
+  if (!sale) {
+    return 0;
+  }
+  const { order, purchase, line } = sale;
+  const refunds = await ctx.db
+    .query("registrationRefunds")
+    .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+    .take(1000);
+  const allocations = refunds
+    .filter((refund) => refund.state !== "failed")
+    .flatMap((refund) => refund.allocations ?? [])
+    .filter((item) => item.email === purchase.attendee.email);
+  const refunded = allocations
+    .filter((item) => item.lineId === line.id)
+    .reduce((sum, item) => sum + item.cents, 0);
+  if (seat.transferredFrom && !order.materialSeatId) {
+    const paidAdjustment = order.source === "waived" ? 0 : order.total;
+    return Math.max(
+      0,
+      (await transferredValue(ctx, seat, paidAdjustment, materialId)) - refunded
+    );
+  }
+  const paid =
+    order.source === "waived"
+      ? 0
+      : Math.max(0, line.cents - line.discount - refunded);
+  // Balance orders carry no coupons, so their discount is swap credit.
+  return paid + (order.materialSeatId ? line.discount : 0);
+}
+
+/**
+ * A transfer order's lines hold only the price adjustment. Value the material
+ * by the share of the destination quote actually covered by credit carried
+ * from earlier registrations plus the adjustment paid, excluding waivers.
+ */
+async function transferredValue(
+  ctx: MutationCtx,
+  seat: Doc<"registrationSeats">,
+  paidAdjustment: number,
+  materialId: Doc<"registrationMaterials">["_id"]
+) {
+  const line = seat.snapshot.lines.find(
+    (item) => item.materialId === materialId
+  );
+  const quoted = seat.snapshot.lines.reduce(
+    (sum, item) => sum + item.cents - item.discount,
+    0
+  );
+  const previous = seat.transferredFrom
+    ? await ctx.db.get(seat.transferredFrom)
+    : null;
+  if (!(line && previous && quoted > 0)) {
+    return 0;
+  }
+  const carried = await retainedCredit(ctx, previous);
+  const covered = Math.min(1, (carried + paidAdjustment) / quoted);
+  return Math.floor((line.cents - line.discount) * covered);
+}
+
+/** Credits removed materials against additions so equal-price swaps owe nothing. */
+async function swapCredit(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">,
+  seat: Doc<"registrationSeats">,
+  removed: Quote["materials"],
+  lines: Quote["lines"]
+) {
+  if (!(removed.length && lines.length)) {
+    return { lines, credit: 0, unused: 0 };
+  }
+  const balances = await ctx.db
+    .query("registrationOrders")
+    .withIndex("by_parentOrderId", (q) => q.eq("parentOrderId", order._id))
+    .order("desc")
+    .take(100);
+  const orders = [
+    ...balances.filter(
+      (item) => item.materialSeatId === seat._id && item.status === "settled"
+    ),
+    order,
+  ];
+  const values = await Promise.all(
+    removed.map((item) => paidValue(ctx, orders, seat, item.materialId))
+  );
+  let remaining = values.reduce((sum, value) => sum + value, 0);
+  const credited = lines.map((line) => {
+    const discount = Math.min(line.cents, remaining);
+    remaining -= discount;
+    return { ...line, discount };
+  });
+  const credit = credited.reduce((sum, line) => sum + line.discount, 0);
+  return { lines: credited, credit, unused: remaining };
+}
+
+/**
+ * Paid purchase lines stay immutable so receipts and refund caps remain
+ * accurate; additions become a separate balance less any swap credit.
+ */
+async function editPaidOrder(
+  ctx: MutationCtx,
+  change: {
+    order: Doc<"registrationOrders">;
+    seat: Doc<"registrationSeats">;
+    retained: Quote["materials"];
+    removed: Quote["materials"];
+    added: Quote["materials"];
+    lines: Quote["lines"];
+    requestKey: string;
+    reason: string;
+  }
+) {
+  const { order, seat, retained, removed, added } = change;
+  const swap = await swapCredit(ctx, order, seat, removed, change.lines);
+  await cancelMaterials(ctx, seat, removed);
+  await ctx.db.patch(seat._id, {
+    snapshot: { ...seat.snapshot, materials: retained },
+    excludedMaterialIds: [
+      ...new Set([
+        ...(seat.excludedMaterialIds ?? []),
+        ...removed.map((item) => item.materialId),
+        ...added.map((item) => item.materialId),
+      ]),
+    ],
+  });
+  const credit = { credit: swap.credit, unused: swap.unused };
+  if (!added.length) {
+    return { balanceId: null, credit };
+  }
+  const total = swap.lines.reduce(
+    (sum, line) => sum + line.cents - line.discount,
+    0
+  );
+  const balanceId = await ctx.db.insert("registrationOrders", {
+    requestKey: change.requestKey,
+    parentOrderId: order._id,
+    materialSeatId: seat._id,
+    purchaser: order.purchaser,
+    purchaserName: order.purchaserName,
+    courseId: seat.courseId,
+    sessionId: seat.sessionId,
+    title: `Materials for ${seat.name} · ${order.title}`,
+    status: "unpaid",
+    seats: [
+      {
+        ...seat.snapshot,
+        materials: added,
+        lines: swap.lines,
+        total,
+        couponUsed: false,
+      },
+    ],
+    total,
+    currency: "usd",
+    expires: Date.now(),
+    couponUses: 0,
+    restoredUses: 0,
+    refunded: 0,
+    refundReserved: 0,
+    organizationId: order.organizationId,
+    pricingNote: change.reason,
+  });
+  return { balanceId, credit };
+}
+
+/** Unused credit is not refunded; it is recorded so staff can decide. */
+function creditDetail({ credit, unused }: { credit: number; unused: number }) {
+  return {
+    ...(credit ? { credit } : {}),
+    ...(unused ? { unusedCredit: unused } : {}),
+  };
+}
+
 /** Nothing is owed on a $0 balance, so grant its materials now through the normal settlement path. */
 async function settleFreeBalance(
   ctx: MutationCtx,
-  balanceId: Doc<"registrationOrders">["_id"] | null
+  balanceId: Doc<"registrationOrders">["_id"] | null,
+  notify: boolean
 ) {
   const balance = balanceId ? await ctx.db.get(balanceId) : null;
   if (balance?.total === 0) {
-    await settle(ctx, balance, "staff-free");
+    await settle(
+      ctx,
+      balance,
+      balance.seats.some((item) => item.lines.some((line) => line.discount))
+        ? "material-credit"
+        : "staff-free",
+      undefined,
+      Date.now(),
+      notify
+    );
   }
 }
 
@@ -248,6 +454,8 @@ export const edit = mutation({
     revision: v.number(),
     reason: v.string(),
     requestKey: v.string(),
+    /** False grants the materials without receipt or delivery emails. */
+    notify: v.optional(v.boolean()),
   },
   returns: v.object({
     balanceId: v.union(v.id("registrationOrders"), v.null()),
@@ -255,6 +463,8 @@ export const edit = mutation({
   }),
   handler: async (ctx, args) => {
     const actor = await staff(ctx);
+    const notify = args.notify ?? true;
+    const silent = notify ? {} : { notify };
     if (
       !args.reason.trim() ||
       args.requestKey.length < 24 ||
@@ -267,6 +477,7 @@ export const edit = mutation({
       materialIds: [...args.materialIds].sort(),
       revision: args.revision,
       reason: args.reason.trim(),
+      ...silent,
     });
     const savedEdit = await ctx.db
       .query("registrationMaterialEdits")
@@ -326,15 +537,16 @@ export const edit = mutation({
     if (!(added.length || removed.length)) {
       throw new ConvexError("No material changes to save");
     }
-    const newLines = await pricedLines(ctx, added);
+    const pricedAdditions = await pricedLines(ctx, added);
     const removedIds = new Set(removed.map((item) => item.materialId));
     let balanceId: Doc<"registrationOrders">["_id"] | null = null;
+    let credit: { credit: number; unused: number } = { credit: 0, unused: 0 };
     if (order.status === "unpaid") {
       const lines = [
         ...seat.snapshot.lines.filter(
           (line) => !(line.materialId && removedIds.has(line.materialId))
         ),
-        ...newLines,
+        ...pricedAdditions,
       ];
       const snapshot = {
         ...seat.snapshot,
@@ -359,55 +571,21 @@ export const edit = mutation({
         total: seats.reduce((sum, item) => sum + item.total, 0),
       });
     } else {
-      // Purchase lines remain immutable so receipts and refund caps remain accurate.
-      await cancelMaterials(ctx, seat, removed);
-      await ctx.db.patch(seat._id, {
-        snapshot: { ...seat.snapshot, materials: retained },
-        excludedMaterialIds: [
-          ...new Set([
-            ...(seat.excludedMaterialIds ?? []),
-            ...removed.map((item) => item.materialId),
-            ...added.map((item) => item.materialId),
-          ]),
-        ],
-      });
-      if (added.length) {
-        const total = newLines.reduce((sum, line) => sum + line.cents, 0);
-        balanceId = await ctx.db.insert("registrationOrders", {
-          requestKey: args.requestKey,
-          parentOrderId: order._id,
-          materialSeatId: seat._id,
-          purchaser: order.purchaser,
-          purchaserName: order.purchaserName,
-          courseId: seat.courseId,
-          sessionId: seat.sessionId,
-          title: `Materials for ${seat.name} · ${order.title}`,
-          status: "unpaid",
-          seats: [
-            {
-              ...seat.snapshot,
-              materials: added,
-              lines: newLines,
-              total,
-              couponUsed: false,
-            },
-          ],
-          total,
-          currency: "usd",
-          expires: Date.now(),
-          couponUses: 0,
-          restoredUses: 0,
-          refunded: 0,
-          refundReserved: 0,
-          organizationId: order.organizationId,
-          pricingNote: args.reason,
-        });
-      }
+      ({ balanceId, credit } = await editPaidOrder(ctx, {
+        order,
+        seat,
+        retained,
+        removed,
+        added,
+        lines: pricedAdditions,
+        requestKey: args.requestKey,
+        reason: args.reason,
+      }));
     }
     await ctx.db.patch(order._id, {
       materialRevision: (order.materialRevision ?? 0) + 1,
     });
-    await settleFreeBalance(ctx, balanceId);
+    await settleFreeBalance(ctx, balanceId, notify);
     await audit(
       ctx,
       actor.userId,
@@ -419,6 +597,8 @@ export const edit = mutation({
         removed,
         balanceId,
         reason: args.reason,
+        ...creditDetail(credit),
+        ...silent,
       })
     );
     await syncSeatInventory(ctx, seat._id);

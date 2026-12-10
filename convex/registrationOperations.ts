@@ -905,6 +905,8 @@ export const recordPayment = mutation({
     orderId: v.id("registrationOrders"),
     source: v.union(v.literal("offline"), v.literal("waived")),
     reason: v.string(),
+    /** False settles without the receipt, confirmation, or material delivery emails. */
+    notify: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -925,8 +927,15 @@ export const recordPayment = mutation({
         "Record payment on the invoice, or void it before recording an order payment"
       );
     }
-    await settle(ctx, order, args.source);
-    await audit(ctx, actor.userId, args.source, order._id, args.reason);
+    const notify = args.notify ?? true;
+    await settle(ctx, order, args.source, undefined, Date.now(), notify);
+    await audit(
+      ctx,
+      actor.userId,
+      args.source,
+      order._id,
+      notify ? args.reason : `${args.reason} (emails suppressed)`
+    );
     return null;
   },
 });
@@ -1630,6 +1639,45 @@ export const retryEmail = mutation({
         "Retry existing delivery"
       );
     }
+    return null;
+  },
+});
+/** Stops a queued or scheduled email before delivery; sent and in-flight emails are final. */
+export const cancelEmail = mutation({
+  args: { id: v.id("registrationJobs"), reason: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const actor = await staff(ctx);
+    const reason = args.reason.trim();
+    if (!reason) {
+      throw new ConvexError("Reason required");
+    }
+    const job = await ctx.db.get(args.id);
+    if (!job) {
+      throw new ConvexError("Email not found");
+    }
+    if (job.state !== "pending") {
+      throw new ConvexError(
+        `Only pending or scheduled emails can be canceled; this email is ${job.state}`
+      );
+    }
+    await ctx.db.patch(job._id, {
+      state: "canceled",
+      staffCanceled: { actor: actor.userId, reason, at: Date.now() },
+    });
+    await audit(
+      ctx,
+      actor.userId,
+      "email-canceled",
+      job._id,
+      JSON.stringify({
+        key: job.key,
+        recipient: job.recipient,
+        subject: job.subject,
+        due: job.due,
+        reason,
+      })
+    );
     return null;
   },
 });

@@ -5148,6 +5148,506 @@ describe("Staff material editing", () => {
   });
 });
 
+describe("Silent staff material fixes and swap credit", () => {
+  async function swapTo(
+    f: Awaited<ReturnType<typeof materialOrderFixture>>,
+    cents: number,
+    notify?: boolean
+  ) {
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: cents }));
+    return await f.adminClient.mutation(api.registrationMaterialOrders.edit, {
+      seatId: f.enrolled._id,
+      materialIds: [f.extra],
+      revision: 0,
+      reason: "Swap guide for workbook",
+      requestKey: crypto.randomUUID(),
+      ...(notify === undefined ? {} : { notify }),
+    });
+  }
+
+  async function snapshot(f: Awaited<ReturnType<typeof materialOrderFixture>>) {
+    return await f.t.run(async (ctx) => ({
+      jobs: await ctx.db.query("registrationJobs").collect(),
+      orders: await ctx.db.query("registrationOrders").collect(),
+      entitlements: await ctx.db.query("registrationEntitlements").collect(),
+      activity: await ctx.db.query("registrationActivity").collect(),
+      refunds: await ctx.db.query("registrationRefunds").collect(),
+    }));
+  }
+
+  it("settles an equal-price swap on a paid order without an unpaid balance", async () => {
+    const f = await materialOrderFixture();
+    const saved = await swapTo(f, 1500);
+    expect(saved.granted).toBe(true);
+    const state = await snapshot(f);
+    const balance = state.orders.find((item) => item._id === saved.balanceId);
+    expect(balance).toMatchObject({
+      status: "settled",
+      total: 0,
+      source: "material-credit",
+    });
+    expect(balance?.seats.at(0)?.lines.at(0)).toMatchObject({
+      cents: 1500,
+      discount: 1500,
+    });
+    expect(
+      state.orders.some(
+        (item) => item.materialSeatId && item.status === "unpaid"
+      )
+    ).toBe(false);
+    expect(
+      state.jobs.some((job) => job.key === `receipt:${balance?._id}`)
+    ).toBe(false);
+    const ready = state.entitlements.filter((item) => item.state === "ready");
+    expect(ready.map((item) => item.materialId)).toEqual([f.extra]);
+    expect(
+      state.jobs.some(
+        (job) =>
+          job.key.startsWith("material:") && job.recipient === f.enrolled.email
+      )
+    ).toBe(true);
+  });
+
+  it("bills only the positive difference and records unused credit without refunding", async () => {
+    const higher = await materialOrderFixture();
+    const owed = await swapTo(higher, 2500);
+    expect(owed.granted).toBe(false);
+    const balance = (await snapshot(higher)).orders.find(
+      (item) => item._id === owed.balanceId
+    );
+    expect(balance).toMatchObject({ status: "unpaid", total: 1000 });
+
+    const lower = await materialOrderFixture();
+    const cheaper = await swapTo(lower, 500);
+    expect(cheaper.granted).toBe(true);
+    const state = await snapshot(lower);
+    expect(
+      state.orders.find((item) => item._id === cheaper.balanceId)
+    ).toMatchObject({ status: "settled", total: 0 });
+    expect(state.refunds).toHaveLength(0);
+    const edited = state.activity.find(
+      (item) => item.action === "materials-edited"
+    );
+    expect(JSON.parse(edited?.detail ?? "{}")).toMatchObject({
+      credit: 500,
+      unusedCredit: 1000,
+    });
+  });
+
+  it("credits nothing for a material whose purchase was waived", async () => {
+    const f = await materialOrderFixture("unpaid");
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: f.order.orderId,
+      source: "waived",
+      reason: "Comped seat",
+    });
+    const saved = await swapTo(f, 1500);
+    expect(saved.granted).toBe(false);
+    expect(
+      (await snapshot(f)).orders.find((item) => item._id === saved.balanceId)
+    ).toMatchObject({ status: "unpaid", total: 1500 });
+  });
+
+  it("carries swap credit through a second swap of the same attendee", async () => {
+    const f = await materialOrderFixture();
+    const first = await swapTo(f, 1500);
+    expect(first.granted).toBe(true);
+    const second = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: f.enrolled._id,
+        materialIds: [f.material],
+        revision: 2,
+        reason: "Swap back",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(second.granted).toBe(true);
+  });
+
+  it("grants a silent swap without receipt, delivery, or portal emails", async () => {
+    const f = await materialOrderFixture();
+    const before = (await snapshot(f)).jobs.map((job) => job._id);
+    const saved = await swapTo(f, 1500, false);
+    expect(saved.granted).toBe(true);
+    const state = await snapshot(f);
+    expect(state.jobs.filter((job) => !before.includes(job._id))).toEqual([]);
+    expect(
+      state.entitlements.find((item) => item.materialId === f.extra)?.state
+    ).toBe("ready");
+    const materials = await f.adminClient.query(
+      api.registrationOperations.seatMaterials,
+      { seatId: f.enrolled._id }
+    );
+    expect(materials.some((item) => item.materialId === f.extra)).toBe(true);
+    expect(
+      JSON.parse(
+        state.activity.find((item) => item.action === "materials-edited")
+          ?.detail ?? "{}"
+      )
+    ).toMatchObject({ notify: false });
+  });
+
+  it("keeps silent keycode grants quiet for the student when stock is short", async () => {
+    const f = await materialOrderFixture();
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.extra, { kind: "keycode", url: undefined })
+    );
+    const before = (await snapshot(f)).jobs.map((job) => job._id);
+    const saved = await swapTo(f, 1500, false);
+    expect(saved.granted).toBe(true);
+    const added = (await snapshot(f)).jobs.filter(
+      (job) => !before.includes(job._id)
+    );
+    expect(added.map((job) => job.kind)).toEqual(["admin-shortage"]);
+  });
+
+  it("settles a priced balance silently with record payment notify=false", async () => {
+    const f = await materialOrderFixture();
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: f.enrolled._id,
+        materialIds: [f.material, f.extra],
+        revision: 0,
+        reason: "Add workbook",
+        requestKey: crypto.randomUUID(),
+        notify: false,
+      }
+    );
+    if (!saved.balanceId) {
+      throw new Error("Expected material balance");
+    }
+    const before = (await snapshot(f)).jobs.map((job) => job._id);
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: saved.balanceId,
+      source: "waived",
+      reason: "Staff fix",
+      notify: false,
+    });
+    const state = await snapshot(f);
+    expect(state.jobs.filter((job) => !before.includes(job._id))).toEqual([]);
+    expect(
+      state.orders.find((item) => item._id === saved.balanceId)?.status
+    ).toBe("settled");
+    expect(
+      state.entitlements.find((item) => item.materialId === f.extra)?.state
+    ).toBe("ready");
+    expect(
+      state.activity.find((item) => item.action === "waived")?.detail
+    ).toBe("Staff fix (emails suppressed)");
+  });
+
+  it("settles a registration silently, skipping receipt and confirmation but keeping access", async () => {
+    const f = await materialOrderFixture("unpaid");
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: f.order.orderId,
+      source: "offline",
+      reason: "Paid by check",
+      notify: false,
+    });
+    const state = await snapshot(f);
+    expect(
+      state.jobs.filter(
+        (job) =>
+          job.key === `receipt:${f.order.orderId}` ||
+          job.key.startsWith("confirmation:") ||
+          job.key.startsWith("material:") ||
+          job.key.startsWith("shortage:")
+      )
+    ).toEqual([]);
+    expect((await f.t.run((ctx) => ctx.db.get(f.enrolled._id)))?.state).toBe(
+      "active"
+    );
+    expect(state.entitlements.map((item) => item.state)).toEqual(["ready"]);
+  });
+
+  it("still emails the receipt and confirmation by default", async () => {
+    const f = await materialOrderFixture("unpaid");
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: f.order.orderId,
+      source: "offline",
+      reason: "Paid by check",
+    });
+    const keys = (await snapshot(f)).jobs.map((job) => job.key);
+    expect(keys).toContain(`receipt:${f.order.orderId}`);
+    expect(keys).toContain(`confirmation:${f.enrolled._id}`);
+  });
+
+  it("cancels a queued email with an activity record and refuses sent or in-flight mail", async () => {
+    const f = await materialOrderFixture();
+    const saved = await swapTo(f, 2500);
+    if (!saved.balanceId) {
+      throw new Error("Expected material balance");
+    }
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: saved.balanceId,
+      source: "waived",
+      reason: "Staff fix",
+    });
+    const receipt = (await snapshot(f)).jobs.find(
+      (job) => job.key === `receipt:${saved.balanceId}`
+    );
+    if (!receipt) {
+      throw new Error("Expected queued receipt");
+    }
+    await expect(
+      f.t.mutation(api.registrationOperations.cancelEmail, {
+        id: receipt._id,
+        reason: "Unauthenticated",
+      })
+    ).rejects.toThrow();
+    await expect(
+      f.adminClient.mutation(api.registrationOperations.cancelEmail, {
+        id: receipt._id,
+        reason: " ",
+      })
+    ).rejects.toThrow("Reason required");
+    await f.adminClient.mutation(api.registrationOperations.cancelEmail, {
+      id: receipt._id,
+      reason: "Evan asked for no emails",
+    });
+    const state = await snapshot(f);
+    expect(state.jobs.find((job) => job._id === receipt._id)?.state).toBe(
+      "canceled"
+    );
+    const logged = state.activity.find(
+      (item) => item.action === "email-canceled"
+    );
+    expect(logged?.entity).toBe(receipt._id);
+    expect(JSON.parse(logged?.detail ?? "{}")).toMatchObject({
+      key: `receipt:${saved.balanceId}`,
+      reason: "Evan asked for no emails",
+    });
+    await (["sent", "sending", "canceled"] as const).reduce(
+      async (previous, finished) => {
+        await previous;
+        await f.t.run((ctx) => ctx.db.patch(receipt._id, { state: finished }));
+        await expect(
+          f.adminClient.mutation(api.registrationOperations.cancelEmail, {
+            id: receipt._id,
+            reason: "Too late",
+          })
+        ).rejects.toThrow(`this email is ${finished}`);
+      },
+      Promise.resolve()
+    );
+  });
+
+  it("keeps a staff-canceled reminder canceled through reschedules", async () => {
+    const f = await fixture();
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.course, {
+        settings: {
+          ...config,
+          tuition: 0,
+          emails: [
+            {
+              id: "reminder",
+              anchor: "first",
+              offsetMinutes: -60,
+              subject: "Reminder",
+              body: "Hello {{attendeeName}}",
+            },
+          ],
+        },
+      })
+    );
+    await f.t.mutation(api.registration.reserve, attempt(f.course, f.session));
+    const reminder = await f.t.run((ctx) =>
+      ctx.db
+        .query("registrationJobs")
+        .filter((q) => q.eq(q.field("stepId"), "reminder"))
+        .first()
+    );
+    if (!reminder) {
+      throw new Error("Expected scheduled reminder");
+    }
+    await f.adminClient.mutation(api.registrationOperations.cancelEmail, {
+      id: reminder._id,
+      reason: "Attendee asked for no reminders",
+    });
+    const reschedule = async (revision: number) => {
+      await f.t.run(async (ctx) => {
+        const session = await ctx.db.get(f.session);
+        if (session) {
+          await ctx.db.patch(f.session, {
+            revision,
+            firstStart: session.firstStart + 86_400_000,
+          });
+        }
+      });
+      await f.t.mutation(internal.registrationOperations.reschedule, {
+        sessionId: f.session,
+        notify: false,
+        cursor: null,
+      });
+    };
+    await reschedule(reminder.scheduleRevision ?? 0);
+    await reschedule((reminder.scheduleRevision ?? 0) + 1);
+    const jobs = await f.t.run((ctx) =>
+      ctx.db.query("registrationJobs").collect()
+    );
+    expect(
+      jobs.filter((job) => job.stepId === "reminder" && job.state === "pending")
+    ).toHaveLength(0);
+  });
+
+  it("credits a material carried through a same-price session transfer", async () => {
+    const f = await materialOrderFixture();
+    const target = await f.t.run(async (ctx) => {
+      const source = await ctx.db.get(f.session);
+      if (!source) {
+        throw new Error("Missing session");
+      }
+      const { _id, _creationTime, ...value } = source;
+      return await ctx.db.insert("registrationSessions", {
+        ...value,
+        code: "same-price-target",
+        reserved: 0,
+      });
+    });
+    const moved = await f.adminClient.mutation(
+      api.registrationTransfers.transfer,
+      {
+        seatId: f.enrolled._id,
+        sessionId: target,
+        choice: "keep",
+        reason: "Moved sessions",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: 1500 }));
+    const order = await f.t.run((ctx) => ctx.db.get(moved.orderId));
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: moved.seatId,
+        materialIds: [f.extra],
+        revision: order?.materialRevision ?? 0,
+        reason: "Swap after transfer",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(true);
+  });
+
+  it("credits nothing after a comped registration is transferred and its balance waived", async () => {
+    const f = await materialOrderFixture("unpaid");
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: f.order.orderId,
+      source: "waived",
+      reason: "Comped seat",
+    });
+    const target = await f.t.run(async (ctx) => {
+      const source = await ctx.db.get(f.session);
+      if (!source) {
+        throw new Error("Missing session");
+      }
+      const { _id, _creationTime, ...value } = source;
+      return await ctx.db.insert("registrationSessions", {
+        ...value,
+        code: "comped-target",
+        reserved: 0,
+      });
+    });
+    const moved = await f.adminClient.mutation(
+      api.registrationTransfers.transfer,
+      {
+        seatId: f.enrolled._id,
+        sessionId: target,
+        choice: "collect",
+        reason: "Moved sessions",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: moved.orderId,
+      source: "waived",
+      reason: "Still comped",
+    });
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: 1500 }));
+    const order = await f.t.run((ctx) => ctx.db.get(moved.orderId));
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: moved.seatId,
+        materialIds: [f.extra],
+        revision: order?.materialRevision ?? 0,
+        reason: "Swap after comped transfer",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(false);
+    expect(
+      (await f.t.run((ctx) => ctx.db.get(saved.balanceId ?? moved.orderId)))
+        ?.total
+    ).toBe(1500);
+  });
+
+  it("keeps material credit after a transfer when only tuition was refunded", async () => {
+    const f = await materialOrderFixture();
+    const target = await f.t.run(async (ctx) => {
+      const source = await ctx.db.get(f.session);
+      if (!source) {
+        throw new Error("Missing session");
+      }
+      const { _id, _creationTime, ...value } = source;
+      return await ctx.db.insert("registrationSessions", {
+        ...value,
+        code: "pricier-target",
+        reserved: 0,
+        overrides: { tuition: 20_000 },
+      });
+    });
+    const moved = await f.adminClient.mutation(
+      api.registrationTransfers.transfer,
+      {
+        seatId: f.enrolled._id,
+        sessionId: target,
+        choice: "collect",
+        reason: "Moved to a longer class",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    await f.adminClient.mutation(api.registrationOperations.recordPayment, {
+      orderId: moved.orderId,
+      source: "offline",
+      reason: "Paid the difference",
+    });
+    await f.t.run(async (ctx) => {
+      const actor = await ctx.db.query("users").first();
+      if (!actor) {
+        throw new Error("Missing admin user");
+      }
+      await ctx.db.insert("registrationRefunds", {
+        orderId: moved.orderId,
+        key: crypto.randomUUID(),
+        cents: 5000,
+        reason: "Partial tuition refund",
+        actor: actor._id,
+        state: "succeeded",
+        allocations: [
+          { email: f.enrolled.email, lineId: "tuition", cents: 5000 },
+        ],
+      });
+    });
+    await f.t.run((ctx) => ctx.db.patch(f.extra, { defaultPrice: 1500 }));
+    const order = await f.t.run((ctx) => ctx.db.get(moved.orderId));
+    const saved = await f.adminClient.mutation(
+      api.registrationMaterialOrders.edit,
+      {
+        seatId: moved.seatId,
+        materialIds: [f.extra],
+        revision: order?.materialRevision ?? 0,
+        reason: "Swap after tuition refund",
+        requestKey: crypto.randomUUID(),
+      }
+    );
+    expect(saved.granted).toBe(true);
+  });
+});
+
 async function materialTarget(
   f: Awaited<ReturnType<typeof materialOrderFixture>>,
   tuition = 10_000

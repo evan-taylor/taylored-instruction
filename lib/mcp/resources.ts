@@ -27,7 +27,7 @@ export const GUIDE = `# Running Taylored Instruction from an agent
 
 ## Daily rhythm
 1. dashboard_summary and attention_queue.
-2. Retry failed emails (retry_email), reconcile payment exceptions (get_order, record_offline_payment or refund_order), chase overdue invoices (remind_invoice).
+2. Retry failed emails (retry_email) or stop a queued one before delivery (cancel_email), reconcile payment exceptions (get_order, record_offline_payment or refund_order), chase overdue invoices (remind_invoice).
 3. Reply to new group requests: update_group_request, save_organization, enroll with payment=unpaid, then create_invoice or request_payment_email.
 4. Before class: session_overview, session_roster, export_roster_csv, email_attendees for reminders.
 5. After class: record_attendance, record_outcome, override_completion when needed.
@@ -43,8 +43,9 @@ export const GUIDE = `# Running Taylored Instruction from an agent
 - Register into a session with enroll using its sessionId and courseId. Read session_overview for the course and get_course/list_materials for the selection.
 - enroll.materialIds overrides the full material selection for every attendee. [] removes all materials; omit to preserve course policies and attendee selected/waived choices. Prices are resolved on the server.
 - Read order_material_selection for the attendee's current materials and revision. Call edit_order_materials with the complete desired materialIds, revision, reason, and a stable operationKey. A stale revision requires rereading and reviewing the change.
-- Saving never sends an invoice or issues a refund. Paid additions return a balanceId; order_material_balances and get_order show linked balances. They reserve no seats and deliver only after payment or an explicit waiver.
+- Saving never sends an invoice or issues a refund. On a paid order, what was paid for removed materials is credited toward additions in the same edit, so an equal-price swap settles at once; a net-negative swap is not refunded. Paid additions return a balanceId; order_material_balances and get_order show linked balances. They reserve no seats and deliver only after payment or an explicit waiver.
 - create_invoice defaults to a draft (send=false). Use issue_invoice or explicit send=true only when instructed to send. Use record_offline_payment to settle or waive, or cancel_material_balance to close an unpaid addition without canceling the attendee. Use release_unpaid_access only when instructed to give invoiced attendees access before the invoice is paid; it keeps the order unpaid and the invoice collectable.
+- For a silent staff fix, pass notify=false to edit_order_materials and record_offline_payment: no receipt, confirmation, or delivery emails, while access and portal materials are still granted. To stop an email already queued, find it in email_queue and call cancel_email; sent mail cannot be recalled.
 - Removal cancels access and pending delivery. For a partial refund, call refund_order separately on the original order or balance that received the payment. Already-delivered goods/codes cannot be recalled.
 - Settle an unpaid transfer before editing materials. Void draft/open invoices first; unpaid coupons or an attached card checkout require cancellation and re-enrollment. Resolve pending balances before another edit.
 

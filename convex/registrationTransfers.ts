@@ -21,7 +21,7 @@ const PENDING_REFUND =
 const UNPAID_SOURCE =
   "Access was released before payment. Transfer this attendee after the order is paid.";
 
-async function retainedCredit(
+export async function retainedCredit(
   ctx: QueryCtx,
   seat: Doc<"registrationSeats">,
   depth = 0

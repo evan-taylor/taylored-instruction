@@ -3,6 +3,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
+  DESTRUCTIVE,
   EXTERNAL,
   type McpContext,
   ok,
@@ -128,6 +129,25 @@ export function registerOverviewTools(server: McpServer, ctx: McpContext) {
           id: args.jobId as Id<"registrationJobs">,
         });
         return ok({ retried: args.jobId });
+      })
+  );
+
+  server.registerTool(
+    "cancel_email",
+    {
+      title: "Cancel queued email",
+      description:
+        "Cancels a pending or scheduled email job (ids from email_queue) before it is delivered and records the cancellation in the activity log. Sent, sending, failed, and already canceled emails cannot be canceled.",
+      inputSchema: { jobId: id, reason: z.string().min(1) },
+      annotations: DESTRUCTIVE,
+    },
+    (args) =>
+      run(async () => {
+        await ctx.convex.mutation(api.registrationOperations.cancelEmail, {
+          id: args.jobId as Id<"registrationJobs">,
+          reason: args.reason,
+        });
+        return ok({ canceled: args.jobId }, "Email canceled before delivery.");
       })
   );
 
