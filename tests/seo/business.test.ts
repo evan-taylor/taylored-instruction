@@ -84,7 +84,7 @@ describe("LocalBusiness schema", () => {
     expect(schema.geo).toMatchObject({ "@type": "GeoCoordinates" });
   });
 
-  it("opens 9 AM to 7 PM every day", () => {
+  it("opens 9 AM to 8 PM every day", () => {
     const [hours] = schema.openingHoursSpecification as Array<{
       dayOfWeek: string[];
       opens: string;
@@ -93,7 +93,7 @@ describe("LocalBusiness schema", () => {
     expect(hours.dayOfWeek).toHaveLength(7);
     expect(hours.opens).toMatch(TIME);
     expect(hours.opens).toBe("09:00");
-    expect(hours.closes).toBe("19:00");
+    expect(hours.closes).toBe("20:00");
   });
 
   it("serves San Luis Obispo as an area instead of a second location", () => {

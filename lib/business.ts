@@ -42,8 +42,8 @@ export const BUSINESS = {
   hours: {
     days: WEEKDAYS,
     opens: "09:00",
-    closes: "19:00",
-    display: "9 AM–7 PM, 7 days a week",
+    closes: "20:00",
+    display: "9 AM–8 PM, 7 days a week",
   },
   serviceArea: [
     { type: "City", name: "Vancouver, WA" },
