@@ -1,3 +1,4 @@
+import { isBlogPostPath } from "@/lib/blogPostPath";
 import { fetchAllRevnuPosts, fetchRevnuPost } from "@/lib/revnu";
 
 export type BlogPathStatus = "servable" | "missing" | "unknown";
@@ -62,6 +63,9 @@ export const getBlogPathStatus = async (
   canonicalPath: string,
   now = Date.now()
 ): Promise<BlogPathStatus> => {
+  if (!isBlogPostPath(canonicalPath)) {
+    return "missing";
+  }
   const known = await getKnownPaths(now);
   if (!known) {
     return "unknown";

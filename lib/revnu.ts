@@ -128,7 +128,7 @@ const requestRevnu = (path: string, headers: Record<string, string>) =>
     const response = await fetch(`${revnuApiBase}${path}`, { headers });
     const { ok, status } = response;
     if (!ok) {
-      await response.body?.cancel();
+      await response.arrayBuffer();
       return {
         ok,
         status,

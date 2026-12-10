@@ -35,6 +35,18 @@ describe("blog path status", () => {
     await expect(getBlogPathStatus("/no-such-post")).resolves.toBe("missing");
   });
 
+  it.each([
+    "/e24b46ae7bde468cbf342918f93335ca.txt",
+    "/chrome-extension:/mloajfnmjckfjbeeofcdaecbelnblden/resources/images/close.svg",
+    "/translatedByGoogle.png",
+  ])("calls %s missing without asking Revnu", async (path) => {
+    fetchAllRevnuPosts.mockRejectedValue(new Error("Revnu is down"));
+
+    await expect(getBlogPathStatus(path)).resolves.toBe("missing");
+    expect(fetchAllRevnuPosts).not.toHaveBeenCalled();
+    expect(fetchRevnuPost).not.toHaveBeenCalled();
+  });
+
   it("treats a post dropped from the Revnu list as missing after the next refresh", async () => {
     fetchAllRevnuPosts.mockResolvedValueOnce([revnuSummary("removed", 1)]);
     fetchAllRevnuPosts.mockResolvedValueOnce([]);
