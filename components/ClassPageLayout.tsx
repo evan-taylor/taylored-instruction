@@ -1,4 +1,7 @@
-import { ArrowUpRight, FileText } from "lucide-react";
+import {
+  IconArrowUpRight,
+  IconFileText,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -132,7 +135,10 @@ export default function ClassPageLayout({
                 >
                   {action.label}
                   {action.href.startsWith("http") ? (
-                    <ArrowUpRight aria-hidden="true" className="ml-2 size-4" />
+                    <IconArrowUpRight
+                      aria-hidden="true"
+                      className="ml-2 size-4"
+                    />
                   ) : null}
                 </Button>
               ))}
@@ -154,7 +160,7 @@ export default function ClassPageLayout({
                   href={resource.href}
                   key={resource.label}
                 >
-                  <FileText aria-hidden="true" className="mr-2 size-4" />
+                  <IconFileText aria-hidden="true" className="mr-2 size-4" />
                   {resource.label}
                 </Link>
               ))}

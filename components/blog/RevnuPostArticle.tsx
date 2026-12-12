@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { IconArrowRight } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Image from "next/image";
 import Link from "next/link";
 import { LOCATIONS, locationName, locationPath } from "@/lib/locations";
@@ -133,7 +133,7 @@ export const RevnuPostArticle = ({
             href={course.href}
           >
             {course.name}
-            <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            <IconArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
           {course.href === ALL_CLASSES.href ? null : (
             <p className="mt-2 text-slate-600">

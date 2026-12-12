@@ -1,7 +1,13 @@
 "use client";
+import {
+  IconBasket1,
+  IconMinusLarge,
+  IconPackage,
+  IconPlusLarge,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Minus, Package, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -40,7 +46,7 @@ function LineRow({ line }: { line: Line }) {
           />
         ) : (
           <div className="flex h-full items-center justify-center text-slate-300">
-            <Package aria-hidden="true" size={28} />
+            <IconPackage aria-hidden="true" size={28} />
           </div>
         )}
       </div>
@@ -79,7 +85,7 @@ function LineRow({ line }: { line: Line }) {
                 onClick={() => cart.setQuantity(target, line.quantity - 1)}
                 type="button"
               >
-                <Minus aria-hidden="true" size={14} />
+                <IconMinusLarge aria-hidden="true" size={14} />
               </button>
               <span className="w-8 text-center text-sm tabular-nums">
                 <span className="sr-only">Quantity </span>
@@ -92,7 +98,7 @@ function LineRow({ line }: { line: Line }) {
                 onClick={() => cart.setQuantity(target, line.quantity + 1)}
                 type="button"
               >
-                <Plus aria-hidden="true" size={14} />
+                <IconPlusLarge aria-hidden="true" size={14} />
               </button>
             </div>
             <button
@@ -101,7 +107,7 @@ function LineRow({ line }: { line: Line }) {
               onClick={() => cart.remove(target)}
               type="button"
             >
-              <Trash2 aria-hidden="true" size={16} />
+              <IconTrashCan aria-hidden="true" size={16} />
             </button>
           </div>
         </div>
@@ -151,7 +157,7 @@ export function CartView() {
       <EmptyState
         action={<Button href="/shop">Browse the shop</Button>}
         description="Add AEDs, supplies or course materials and they'll show up here."
-        icon={<ShoppingCart aria-hidden="true" size={32} />}
+        icon={<IconBasket1 aria-hidden="true" size={32} />}
         title="Your cart is empty"
       />
     );

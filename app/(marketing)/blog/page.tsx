@@ -1,6 +1,6 @@
 "use cache";
 
-import { CalendarDays } from "lucide-react";
+import { IconCalendarDays } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import Image from "next/image";
@@ -163,7 +163,7 @@ export default async function BlogPage() {
                   ) : null}
                   <div className="p-6">
                     <div className="flex items-center gap-2 text-slate-500 text-sm">
-                      <CalendarDays className="h-4 w-4" />
+                      <IconCalendarDays className="h-4 w-4" />
                       <time dateTime={publishedAt.toISOString()}>
                         {formatPublishedDate(publishedAt)}
                       </time>

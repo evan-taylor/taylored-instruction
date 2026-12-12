@@ -1,20 +1,20 @@
 "use client";
 import {
+  IconArrowInbox,
+  IconArrowUpRight,
+  IconChevronDownMedium,
+  IconChevronTopMedium,
+  IconEmail1,
+  IconMagnifyingGlass,
+  IconMapPin,
+  IconSquareArrowTopRight,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import {
   useConvex,
   useMutation,
   usePaginatedQuery,
   useQuery,
 } from "convex/react";
-import {
-  ArrowUpRight,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  ExternalLink,
-  Mail,
-  MapPin,
-  Search,
-} from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { SessionFiles } from "@/components/admin/session-files";
@@ -142,7 +142,7 @@ export function AssignedSessions() {
                         {shortZone(s.timeZone, s.firstStart)}
                       </div>
                       <div className="flex items-start gap-1 text-slate-500 text-xs">
-                        <MapPin
+                        <IconMapPin
                           aria-hidden="true"
                           className="mt-0.5 h-3 w-3 shrink-0"
                         />
@@ -214,7 +214,7 @@ function SessionLocations({
           return (
             <div className="space-y-2 px-5 py-4 text-sm" key={key}>
               <div className="flex items-start gap-2">
-                <MapPin
+                <IconMapPin
                   aria-hidden="true"
                   className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                 />
@@ -249,7 +249,10 @@ function SessionLocations({
                   rel="noopener noreferrer"
                   target="_blank"
                 >
-                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                  <IconSquareArrowTopRight
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5"
+                  />
                   Join online meeting
                 </a>
               ) : null}
@@ -389,7 +392,7 @@ function RegistrationSummary({ seat }: { seat: Seat }) {
             variant="secondary"
           >
             View registration
-            <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+            <IconArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
           </Button>
         ) : null}
       </div>
@@ -579,9 +582,9 @@ function RosterRow({
             variant="ghost"
           >
             {open ? (
-              <ChevronUp aria-hidden="true" className="h-4 w-4" />
+              <IconChevronTopMedium aria-hidden="true" className="h-4 w-4" />
             ) : (
-              <ChevronDown aria-hidden="true" className="h-4 w-4" />
+              <IconChevronDownMedium aria-hidden="true" className="h-4 w-4" />
             )}
             {open ? "Hide" : "Details"}
           </Button>
@@ -953,7 +956,7 @@ export function InstructorRoster({
         type="button"
         variant="secondary"
       >
-        <Mail aria-hidden="true" className="h-4 w-4" />
+        <IconEmail1 aria-hidden="true" className="h-4 w-4" />
         Email selected ({selected.length})
       </Button>
       <Button
@@ -981,7 +984,7 @@ export function InstructorRoster({
         type="button"
         variant="secondary"
       >
-        <Download aria-hidden="true" className="h-4 w-4" />
+        <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
         {exporting ? "Exporting…" : "Download CSV"}
       </Button>
       {session ? <AgencyRosterExport session={session} /> : null}
@@ -996,7 +999,7 @@ export function InstructorRoster({
           <Field className="w-full sm:max-w-sm" label="Search loaded attendees">
             {(props) => (
               <div className="relative">
-                <Search
+                <IconMagnifyingGlass
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-y-0 left-3 my-auto h-4 w-4 text-slate-400"
                 />

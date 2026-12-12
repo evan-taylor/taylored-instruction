@@ -1,6 +1,9 @@
 "use client";
+import {
+  IconArrowInbox,
+  IconMedal,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useConvex, usePaginatedQuery, useQuery } from "convex/react";
-import { Award, Download } from "lucide-react";
 import { useState } from "react";
 import {
   type CertificateRow,
@@ -149,7 +152,7 @@ export function StudentCertificatesAdmin() {
       <div className="p-5">
         <EmptyState
           description="Certificates appear here after staff upload an agency file on a session’s Certificates tab."
-          icon={<Award aria-hidden="true" className="h-6 w-6" />}
+          icon={<IconMedal aria-hidden="true" className="h-6 w-6" />}
           title="No certificates match"
         />
       </div>
@@ -169,7 +172,7 @@ export function StudentCertificatesAdmin() {
             type="button"
             variant="secondary"
           >
-            <Download aria-hidden="true" className="h-4 w-4" />
+            <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
             {exporting ? "Exporting…" : "Export CSV"}
           </Button>
         }

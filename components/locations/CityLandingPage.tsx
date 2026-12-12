@@ -1,5 +1,8 @@
+import {
+  IconCalendarDays,
+  IconMapPin,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarDays, MapPin } from "lucide-react";
 import Link from "next/link";
 import { ClassPageSection } from "@/components/ClassPageLayout";
 import {
@@ -60,7 +63,7 @@ function SessionRow({ session }: { session: Session }) {
         </h3>
         {first ? (
           <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-            <CalendarDays
+            <IconCalendarDays
               aria-hidden="true"
               className="mt-0.5 size-4 shrink-0 text-slate-400"
             />
@@ -70,7 +73,7 @@ function SessionRow({ session }: { session: Session }) {
           </p>
         ) : null}
         <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-          <MapPin
+          <IconMapPin
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0 text-slate-400"
           />

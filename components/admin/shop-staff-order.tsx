@@ -1,7 +1,10 @@
 "use client";
+import {
+  IconPlusLarge,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type * as React from "react";
@@ -216,7 +219,7 @@ function LineRow({
           size="sm"
           variant="ghost"
         >
-          <Trash2 aria-hidden="true" className="h-4 w-4" />
+          <IconTrashCan aria-hidden="true" className="h-4 w-4" />
         </Button>
       </TD>
     </TR>
@@ -324,7 +327,7 @@ function ItemsCard({
             size="sm"
             variant="secondary"
           >
-            <Plus aria-hidden="true" className="h-4 w-4" />
+            <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
             Add
           </Button>
         </div>

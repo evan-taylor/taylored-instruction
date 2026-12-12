@@ -1,11 +1,16 @@
 "use client";
 import {
+  IconBanknote1,
+  IconCircleBanSign,
+  IconFileText,
+  IconSquareArrowTopRight,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import {
   useAction,
   useMutation,
   usePaginatedQuery,
   useQuery,
 } from "convex/react";
-import { Ban, Banknote, ExternalLink, FileText } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { useOrganizations } from "@/components/registration/catalog";
@@ -365,17 +370,28 @@ function InvoiceActions({
       {closed && !invoice.hostedUrl ? null : (
         <RowMenu label={`More actions for ${invoice.number}`}>
           {invoice.hostedUrl ? (
-            <MenuItem external href={invoice.hostedUrl} icon={ExternalLink}>
+            <MenuItem
+              external
+              href={invoice.hostedUrl}
+              icon={IconSquareArrowTopRight}
+            >
               Open hosted invoice
             </MenuItem>
           ) : null}
           {closed ? null : (
             <>
-              <MenuItem icon={Banknote} onSelect={() => setDialog("record")}>
+              <MenuItem
+                icon={IconBanknote1}
+                onSelect={() => setDialog("record")}
+              >
                 Record payment
               </MenuItem>
               <MenuSeparator />
-              <MenuItem danger icon={Ban} onSelect={() => setDialog("void")}>
+              <MenuItem
+                danger
+                icon={IconCircleBanSign}
+                onSelect={() => setDialog("void")}
+              >
                 Void invoice
               </MenuItem>
             </>
@@ -790,7 +806,7 @@ export function InvoicesPanel({
           ) : null}
         </div>
         <Button onClick={() => setCreating(true)} size="sm" type="button">
-          <FileText aria-hidden="true" className="h-4 w-4" />
+          <IconFileText aria-hidden="true" className="h-4 w-4" />
           Create invoice
         </Button>
       </div>
@@ -805,7 +821,7 @@ export function InvoicesPanel({
               </Button>
             }
             description="Create an unpaid group enrollment, then invoice it with net terms and a hosted pay link."
-            icon={<FileText aria-hidden="true" className="h-8 w-8" />}
+            icon={<IconFileText aria-hidden="true" className="h-8 w-8" />}
             title="No invoices yet"
           />
         }

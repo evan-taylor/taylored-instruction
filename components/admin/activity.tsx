@@ -1,6 +1,6 @@
 "use client";
+import { IconCircleCheck } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type * as React from "react";
@@ -529,7 +529,7 @@ function AttentionPanel({ attention }: { attention: Attention | undefined }) {
     return (
       <EmptyState
         description="No failed emails, payment exceptions, pending refunds, unpaid enrollments, overdue invoices, new group requests, or failed dispute drafts."
-        icon={<CheckCircle2 aria-hidden="true" className="h-8 w-8" />}
+        icon={<IconCircleCheck aria-hidden="true" className="h-8 w-8" />}
         title="All clear"
       />
     );

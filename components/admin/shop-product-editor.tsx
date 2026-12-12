@@ -1,17 +1,17 @@
 "use client";
+import {
+  IconAddImage,
+  IconArrowLeft,
+  IconArrowOutOfBox,
+  IconArrowRight,
+  IconChainLink2,
+  IconCrossMedium,
+  IconFileText,
+  IconPlusLarge,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import {
-  ArrowLeft,
-  ArrowRight,
-  FileText,
-  ImagePlus,
-  Link2,
-  Plus,
-  Trash2,
-  Upload,
-  X,
-} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -548,14 +548,20 @@ function ImagesCard({
                       label={`Move image ${index + 1} earlier`}
                       onClick={() => move(index, index - 1)}
                     >
-                      <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                      <IconArrowLeft
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                      />
                     </IconButton>
                     <IconButton
                       disabled={index === draft.images.length - 1}
                       label={`Move image ${index + 1} later`}
                       onClick={() => move(index, index + 1)}
                     >
-                      <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                      <IconArrowRight
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                      />
                     </IconButton>
                   </div>
                   <IconButton
@@ -563,7 +569,7 @@ function ImagesCard({
                     label={`Remove image ${index + 1}`}
                     onClick={() => remove(index)}
                   >
-                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    <IconTrashCan aria-hidden="true" className="h-3.5 w-3.5" />
                   </IconButton>
                 </div>
               </div>
@@ -595,7 +601,7 @@ function ImagesCard({
               }}
               type="button"
             >
-              <ImagePlus
+              <IconAddImage
                 aria-hidden="true"
                 className="h-6 w-6 text-slate-400"
               />
@@ -859,7 +865,7 @@ function PricingCard({
                   size="sm"
                   variant="ghost"
                 >
-                  <X aria-hidden="true" className="h-4 w-4" />
+                  <IconCrossMedium aria-hidden="true" className="h-4 w-4" />
                   <span className="sm:sr-only">Remove option</span>
                 </Button>
               </div>
@@ -878,7 +884,7 @@ function PricingCard({
             size="sm"
             variant="secondary"
           >
-            <Plus aria-hidden="true" className="h-4 w-4" />
+            <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
             {draft.options.length ? "Add another option" : "Add options"}
           </Button>
         ) : null}
@@ -985,8 +991,8 @@ function FileDelivery({
         <legend className="sr-only">How buyers get the file</legend>
         {(
           [
-            { id: "upload", label: "Upload a file", icon: Upload },
-            { id: "link", label: "Link to a file", icon: Link2 },
+            { id: "upload", label: "Upload a file", icon: IconArrowOutOfBox },
+            { id: "link", label: "Link to a file", icon: IconChainLink2 },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <label
@@ -1013,7 +1019,7 @@ function FileDelivery({
       {draft.fileMode === "upload" ? (
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2 text-sm">
-            <FileText
+            <IconFileText
               aria-hidden="true"
               className="h-4 w-4 shrink-0 text-slate-400"
             />
@@ -1029,7 +1035,7 @@ function FileDelivery({
             size="sm"
             variant="secondary"
           >
-            <Upload aria-hidden="true" className="h-4 w-4" />
+            <IconArrowOutOfBox aria-hidden="true" className="h-4 w-4" />
             {uploadLabel}
           </Button>
           <input

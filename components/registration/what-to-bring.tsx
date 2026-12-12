@@ -1,6 +1,6 @@
 "use client";
+import { IconPackage } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useQuery } from "convex/react";
-import { Package } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -26,7 +26,7 @@ export function WhatToBring({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Package aria-hidden="true" className="h-4 w-4 text-slate-500" />
+          <IconPackage aria-hidden="true" className="h-4 w-4 text-slate-500" />
           What to bring
         </CardTitle>
         <CardDescription>

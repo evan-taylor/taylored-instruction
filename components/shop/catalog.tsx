@@ -1,5 +1,5 @@
+import { IconPackage } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import type { FunctionReturnType } from "convex/server";
-import { Package } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +53,7 @@ function ProductTile({
             />
           ) : (
             <div className="flex h-full items-center justify-center text-slate-300">
-              <Package aria-hidden="true" size={40} />
+              <IconPackage aria-hidden="true" size={40} />
             </div>
           )}
           {product.inStock ? null : (

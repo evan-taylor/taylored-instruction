@@ -1,34 +1,34 @@
 "use client";
 
 import {
-  BookOpen,
-  CalendarDays,
-  ChevronDown,
-  ClipboardList,
-  CreditCard,
-  GraduationCap,
-  LayoutDashboard,
-  LogIn,
-  LogOut,
-  Ticket,
-  UserRound,
-} from "lucide-react";
+  IconArrowBoxLeft,
+  IconArrowBoxRight,
+  IconBook,
+  IconCalendarDays,
+  IconChevronDownMedium,
+  IconClipboard,
+  IconCreditCard1,
+  IconGraduateCap,
+  IconLayoutDashboard,
+  IconTicket,
+  IconUser,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useRouter } from "next/navigation";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { isAdminEmail } from "@/lib/admin";
 import { workspaceLinks } from "@/lib/workspace-navigation";
 import { useHeaderAccount } from "./header-account";
 
-const ICONS: Record<string, typeof LogOut> = {
-  "/admin": LayoutDashboard,
-  "/admin/sessions": CalendarDays,
-  "/instructor/sessions": ClipboardList,
-  "/instructor/shop": CreditCard,
-  "https://docs.tayloredinstruction.com/": BookOpen,
-  "/registrations": Ticket,
-  "/my-account": UserRound,
-  "/alignment": GraduationCap,
-  "/login": LogIn,
+const ICONS: Record<string, typeof IconArrowBoxLeft> = {
+  "/admin": IconLayoutDashboard,
+  "/admin/sessions": IconCalendarDays,
+  "/instructor/sessions": IconClipboard,
+  "/instructor/shop": IconCreditCard1,
+  "https://docs.tayloredinstruction.com/": IconBook,
+  "/registrations": IconTicket,
+  "/my-account": IconUser,
+  "/alignment": IconGraduateCap,
+  "/login": IconArrowBoxRight,
 };
 
 function triggerLabel(signedIn: boolean, staff: boolean) {
@@ -64,7 +64,7 @@ export function WorkspaceMenu({ onOpen }: { onOpen?: () => void }) {
             signedIn,
             signedIn && (isInstructor || admin || isAligned)
           )}
-          <ChevronDown
+          <IconChevronDownMedium
             aria-hidden="true"
             className="ml-1 transition-transform duration-200 group-data-[state=open]:rotate-180"
             size={12}
@@ -94,7 +94,7 @@ export function WorkspaceMenu({ onOpen }: { onOpen?: () => void }) {
         <>
           <MenuSeparator />
           <MenuItem
-            icon={LogOut}
+            icon={IconArrowBoxLeft}
             onSelect={async () => {
               await signOut();
               router.push("/");

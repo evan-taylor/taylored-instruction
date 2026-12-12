@@ -1,6 +1,11 @@
 "use client";
+import {
+  IconArrowInbox,
+  IconCalendarClock4,
+  IconExclamationTriangle,
+  IconPlusLarge,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useQuery } from "convex/react";
-import { AlertTriangle, CalendarClock, Download, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
@@ -336,11 +341,11 @@ export function CertificationsAdmin() {
               size="sm"
               variant="secondary"
             >
-              <Download aria-hidden="true" className="h-4 w-4" />
+              <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
               Export CSV
             </Button>
             <Button onClick={() => setAdding(true)} size="sm">
-              <Plus aria-hidden="true" className="h-4 w-4" />
+              <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
               Add for instructor
             </Button>
           </>
@@ -351,7 +356,9 @@ export function CertificationsAdmin() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           hint="Not yet renewed"
-          icon={<AlertTriangle aria-hidden="true" className="h-5 w-5" />}
+          icon={
+            <IconExclamationTriangle aria-hidden="true" className="h-5 w-5" />
+          }
           label="Expired"
           tone={counts.expired ? "danger" : "neutral"}
           value={counts.expired}
@@ -359,7 +366,7 @@ export function CertificationsAdmin() {
         {([30, 60, 90] as const).map((days) => (
           <StatTile
             hint={`Expiring in the next ${days} days`}
-            icon={<CalendarClock aria-hidden="true" className="h-5 w-5" />}
+            icon={<IconCalendarClock4 aria-hidden="true" className="h-5 w-5" />}
             key={days}
             label={`Within ${days} days`}
             tone={days === 30 && counts.within30 ? "warning" : "neutral"}

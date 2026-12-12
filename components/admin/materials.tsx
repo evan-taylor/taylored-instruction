@@ -1,6 +1,6 @@
 "use client";
+import { IconChecklist } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, usePaginatedQuery } from "convex/react";
-import { ListChecks } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { errorText } from "@/components/registration/errors";
@@ -185,7 +185,7 @@ function MaterialRow({
           </Button>
           {keycode ? (
             <RowMenu label={`More actions for ${material.title}`}>
-              <MenuItem icon={ListChecks} onSelect={onInventory}>
+              <MenuItem icon={IconChecklist} onSelect={onInventory}>
                 {inventoryOpen ? "Hide code inventory" : "View code inventory"}
               </MenuItem>
             </RowMenu>

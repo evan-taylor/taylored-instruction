@@ -1,5 +1,8 @@
 "use client";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  IconChevronLeftMedium,
+  IconChevronRightMedium,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -125,13 +128,13 @@ export function SessionCalendar({ sessions }: { sessions: CalendarSession[] }) {
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <NavButton label="Previous month" onClick={() => setOffset(offset - 1)}>
-          <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+          <IconChevronLeftMedium aria-hidden="true" className="h-4 w-4" />
         </NavButton>
         <h2 className="font-semibold text-base text-slate-900">
           {month.toLocaleString("en-US", { month: "long", year: "numeric" })}
         </h2>
         <NavButton label="Next month" onClick={() => setOffset(offset + 1)}>
-          <ChevronRight aria-hidden="true" className="h-4 w-4" />
+          <IconChevronRightMedium aria-hidden="true" className="h-4 w-4" />
         </NavButton>
       </div>
       <div className="grid grid-cols-7 border-slate-200 border-t bg-slate-50 text-center">

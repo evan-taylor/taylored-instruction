@@ -1,5 +1,5 @@
 "use client";
-import { CircleCheck } from "lucide-react";
+import { IconCircleCheck } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import { cart } from "@/lib/shop-cart";
@@ -11,11 +11,10 @@ export function OrderComplete() {
   }, []);
   return (
     <div className="mx-auto max-w-xl text-center">
-      <CircleCheck
+      <IconCircleCheck
         aria-hidden="true"
         className="mx-auto mb-5 text-emerald-600"
         size={48}
-        strokeWidth={1.5}
       />
       <h1 className="mb-3 font-semibold text-3xl text-slate-900 tracking-tight">
         Thanks for your order

@@ -1,7 +1,7 @@
 "use client";
+import { IconArrowInbox } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Download } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { formatDateTime } from "@/components/registration/format";
@@ -327,7 +327,7 @@ export function ShopProfit() {
             size="sm"
             variant="secondary"
           >
-            <Download aria-hidden="true" className="h-4 w-4" />
+            <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
             Export CSV
           </Button>
         }

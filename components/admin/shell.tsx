@@ -1,29 +1,29 @@
 "use client";
+import {
+  IconArrowBoxLeft,
+  IconBarsThree,
+  IconBell,
+  IconBook,
+  IconBuildings,
+  IconCalendarDays,
+  IconChart3,
+  IconCrossMedium,
+  IconGraduateCap,
+  IconKey2,
+  IconLayoutDashboard,
+  IconMedal,
+  IconPackage,
+  IconReceiptBill,
+  IconRobot,
+  IconSquareArrowTopRight,
+  IconStore1,
+  IconSubscriptionTick2,
+  IconTicket,
+  IconUserDuo,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { Sheet, VisuallyHidden } from "@silk-hq/components";
 import { useQuery } from "convex/react";
-import {
-  Award,
-  BadgeCheck,
-  Bell,
-  BookOpen,
-  Bot,
-  Building2,
-  CalendarDays,
-  ChartColumn,
-  ExternalLink,
-  GraduationCap,
-  KeyRound,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Package,
-  Receipt,
-  Ticket,
-  Users,
-  Warehouse,
-  X,
-} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -48,19 +48,27 @@ type NavItem = {
 const NAV: { group?: string; items: NavItem[] }[] = [
   {
     items: [
-      { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-      { label: "Sessions", href: "/admin/sessions", icon: CalendarDays },
-      { label: "Registrations", href: "/admin/registrations", icon: Users },
+      { label: "Dashboard", href: "/admin", icon: IconLayoutDashboard },
+      { label: "Sessions", href: "/admin/sessions", icon: IconCalendarDays },
+      {
+        label: "Registrations",
+        href: "/admin/registrations",
+        icon: IconUserDuo,
+      },
       {
         label: "Student certificates",
         href: "/admin/student-certificates",
-        icon: Award,
+        icon: IconMedal,
       },
-      { label: "Groups & invoices", href: "/admin/groups", icon: Building2 },
+      {
+        label: "Groups & invoices",
+        href: "/admin/groups",
+        icon: IconBuildings,
+      },
       {
         label: "Activity & attention",
         href: "/admin/registration-activity",
-        icon: Bell,
+        icon: IconBell,
         badge: "attention",
       },
     ],
@@ -68,39 +76,49 @@ const NAV: { group?: string; items: NavItem[] }[] = [
   {
     group: "Shop",
     items: [
-      { label: "Orders", href: "/admin/shop/orders", icon: Receipt },
-      { label: "Products", href: "/admin/shop", icon: Package },
-      { label: "Inventory", href: "/admin/shop/inventory", icon: Warehouse },
-      { label: "Profit", href: "/admin/shop/profit", icon: ChartColumn },
+      { label: "Orders", href: "/admin/shop/orders", icon: IconReceiptBill },
+      { label: "Products", href: "/admin/shop", icon: IconPackage },
+      { label: "Inventory", href: "/admin/shop/inventory", icon: IconStore1 },
+      { label: "Profit", href: "/admin/shop/profit", icon: IconChart3 },
     ],
   },
   {
     group: "Setup",
     items: [
-      { label: "Instructors", href: "/admin/instructors", icon: GraduationCap },
+      {
+        label: "Instructors",
+        href: "/admin/instructors",
+        icon: IconGraduateCap,
+      },
       {
         label: "Certifications",
         href: "/admin/certifications",
-        icon: BadgeCheck,
+        icon: IconSubscriptionTick2,
       },
       {
         label: "Materials & keycodes",
         href: "/admin/materials",
-        icon: KeyRound,
+        icon: IconKey2,
       },
-      { label: "Coupons", href: "/admin/coupons", icon: Ticket },
-      { label: "Course templates", href: "/admin/courses", icon: BookOpen },
+      { label: "Coupons", href: "/admin/coupons", icon: IconTicket },
+      { label: "Course templates", href: "/admin/courses", icon: IconBook },
     ],
   },
   {
     group: "Tools",
-    items: [{ label: "Agent access", href: "/admin/agent-access", icon: Bot }],
+    items: [
+      { label: "Agent access", href: "/admin/agent-access", icon: IconRobot },
+    ],
   },
 ];
 /** Links out of the admin workspace, kept apart from the page navigation. */
 const SECONDARY: NavItem[] = [
-  { label: "Instructor workspace", href: "/instructor/sessions", icon: Users },
-  { label: "View site", href: "/", icon: ExternalLink },
+  {
+    label: "Instructor workspace",
+    href: "/instructor/sessions",
+    icon: IconUserDuo,
+  },
+  { label: "View site", href: "/", icon: IconSquareArrowTopRight },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -244,7 +262,7 @@ function AccountRow({ email }: { email: string | null }) {
         title="Sign out"
         type="button"
       >
-        <LogOut aria-hidden="true" className="h-4 w-4" />
+        <IconArrowBoxLeft aria-hidden="true" className="h-4 w-4" />
       </button>
     </div>
   );
@@ -331,7 +349,7 @@ function MobileDrawer({
                 aria-label="Close navigation"
                 className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40"
               >
-                <X aria-hidden="true" className="h-5 w-5" />
+                <IconCrossMedium aria-hidden="true" className="h-5 w-5" />
               </Sheet.Trigger>
             </div>
             <SidebarContent
@@ -486,7 +504,7 @@ function Workspace({
             onClick={() => setDrawer(true)}
             type="button"
           >
-            <Menu aria-hidden="true" className="h-5 w-5" />
+            <IconBarsThree aria-hidden="true" className="h-5 w-5" />
           </button>
         </header>
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">

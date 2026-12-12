@@ -1,6 +1,6 @@
 "use client";
+import { IconRobot } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, useQuery } from "convex/react";
-import { Bot } from "lucide-react";
 import { useState } from "react";
 import { errorText } from "@/components/registration/errors";
 import { formatDate } from "@/components/registration/format";
@@ -181,7 +181,7 @@ function TokenTable({
     return (
       <EmptyState
         description="Create a token above and paste it into your MCP client."
-        icon={<Bot aria-hidden className="size-8" />}
+        icon={<IconRobot aria-hidden className="size-8" />}
         title="No active agent tokens"
       />
     );

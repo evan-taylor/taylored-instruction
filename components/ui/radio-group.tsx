@@ -1,7 +1,6 @@
 "use client";
 
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
-import { Circle } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";
@@ -37,7 +36,7 @@ const RadioGroupItem = ({
     {...props}
   >
     <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
-      <Circle className="h-3.5 w-3.5 fill-primary" />
+      <span className="h-3 w-3 rounded-full bg-primary" />
     </RadioGroupPrimitive.Indicator>
   </RadioGroupPrimitive.Item>
 );

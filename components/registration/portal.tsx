@@ -1,15 +1,15 @@
 "use client";
-import { useAction, useConvexAuth, useQuery } from "convex/react";
 import {
-  CalendarDays,
-  Download,
-  ExternalLink,
-  FileText,
-  KeyRound,
-  Link2,
-  MapPin,
-  Package,
-} from "lucide-react";
+  IconArrowInbox,
+  IconCalendarDays,
+  IconChainLink2,
+  IconFileText,
+  IconKey2,
+  IconMapPin,
+  IconPackage,
+  IconSquareArrowTopRight,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import { useAction, useConvexAuth, useQuery } from "convex/react";
 import {
   type FormEvent,
   type ReactNode,
@@ -201,10 +201,10 @@ function MaterialList({
 }
 
 const KIND_ICON = {
-  pdf: FileText,
-  link: Link2,
-  keycode: KeyRound,
-  physical: Package,
+  pdf: IconFileText,
+  link: IconChainLink2,
+  keycode: IconKey2,
+  physical: IconPackage,
 } as const;
 const KIND_LABEL = {
   pdf: "PDF download",
@@ -298,7 +298,7 @@ function MaterialRow({
 }) {
   const [busy, setBusy] = useState(false);
   const kind = materialKind(material.kind);
-  const Icon = kind ? KIND_ICON[kind] : FileText;
+  const Icon = kind ? KIND_ICON[kind] : IconFileText;
   const { code, steps } = parseInstructions(material.instructions ?? "", kind);
   const physical = kind === "physical";
   const canceled = material.state === "canceled";
@@ -385,7 +385,10 @@ function MaterialRow({
             type="button"
             variant={code ? "secondary" : "primary"}
           >
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+            <IconSquareArrowTopRight
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+            />
             {busy ? "Opening…" : openLabel(kind)}
           </Button>
         ) : null}
@@ -408,14 +411,14 @@ function MeetingRow({
   return (
     <li className="space-y-1 py-2 text-sm">
       <p className="flex items-start gap-2 text-slate-900">
-        <CalendarDays
+        <IconCalendarDays
           aria-hidden="true"
           className="mt-0.5 h-4 w-4 shrink-0 text-primary"
         />
         {when} {timeZone ? shortZone(timeZone, meeting.start) : ""}
       </p>
       <p className="flex items-start gap-2 text-slate-600">
-        <MapPin
+        <IconMapPin
           aria-hidden="true"
           className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
         />
@@ -433,7 +436,7 @@ function MeetingRow({
           rel="noopener noreferrer"
           target="_blank"
         >
-          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          <IconSquareArrowTopRight aria-hidden="true" className="h-3.5 w-3.5" />
           Join online
         </a>
       ) : null}
@@ -556,7 +559,7 @@ function RegistrationCard({
               className="mt-2 inline-flex items-center gap-1.5 font-medium text-primary text-sm underline-offset-2 hover:underline"
               href={`/api/registration/portal?calendar=${encodeURIComponent(row.id)}`}
             >
-              <Download aria-hidden="true" className="h-4 w-4" />
+              <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
               Download calendar
             </a>
           </section>

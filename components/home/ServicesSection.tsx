@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { IconArrowRight } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Link from "next/link";
 import type { SiteLink } from "@/lib/service-links";
 
@@ -103,7 +103,7 @@ export const ServicesSection = () => (
                 target={external ? "_blank" : undefined}
               >
                 {service.cta}
-                <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                <IconArrowRight aria-hidden="true" className="h-4 w-4" />
               </Link>
             </article>
           );

@@ -1,5 +1,5 @@
 "use client";
-import { ShoppingCart } from "lucide-react";
+import { IconBasket1 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Link from "next/link";
 import { useCart } from "@/lib/shop-cart";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,7 @@ export function CartLink({
       href="/shop/cart"
       onClick={onClick}
     >
-      <ShoppingCart aria-hidden="true" size={22} />
+      <IconBasket1 aria-hidden="true" size={22} />
       <span className="absolute top-1 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 font-semibold text-[11px] text-white tabular-nums">
         {count > 99 ? "99+" : count}
       </span>

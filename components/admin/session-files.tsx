@@ -1,6 +1,11 @@
 "use client";
+import {
+  IconArrowInbox,
+  IconArrowOutOfBox,
+  IconFileText,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, usePaginatedQuery } from "convex/react";
-import { Download, FileText, Trash2, Upload } from "lucide-react";
 import type React from "react";
 import { useId, useRef, useState } from "react";
 import { errorText } from "@/components/registration/errors";
@@ -125,7 +130,7 @@ export function SessionFiles({
     list = (
       <EmptyState
         description="Files you upload here are visible to administrators and this session’s instructors."
-        icon={<FileText aria-hidden="true" className="h-6 w-6" />}
+        icon={<IconFileText aria-hidden="true" className="h-6 w-6" />}
         title="No files yet"
       />
     );
@@ -148,7 +153,7 @@ export function SessionFiles({
               <TR key={file._id}>
                 <TD>
                   <div className="flex items-center gap-2">
-                    <FileText
+                    <IconFileText
                       aria-hidden="true"
                       className="h-4 w-4 shrink-0 text-slate-400"
                     />
@@ -181,14 +186,17 @@ export function SessionFiles({
                         target="_blank"
                         variant="secondary"
                       >
-                        <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                        <IconArrowInbox
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5"
+                        />
                         Download
                       </Button>
                     ) : null}
                     <RowMenu label={`More actions for ${file.name}`}>
                       <MenuItem
                         danger
-                        icon={Trash2}
+                        icon={IconTrashCan}
                         onSelect={() => setRemoving(file)}
                       >
                         Delete file
@@ -241,7 +249,10 @@ export function SessionFiles({
             }}
             type="button"
           >
-            <Upload aria-hidden="true" className="h-6 w-6 text-slate-400" />
+            <IconArrowOutOfBox
+              aria-hidden="true"
+              className="h-6 w-6 text-slate-400"
+            />
             <span className="font-medium text-slate-900">
               {progress ?? "Drop files here or click to choose"}
             </span>

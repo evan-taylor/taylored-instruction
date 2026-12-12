@@ -1,6 +1,11 @@
 "use cache";
 
-import { Clock, Mail, MapPin, Phone } from "lucide-react";
+import {
+  IconClock,
+  IconEmail1,
+  IconMapPin,
+  IconTelephone,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { cacheLife } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
@@ -145,7 +150,7 @@ export default async function ContactPage() {
 
                 <div className="space-y-3 text-left text-text-light">
                   <p className="flex items-center justify-center">
-                    <Phone className="mr-2 text-primary" />
+                    <IconTelephone className="mr-2 text-primary" />
                     <a
                       className="hover:text-primary"
                       href={BUSINESS.phone.href}
@@ -154,7 +159,7 @@ export default async function ContactPage() {
                     </a>
                   </p>
                   <p className="flex items-center justify-center">
-                    <Mail className="mr-2 text-primary" />
+                    <IconEmail1 className="mr-2 text-primary" />
                     <a
                       className="break-all hover:text-primary"
                       href={`mailto:${BUSINESS.email}`}
@@ -163,7 +168,7 @@ export default async function ContactPage() {
                     </a>
                   </p>
                   <p className="flex items-center justify-center">
-                    <MapPin className="mr-2 shrink-0 text-primary" />
+                    <IconMapPin className="mr-2 shrink-0 text-primary" />
                     <a
                       className="hover:text-primary"
                       href={BUSINESS.googleBusinessProfileUrl}
@@ -174,7 +179,7 @@ export default async function ContactPage() {
                     </a>
                   </p>
                   <p className="flex items-center justify-center">
-                    <Clock className="mr-2 shrink-0 text-primary" />
+                    <IconClock className="mr-2 shrink-0 text-primary" />
                     {BUSINESS.hours.display}
                   </p>
                 </div>

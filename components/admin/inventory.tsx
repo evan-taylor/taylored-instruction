@@ -1,18 +1,18 @@
 "use client";
 import {
+  IconArrowInbox,
+  IconChainLink2,
+  IconHistory,
+  IconPackageAdd,
+  IconSettingsSliderHor,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import {
   useConvex,
   useMutation,
   usePaginatedQuery,
   useQuery,
 } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import {
-  Download,
-  History,
-  Link2,
-  PackagePlus,
-  SlidersHorizontal,
-} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { errorText } from "@/components/registration/errors";
@@ -185,7 +185,7 @@ export function Inventory() {
               size="sm"
               variant="secondary"
             >
-              <Download aria-hidden="true" className="h-4 w-4" />
+              <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
               Export stock
             </Button>
             <Button
@@ -194,7 +194,7 @@ export function Inventory() {
               size="sm"
               variant="secondary"
             >
-              <Download aria-hidden="true" className="h-4 w-4" />
+              <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
               {exporting ? "Exporting…" : "Export movements"}
             </Button>
           </>
@@ -351,18 +351,21 @@ function ItemsCard({
                   <TD className="text-right">
                     <RowMenu label={`Actions for ${item.title}`}>
                       <MenuItem
-                        icon={PackagePlus}
+                        icon={IconPackageAdd}
                         onSelect={() => onAdjust(item)}
                       >
                         Record a change
                       </MenuItem>
                       <MenuItem
-                        icon={SlidersHorizontal}
+                        icon={IconSettingsSliderHor}
                         onSelect={() => onAlert(item)}
                       >
                         Low-stock alert
                       </MenuItem>
-                      <MenuItem icon={History} onSelect={() => onHistory(item)}>
+                      <MenuItem
+                        icon={IconHistory}
+                        onSelect={() => onHistory(item)}
+                      >
                         View history
                       </MenuItem>
                     </RowMenu>
@@ -432,7 +435,7 @@ function MaterialsCard({
               size="sm"
               variant={material.linked ? "secondary" : "primary"}
             >
-              <Link2 aria-hidden="true" className="h-4 w-4" />
+              <IconChainLink2 aria-hidden="true" className="h-4 w-4" />
               {material.linked ? "Change link" : "Set up inventory"}
             </Button>
           </div>

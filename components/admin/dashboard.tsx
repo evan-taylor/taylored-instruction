@@ -1,14 +1,14 @@
 "use client";
-import { useQuery } from "convex/react";
 import {
-  AlertTriangle,
-  ArrowRight,
-  Banknote,
-  CalendarDays,
-  CheckCircle2,
-  FileText,
-  Users,
-} from "lucide-react";
+  IconArrowRight,
+  IconBanknote1,
+  IconCalendarDays,
+  IconCircleCheck,
+  IconExclamationTriangle,
+  IconFileText,
+  IconUserDuo,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useCertificationToday } from "@/components/certifications/certifications";
 import {
@@ -64,7 +64,7 @@ function AttentionRow({
           <Badge tone={tone}>{count}</Badge>
           {label}
         </span>
-        <ArrowRight aria-hidden="true" className="h-4 w-4 text-slate-400" />
+        <IconArrowRight aria-hidden="true" className="h-4 w-4 text-slate-400" />
       </Link>
     </li>
   );
@@ -183,7 +183,7 @@ export function AdminDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           hint={`${pluralize(summary.seatsSold, "seat")} across ${pluralize(summary.ordersSettled, "order")} in ${summary.windowDays} days`}
-          icon={<Banknote aria-hidden="true" className="h-5 w-5" />}
+          icon={<IconBanknote1 aria-hidden="true" className="h-5 w-5" />}
           label="Payments, incl. tax"
           tone="primary"
           value={formatMoney(summary.revenue)}
@@ -194,13 +194,13 @@ export function AdminDashboard() {
               ? `${summary.seatsReserved} of ${summary.seatsCapacity} seats reserved`
               : "No open sessions scheduled"
           }
-          icon={<CalendarDays aria-hidden="true" className="h-5 w-5" />}
+          icon={<IconCalendarDays aria-hidden="true" className="h-5 w-5" />}
           label="Upcoming sessions"
           value={summary.upcomingSessions}
         />
         <StatTile
           hint={pluralize(summary.unpaidOrders, "enrollment")}
-          icon={<Users aria-hidden="true" className="h-5 w-5" />}
+          icon={<IconUserDuo aria-hidden="true" className="h-5 w-5" />}
           label="Awaiting payment"
           tone={summary.unpaidOrders ? "warning" : "neutral"}
           value={formatMoney(summary.unpaidTotal)}
@@ -211,7 +211,7 @@ export function AdminDashboard() {
               ? `${pluralize(summary.overdueInvoices, "invoice")} overdue`
               : pluralize(summary.openInvoices, "open invoice")
           }
-          icon={<FileText aria-hidden="true" className="h-5 w-5" />}
+          icon={<IconFileText aria-hidden="true" className="h-5 w-5" />}
           label="Open invoices"
           tone={summary.overdueInvoices ? "danger" : "neutral"}
           value={formatMoney(summary.openInvoiceTotal)}
@@ -309,7 +309,7 @@ export function AdminDashboard() {
           <CardContent className="p-2">
             {attentionTotal === 0 ? (
               <div className="flex items-center gap-3 px-3 py-6 text-emerald-700 text-sm">
-                <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
+                <IconCircleCheck aria-hidden="true" className="h-5 w-5" />
                 All clear. Nothing is waiting on you.
               </div>
             ) : (
@@ -358,7 +358,7 @@ export function AdminDashboard() {
             {summary.lowStock.length + summary.lowInventory.length ? (
               <div className="mt-2 border-slate-100 border-t px-3 pt-3">
                 <p className="mb-1 flex items-center gap-1.5 font-medium text-slate-600 text-xs">
-                  <AlertTriangle
+                  <IconExclamationTriangle
                     aria-hidden="true"
                     className="h-3.5 w-3.5 text-amber-600"
                   />

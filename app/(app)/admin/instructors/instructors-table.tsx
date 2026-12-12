@@ -1,6 +1,12 @@
 "use client";
 
-import { ClipboardList, Search, Trash2, Unlink, UserMinus } from "lucide-react";
+import {
+  IconBrokenChainLink2,
+  IconClipboard,
+  IconMagnifyingGlass,
+  IconPeopleRemove2,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
@@ -91,7 +97,7 @@ export function InstructorsTable({
           <label className="sr-only" htmlFor="instructor-search">
             Search instructors by name or email
           </label>
-          <Search
+          <IconMagnifyingGlass
             aria-hidden="true"
             className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-slate-400"
           />
@@ -243,7 +249,7 @@ function MoreActions({
     <RowMenu label={`More actions for ${email}`}>
       {profile.alignment || ownsSessions ? (
         <MenuItem
-          icon={ClipboardList}
+          icon={IconClipboard}
           onSelect={() => onShowSessions(profile.userId)}
         >
           Independent sessions
@@ -252,7 +258,7 @@ function MoreActions({
       {profile.alignment ? (
         <MenuItem
           danger
-          icon={Unlink}
+          icon={IconBrokenChainLink2}
           onSelect={() => onSetAlignment(profile, false)}
         >
           Remove alignment
@@ -261,7 +267,7 @@ function MoreActions({
       {profile.isInstructor ? (
         <MenuItem
           danger
-          icon={UserMinus}
+          icon={IconPeopleRemove2}
           onSelect={() => onToggleStatus(profile.id, profile.userId, true)}
         >
           Stop teaching for us
@@ -270,7 +276,7 @@ function MoreActions({
       {profile.isInstructor || profile.alignment || ownsSessions ? null : (
         <MenuItem
           danger
-          icon={Trash2}
+          icon={IconTrashCan}
           onSelect={() => onRejectUser(profile.id, profile.userEmail)}
         >
           Reject and delete account

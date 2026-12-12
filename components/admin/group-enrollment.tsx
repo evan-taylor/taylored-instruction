@@ -1,6 +1,9 @@
 "use client";
+import {
+  IconCircleCheck,
+  IconExclamationTriangle,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useMutation } from "convex/react";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -977,7 +980,7 @@ function ResultPanel({
   return (
     <Card>
       <CardContent className="space-y-4 py-8 text-center">
-        <CheckCircle2
+        <IconCircleCheck
           aria-hidden="true"
           className="mx-auto h-10 w-10 text-emerald-600"
         />
@@ -1738,7 +1741,7 @@ export function GroupEnrollment({ prefill }: { prefill?: EnrollmentPrefill }) {
       {w.step === "review" && w.overbook ? (
         <Notice tone="warning">
           <span className="flex items-center gap-2">
-            <AlertTriangle aria-hidden="true" className="h-4 w-4" />
+            <IconExclamationTriangle aria-hidden="true" className="h-4 w-4" />
             This enrollment exceeds the session capacity. The overbook is
             recorded with your reason.
           </span>

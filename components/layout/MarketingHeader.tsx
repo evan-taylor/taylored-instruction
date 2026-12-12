@@ -1,6 +1,10 @@
 "use client";
 
-import { ChevronDown, Menu, X } from "lucide-react";
+import {
+  IconBarsThree,
+  IconChevronDownMedium,
+  IconCrossMedium,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -225,7 +229,11 @@ export const MarketingHeader = () => {
               ref={menuButtonRef}
               type="button"
             >
-              {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
+              {isMenuOpen ? (
+                <IconCrossMedium size={24} />
+              ) : (
+                <IconBarsThree size={24} />
+              )}
             </button>
           </div>
         </div>
@@ -351,7 +359,7 @@ const NavMenu = ({
           type="button"
         >
           {link.label}
-          <ChevronDown
+          <IconChevronDownMedium
             className={`ml-1 transition-transform duration-200 ${activeDropdown === link.label ? "rotate-180" : ""}`}
             size={12}
           />
@@ -467,7 +475,7 @@ const MobileNavMenu = ({
             type="button"
           >
             <span>{link.label}</span>
-            <ChevronDown
+            <IconChevronDownMedium
               className={`ml-1 h-3 w-3 transition-transform duration-200 ${openMobileDropdown === link.label ? "rotate-180" : ""}`}
             />
           </button>
