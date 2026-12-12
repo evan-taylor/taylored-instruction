@@ -30,6 +30,12 @@ import {
 } from "@/shared/registration/class-interest";
 
 type Interest = Doc<"registrationClassInterest">;
+const STATUS_LABELS: Record<InterestStatus, string> = {
+  new: "New",
+  contacted: "Contacted",
+  scheduled: "Scheduled",
+  closed: "Closed",
+};
 
 function useInterest(status?: InterestStatus) {
   const {
@@ -155,13 +161,13 @@ function InterestModal({
           {(p) => (
             <Select
               {...p}
-              className="capitalize sm:w-56"
+              className="sm:w-56"
               onChange={(e) => setStatus(e.target.value as InterestStatus)}
               value={status}
             >
               {INTEREST_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {STATUS_LABELS[s]}
                 </option>
               ))}
             </Select>
@@ -259,14 +265,14 @@ export function ClassInterestPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <Select
             aria-label="Filter class requests by status"
-            className="w-44 capitalize"
+            className="w-44"
             onChange={(e) => setStatus(e.target.value as InterestStatus | "")}
             value={status}
           >
             <option value="">All statuses</option>
             {INTEREST_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {STATUS_LABELS[s]}
               </option>
             ))}
           </Select>
@@ -468,7 +474,6 @@ export function ClassInterestDialog({
   const copy = promptCopy(prompt?.count ?? 0, prompt?.courseTitle ?? "");
   return (
     <Modal
-      description={sent === null ? copy.detail : undefined}
       footer={
         sent === null ? (
           <>
@@ -499,7 +504,13 @@ export function ClassInterestDialog({
       title={sent === null ? copy.question : "Emails queued"}
     >
       {sent === null ? (
-        <ResultNotice message={error} />
+        <div className="space-y-3 text-slate-700 text-sm">
+          <p>{copy.detail}</p>
+          <p className="text-slate-500">
+            They asked for {pluralize(prompt?.people ?? 0, "seat")} in total.
+          </p>
+          <ResultNotice message={error} />
+        </div>
       ) : (
         <p className="text-slate-700 text-sm">
           Emailed {pluralize(sent, "person", "people")} that this class is open.
