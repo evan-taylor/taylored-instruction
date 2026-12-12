@@ -430,6 +430,94 @@ export const restock = internalMutation({
     return null;
   },
 });
+/** Takes a code out of circulation for good, whatever state it was in. */
+async function retireCode(ctx: MutationCtx, code: Doc<"registrationCodes">) {
+  if (code.state === "retired") {
+    return;
+  }
+  await ctx.db.patch(code._id, { state: "retired", entitlementId: undefined });
+  const material = await ctx.db.get(code.materialId);
+  if (material) {
+    await ctx.db.patch(material._id, {
+      assignedCount:
+        code.state === "assigned"
+          ? Math.max(0, (material.assignedCount ?? 0) - 1)
+          : material.assignedCount,
+      availableCount:
+        code.state === "available"
+          ? Math.max(0, (material.availableCount ?? 0) - 1)
+          : material.availableCount,
+      retiredCount: (material.retiredCount ?? 0) + 1,
+    });
+  }
+}
+/**
+ * Every entitlement carrying a code, following transfers: a transfer copies a
+ * delivered code onto the new seat while the code still names the old one.
+ */
+async function codeHolders(
+  ctx: MutationCtx,
+  code: Doc<"registrationCodes">,
+  seatId: Id<"registrationSeats">,
+  depth = 0
+): Promise<
+  {
+    entitlement: Doc<"registrationEntitlements">;
+    seat: Doc<"registrationSeats">;
+  }[]
+> {
+  const seat = await ctx.db.get(seatId);
+  if (!seat || depth > 20) {
+    return [];
+  }
+  const held = await ctx.db
+    .query("registrationEntitlements")
+    .withIndex("by_seatId_and_materialId", (q) =>
+      q.eq("seatId", seat._id).eq("materialId", code.materialId)
+    )
+    .take(BATCH);
+  const here = held
+    .filter((entitlement) => entitlement.codeId === code._id)
+    .map((entitlement) => ({ entitlement, seat }));
+  if (seat.state !== "transferred") {
+    return here;
+  }
+  const transfer = await ctx.db
+    .query("registrationTransfers")
+    .withIndex("by_from", (q) => q.eq("from", seat._id))
+    .first();
+  return transfer
+    ? [...here, ...(await codeHolders(ctx, code, transfer.to, depth + 1))]
+    : here;
+}
+/** Retires a delivered code only when the seat now holding it was canceled. */
+async function retireCanceledSeatCode(
+  ctx: MutationCtx,
+  code: Doc<"registrationCodes">
+) {
+  const origin = code.entitlementId
+    ? await ctx.db.get(code.entitlementId)
+    : null;
+  const holders = origin ? await codeHolders(ctx, code, origin.seatId) : [];
+  const [current] = holders.slice(-1);
+  const seat =
+    current?.seat ?? (origin ? await ctx.db.get(origin.seatId) : null);
+  if (seat?.state !== "canceled") {
+    throw new ConvexError(
+      "Assigned codes can be retired only when their seat is canceled"
+    );
+  }
+  await retireCode(ctx, code);
+  await Promise.all(
+    holders.map(({ entitlement }) =>
+      ctx.db.patch(entitlement._id, {
+        state: "canceled",
+        codeId: undefined,
+        url: undefined,
+      })
+    )
+  );
+}
 export const manageCode = mutation({
   args: {
     codeId: v.id("registrationCodes"),
@@ -443,10 +531,11 @@ export const manageCode = mutation({
       throw new ConvexError("Reason required");
     }
     const code = await ctx.db.get(args.codeId);
-    if (code?.state !== "available") {
+    if (!args.entitlementId && code?.state === "assigned") {
+      await retireCanceledSeatCode(ctx, code);
+    } else if (code?.state !== "available") {
       throw new ConvexError("Only unused codes can be assigned or retired");
-    }
-    if (args.entitlementId) {
+    } else if (args.entitlementId) {
       await assignCode(
         ctx,
         args.entitlementId,
@@ -455,14 +544,7 @@ export const manageCode = mutation({
         args.reason
       );
     } else {
-      await ctx.db.patch(code._id, { state: "retired" });
-      const material = await ctx.db.get(code.materialId);
-      if (material) {
-        await ctx.db.patch(material._id, {
-          availableCount: Math.max(0, (material.availableCount ?? 0) - 1),
-          retiredCount: (material.retiredCount ?? 0) + 1,
-        });
-      }
+      await retireCode(ctx, code);
     }
     await audit(
       ctx,
@@ -1931,7 +2013,11 @@ export const testEmail = mutation({
   },
 });
 export const replaceCode = mutation({
-  args: { entitlementId: v.id("registrationEntitlements"), reason: v.string() },
+  args: {
+    entitlementId: v.id("registrationEntitlements"),
+    reason: v.string(),
+    notify: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const actor = await staff(ctx);
@@ -1953,14 +2039,21 @@ export const replaceCode = mutation({
           : "Restock this inventory before replacing a code"
       );
     }
+    const previous = entitlement.codeId
+      ? await ctx.db.get(entitlement.codeId)
+      : null;
     await assignCode(
       ctx,
       entitlement._id,
       code,
       actor.userId,
       args.reason,
-      true
+      true,
+      args.notify ?? true
     );
+    if (previous) {
+      await retireCode(ctx, previous);
+    }
     await audit(
       ctx,
       actor.userId,

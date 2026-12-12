@@ -497,8 +497,12 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
     {
       title: "Replace keycode",
       description:
-        "Retires the keycode assigned to an entitlement and assigns a fresh one from stock, emailing the attendee.",
-      inputSchema: { entitlementId: id, reason: z.string().min(1) },
+        "Retires the keycode assigned to an entitlement and assigns a fresh one from stock. With notify=true (default) the attendee is emailed; notify=false sends no email and the new code simply appears in their portal.",
+      inputSchema: {
+        entitlementId: id,
+        reason: z.string().min(1),
+        notify: z.boolean().optional(),
+      },
       annotations: EXTERNAL,
     },
     (args) =>
@@ -506,8 +510,12 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
         await ctx.convex.mutation(api.registrationOperations.replaceCode, {
           entitlementId: args.entitlementId as Id<"registrationEntitlements">,
           reason: args.reason,
+          notify: args.notify ?? true,
         });
-        return ok({ replaced: args.entitlementId });
+        return ok({
+          replaced: args.entitlementId,
+          notified: args.notify ?? true,
+        });
       })
   );
 

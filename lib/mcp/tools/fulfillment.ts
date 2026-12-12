@@ -222,7 +222,7 @@ export function registerFulfillmentTools(server: McpServer, ctx: McpContext) {
     {
       title: "Retire or assign a keycode",
       description:
-        "Retires an available code, or assigns an available code directly to a pending entitlement.",
+        "Retires an available code, retires an assigned code whose seat is canceled (clearing it from that entitlement, no email), or assigns an available code directly to a pending entitlement. Assigned codes on active seats are refused; use replace_keycode instead.",
       inputSchema: {
         codeId: id,
         entitlementId: id.optional(),
