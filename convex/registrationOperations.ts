@@ -500,7 +500,9 @@ async function retireCanceledSeatCode(
     : null;
   const holders = origin ? await codeHolders(ctx, code, origin.seatId) : [];
   const [current] = holders.slice(-1);
-  if (current?.seat.state !== "canceled") {
+  const seat =
+    current?.seat ?? (origin ? await ctx.db.get(origin.seatId) : null);
+  if (seat?.state !== "canceled") {
     throw new ConvexError(
       "Assigned codes can be retired only when their seat is canceled"
     );

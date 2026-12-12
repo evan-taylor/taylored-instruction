@@ -237,6 +237,49 @@ describe("Keycode replacement", () => {
     expect(after.material?.retiredCount).toBe(1);
   });
 
+  it("retires a code an earlier replacement left assigned once its seat is canceled", async () => {
+    const f = await fixture();
+    const staleId = f.entitlement.codeId as Id<"registrationCodes">;
+    const replacement = await f.t.run(async (ctx) => {
+      const spare = await ctx.db
+        .query("registrationCodes")
+        .filter((q) => q.eq(q.field("state"), "available"))
+        .first();
+      if (!spare) {
+        throw new Error("Missing spare code");
+      }
+      await ctx.db.patch(spare._id, {
+        state: "assigned",
+        entitlementId: f.entitlement._id,
+      });
+      await ctx.db.patch(f.entitlement._id, {
+        codeId: spare._id,
+        url: spare.url,
+      });
+      return spare;
+    });
+    await expect(
+      f.staff.mutation(api.registrationOperations.manageCode, {
+        codeId: staleId,
+        reason: "Stale",
+      })
+    ).rejects.toThrow("only when their seat is canceled");
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.entitlement.seatId, { state: "canceled" })
+    );
+    await f.staff.mutation(api.registrationOperations.manageCode, {
+      codeId: staleId,
+      reason: "Stale",
+    });
+    const after = await f.t.run(async (ctx) => ({
+      stale: await ctx.db.get(staleId),
+      entitlement: await ctx.db.get(f.entitlement._id),
+    }));
+    expect(after.stale?.state).toBe("retired");
+    expect(after.entitlement?.codeId).toBe(replacement._id);
+    expect(after.entitlement?.url).toBe(replacement.url);
+  });
+
   it("follows a transfer to the seat now holding the code before retiring it", async () => {
     const f = await fixture();
     const codeId = f.entitlement.codeId as Id<"registrationCodes">;
