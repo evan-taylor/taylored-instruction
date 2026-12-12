@@ -624,6 +624,7 @@ function MaterialRow({
   const [fulfilling, setFulfilling] = useState(false);
   const replaceCode = useMutation(api.registrationOperations.replaceCode);
   const [open, setOpen] = useState(false);
+  const [notify, setNotify] = useState(true);
   const [message, setMessage] = useState("");
   return (
     <li className="space-y-2 px-4 py-3">
@@ -670,7 +671,10 @@ function MaterialRow({
           ) : null}
           {material.kind === "keycode" ? (
             <Button
-              onClick={() => setOpen(true)}
+              onClick={() => {
+                setNotify(true);
+                setOpen(true);
+              }}
               size="xs"
               type="button"
               variant="secondary"
@@ -684,15 +688,29 @@ function MaterialRow({
       <ResultNotice message={message} />
       <ReasonDialog
         confirmLabel="Assign replacement"
-        description="Assigns the next available code from inventory. The prior code stays in the assignment history."
+        description="Assigns the next available code from inventory and retires the prior code. The prior code stays in the assignment history."
         onClose={() => setOpen(false)}
         onConfirm={async (reason) => {
-          await replaceCode({ entitlementId: material._id, reason });
-          setMessage("Replacement assigned; prior code history retained.");
+          await replaceCode({ entitlementId: material._id, reason, notify });
+          setMessage(
+            notify
+              ? "Replacement assigned and attendee emailed; prior code retired."
+              : "Replacement assigned silently; prior code retired."
+          );
         }}
         open={open}
         title={`Replace code for ${material.title}`}
-      />
+      >
+        <label className="flex items-center gap-2 text-slate-700 text-sm">
+          <input
+            checked={notify}
+            className="h-4 w-4 rounded-sm border-slate-300 accent-primary"
+            onChange={(e) => setNotify(e.target.checked)}
+            type="checkbox"
+          />
+          Notify attendee by email
+        </label>
+      </ReasonDialog>
     </li>
   );
 }
