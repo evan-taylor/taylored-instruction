@@ -31,12 +31,13 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { ClassInterestPanel, useOpenInterestCount } from "./class-interest";
 import { type EnrollmentPrefill, GroupEnrollment } from "./group-enrollment";
 import { InvoicesPanel } from "./invoices";
 import { OrganizationBilling } from "./organization-billing";
 import { OrganizationModal } from "./organization-form";
 
-type Tab = "requests" | "organizations" | "invoices" | "enroll";
+type Tab = "requests" | "interest" | "organizations" | "invoices" | "enroll";
 type RequestStatus = Doc<"registrationGroupRequests">["status"];
 const REQUEST_STATUSES: RequestStatus[] = [
   "new",
@@ -599,6 +600,7 @@ export function GroupsAdmin() {
   const router = useRouter();
   const requested = params.get("tab");
   const tab: Tab =
+    requested === "interest" ||
     requested === "organizations" ||
     requested === "invoices" ||
     requested === "enroll"
@@ -606,6 +608,7 @@ export function GroupsAdmin() {
       : "requests";
   const [prefill, setPrefill] = useState<EnrollmentPrefill | undefined>();
   const attention = useQuery(api.registrationOperations.attention);
+  const openInterest = useOpenInterestCount();
   const focusOrder = params.get("order") as Id<"registrationOrders"> | null;
   function go(next: Tab) {
     router.replace(`/admin/groups?tab=${next}`);
@@ -618,7 +621,7 @@ export function GroupsAdmin() {
             Enroll a group
           </Button>
         }
-        description="Group training requests, the organizations you bill, and their invoices."
+        description="Group training requests, requests for unscheduled classes, the organizations you bill, and their invoices."
         title="Groups & invoices"
       />
       <Tabs
@@ -629,6 +632,11 @@ export function GroupsAdmin() {
             id: "requests",
             label: "Requests",
             count: attention?.requests.length,
+          },
+          {
+            id: "interest",
+            label: "Class requests",
+            count: openInterest || undefined,
           },
           { id: "organizations", label: "Organizations" },
           {
@@ -648,6 +656,9 @@ export function GroupsAdmin() {
             go("enroll");
           }}
         />
+      </TabPanel>
+      <TabPanel active={tab === "interest"} id="interest">
+        <ClassInterestPanel />
       </TabPanel>
       <TabPanel active={tab === "organizations"} id="organizations">
         <OrganizationsPanel />

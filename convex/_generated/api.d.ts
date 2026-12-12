@@ -32,6 +32,7 @@ import type * as registrationAttendees from "../registrationAttendees.js";
 import type * as registrationBilling from "../registrationBilling.js";
 import type * as registrationBillingLedger from "../registrationBillingLedger.js";
 import type * as registrationCertificates from "../registrationCertificates.js";
+import type * as registrationClassInterest from "../registrationClassInterest.js";
 import type * as registrationCustomerBackfill from "../registrationCustomerBackfill.js";
 import type * as registrationCustomers from "../registrationCustomers.js";
 import type * as registrationDashboard from "../registrationDashboard.js";
@@ -102,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   registrationBilling: typeof registrationBilling;
   registrationBillingLedger: typeof registrationBillingLedger;
   registrationCertificates: typeof registrationCertificates;
+  registrationClassInterest: typeof registrationClassInterest;
   registrationCustomerBackfill: typeof registrationCustomerBackfill;
   registrationCustomers: typeof registrationCustomers;
   registrationDashboard: typeof registrationDashboard;

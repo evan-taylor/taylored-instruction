@@ -47,6 +47,7 @@ import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { Settings } from "@/shared/registration/domain";
 import { recurrenceFromMeetings } from "@/shared/registration/schedule";
+import { ClassInterestDialog } from "./class-interest";
 import { ConfigEditor } from "./config-editor";
 import {
   InstructorPicker,
@@ -1633,6 +1634,9 @@ export function SessionAdmin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [announce, setAnnounce] = useState<Id<"registrationSessions"> | null>(
+    null
+  );
   const openEditor = useCallback((next: SessionDraft) => {
     setError("");
     setNotice("");
@@ -1650,16 +1654,18 @@ export function SessionAdmin() {
     setError("");
     setBusy(true);
     try {
-      await save(
-        saveArgs(
-          draft,
-          draft.courseId,
-          publication ?? draft.publication,
-          notify
-        )
+      const args = saveArgs(
+        draft,
+        draft.courseId,
+        publication ?? draft.publication,
+        notify
       );
+      const saved = await save(args);
       setNotice("Saved. The share link is unchanged.");
       setEditorOpen(false);
+      if (args.publication === "published" && args.visibility === "public") {
+        setAnnounce(saved);
+      }
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -1836,6 +1842,13 @@ export function SessionAdmin() {
           onNotify={setNotify}
           onSubmit={submit}
           origin={origin}
+        />
+      ) : null}
+      {announce ? (
+        <ClassInterestDialog
+          key={announce}
+          onClose={() => setAnnounce(null)}
+          sessionId={announce}
         />
       ) : null}
       {canceling ? (

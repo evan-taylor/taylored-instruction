@@ -250,6 +250,7 @@ const readableTable = v.union(
   v.literal("registrationCoupons"),
   v.literal("registrationOrganizations"),
   v.literal("registrationGroupRequests"),
+  v.literal("registrationClassInterest"),
   v.literal("registrationInvoices"),
   v.literal("registrationMaterials"),
   v.literal("registrationLocations"),

@@ -22,6 +22,7 @@ const TABLES = [
   "registrationCoupons",
   "registrationOrganizations",
   "registrationGroupRequests",
+  "registrationClassInterest",
   "registrationInvoices",
   "registrationMaterials",
   "registrationLocations",

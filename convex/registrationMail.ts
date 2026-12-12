@@ -87,6 +87,9 @@ function messageBody(
     "shop-shipping-waived": "Free shipping",
     "shop-shipped": "Order shipped",
     "shop-shortage": "Keycodes needed",
+    "class-interest": "Class request",
+    "class-interest-received": "Class request received",
+    "class-open": "Class now open",
   };
   const category = categories[kind ?? ""] ?? "Your training";
   let { body } = job;

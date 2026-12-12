@@ -28,7 +28,7 @@ export const GUIDE = `# Running Taylored Instruction from an agent
 ## Daily rhythm
 1. dashboard_summary and attention_queue.
 2. Retry failed emails (retry_email) or stop a queued one before delivery (cancel_email), reconcile payment exceptions (get_order, record_offline_payment or refund_order), chase overdue invoices (remind_invoice).
-3. Reply to new group requests: update_group_request, save_organization, enroll with payment=unpaid, then create_invoice or request_payment_email.
+3. Reply to new group requests: update_group_request, save_organization, enroll with payment=unpaid, then create_invoice or request_payment_email. Follow up on class requests (list_class_interest, class_interest_summary) and record progress with update_class_interest.
 4. Before class: session_overview, session_roster, export_roster_csv, email_attendees for reminders.
 5. After class: record_attendance, record_outcome, override_completion when needed.
 

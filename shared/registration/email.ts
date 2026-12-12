@@ -119,6 +119,12 @@ export function brandedEmail(content: EmailContent) {
   return { html, text };
 }
 
+/** Mail to people who asked about a class; they have no registration or portal yet. */
+const PROSPECT_CATEGORIES = new Set([
+  "Class request",
+  "Class request received",
+  "Class now open",
+]);
 const INVITATION_PATH =
   /Register at (\/s\/[A-Za-z0-9_-]+#invitation=[A-Za-z0-9-]+)/u;
 type RenderableJob = {
@@ -161,9 +167,13 @@ export function registrationEmail(job: RenderableJob, origin: string) {
     primaryAction.label = "Review your reserved opening";
     primaryAction.url = origin + invitationPath;
   }
+  const prospect = PROSPECT_CATEGORIES.has(job.category);
   const details = [...job.details];
   if (job.schedule) {
-    details.push({ label: "Your schedule", value: job.schedule });
+    details.push({
+      label: prospect ? "Schedule" : "Your schedule",
+      value: job.schedule,
+    });
   }
   if (job.materials.length) {
     details.push({
@@ -194,7 +204,9 @@ export function registrationEmail(job: RenderableJob, origin: string) {
         job.calendar
           ? "Your calendar invitation is attached. Add it to your calendar to keep the class time and location handy."
           : "",
-        "To open your portal, sign in with the email address you registered with. We’ll send a one-time code; no password needed.",
+        prospect
+          ? ""
+          : "To open your portal, sign in with the email address you registered with. We’ll send a one-time code; no password needed.",
       ]
         .filter(Boolean)
         .join(" "),

@@ -29,6 +29,7 @@ import { Meter } from "@/components/ui/stat";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { ClassInterestPrompt } from "./class-interest";
 import { staffLabel } from "./instructor-picker";
 import { SessionFiles } from "./session-files";
 import { SessionKeycodes } from "./session-keycodes";
@@ -149,6 +150,7 @@ export function SessionDetail({
         <StatusBadge status={session.publication} />
         <StatusBadge status={session.visibility} />
       </div>
+      <ClassInterestPrompt sessionId={sessionId} />
       <Modal
         description={`Register an attendee for ${session.title}.`}
         onClose={() => setEnrollOpen(false)}

@@ -488,6 +488,37 @@ describe("MCP server", () => {
     });
   });
 
+  it("lists and updates class requests without sending mail", async () => {
+    const { client, calls } = await connect({
+      "registrationClassInterest:list": {
+        page: [],
+        isDone: true,
+        continueCursor: "",
+      },
+      "registrationClassInterest:update": null,
+    });
+    await client.callTool({
+      name: "list_class_interest",
+      arguments: { status: "new", courseId: "course1" },
+    });
+    await client.callTool({
+      name: "update_class_interest",
+      arguments: { id: "req1", internalNotes: "Called, wants Saturdays" },
+    });
+    expect(
+      calls.find((call) => call.name === "registrationClassInterest:list")?.args
+    ).toMatchObject({ status: "new", courseId: "course1" });
+    expect(
+      calls.find((call) => call.name === "registrationClassInterest:update")
+        ?.args
+    ).toEqual({ id: "req1", internalNotes: "Called, wants Saturdays" });
+    expect(
+      calls.some((call) =>
+        call.name.startsWith("registrationClassInterest:notify")
+      )
+    ).toBe(false);
+  });
+
   it("emails the payment request when a transfer collects a difference", async () => {
     const { client, calls } = await connect({
       "registrationTransfers:transfer": {
