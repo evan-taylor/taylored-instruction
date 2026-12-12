@@ -73,7 +73,7 @@ function Received({
         </p>
         <p className="text-slate-600 text-sm">
           {repeated
-            ? `You were already on the list for ${courseName}, so we updated your details.`
+            ? `You were already on the list for ${courseName}, so there’s nothing more to do.`
             : `We’ll email ${email} when ${courseName} is scheduled, and we may reach out sooner to find a date that works.`}
         </p>
       </div>
@@ -244,7 +244,7 @@ export function ClassInterestForm({
   const [form, setForm] = useState<FormState>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<"received" | "updated" | null>(null);
+  const [done, setDone] = useState<"received" | "repeated" | null>(null);
   const update = (patch: Partial<FormState>) =>
     setForm((prev) => ({ ...prev, ...patch }));
   const titleId = useId();
@@ -299,7 +299,7 @@ export function ClassInterestForm({
           <Received
             courseName={requested}
             email={form.email.trim()}
-            repeated={done === "updated"}
+            repeated={done === "repeated"}
           />
         ) : null}
       </div>

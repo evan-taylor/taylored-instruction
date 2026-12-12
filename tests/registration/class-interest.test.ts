@@ -172,17 +172,17 @@ describe("class requests", () => {
     );
   });
 
-  it("dedupes by course and email, updating the details without new mail", async () => {
+  it("dedupes by course and email without changing the stored request or sending mail", async () => {
     const f = await fixture();
     await f.t.mutation(api.registrationClassInterest.submit, request(f.bls));
     const again = await f.t.mutation(
       api.registrationClassInterest.submit,
       request(f.bls, { email: "ANA@example.test", phone: "360-555-0100" })
     );
-    expect(again).toBe("updated");
+    expect(again).toBe("repeated");
     let stored = await rows(f);
     expect(stored).toHaveLength(1);
-    expect(stored[0]?.phone).toBe("360-555-0100");
+    expect(stored[0]?.phone).toBe("");
     expect(await jobs(f, "class-interest")).toHaveLength(1);
     expect(await jobs(f, "class-interest-received")).toHaveLength(1);
 
@@ -405,6 +405,61 @@ describe("publishing a class people asked for", () => {
         .filter((r) => r.status === "contacted")
         .map((r) => r.email)
     ).toEqual(["cy@example.test"]);
+  });
+
+  it("offers nothing once registration has closed for the session", async () => {
+    const f = await fixture();
+    await waitingList(f);
+    const sessionId = await publish(f, f.bls);
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.bls, {
+        settings: { ...settings, cutoffMinutes: 30 * 24 * 60 },
+      })
+    );
+    expect(
+      await f.adminClient.query(api.registrationClassInterest.sessionPrompt, {
+        sessionId,
+      })
+    ).toBeNull();
+    await expect(
+      f.adminClient.mutation(api.registrationClassInterest.notifyInterested, {
+        sessionId,
+      })
+    ).rejects.toThrow("Publish this session publicly");
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.bls, { settings, enrollmentOpen: false })
+    );
+    expect(
+      await f.adminClient.query(api.registrationClassInterest.sessionPrompt, {
+        sessionId,
+      })
+    ).toBeNull();
+  });
+
+  it("emails an address once per session even across separate requests", async () => {
+    const f = await fixture();
+    await f.t.mutation(api.registrationClassInterest.submit, request(f.bls));
+    const sessionId = await publish(f, f.bls);
+    expect(
+      await f.adminClient.mutation(
+        api.registrationClassInterest.notifyInterested,
+        { sessionId }
+      )
+    ).toBe(1);
+    const { courseId: _unused, ...details } = request(f.bls);
+    await f.t.mutation(api.registrationClassInterest.submit, {
+      ...details,
+      page: {
+        name: "CPR classes",
+        match: { slugs: [], keywords: ["bls", "lifeguarding"] },
+      },
+    });
+    expect(await rows(f)).toHaveLength(2);
+    await f.adminClient.mutation(
+      api.registrationClassInterest.notifyInterested,
+      { sessionId }
+    );
+    expect(await jobs(f, "class-open")).toHaveLength(1);
   });
 
   it("emails everyone new or contacted on click, then marks them contacted", async () => {

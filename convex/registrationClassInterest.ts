@@ -13,11 +13,11 @@ import {
   OPEN_INTEREST,
   timeframeLabel,
 } from "../shared/registration/class-interest";
-import { email } from "../shared/registration/domain";
+import { effective, email } from "../shared/registration/domain";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
-import { audit, enqueue, rate, staff } from "./registrationHelpers";
+import { audit, enqueue, hash, rate, staff } from "./registrationHelpers";
 import schema from "./schema";
 
 const MAX_TEXT = 2000;
@@ -178,7 +178,7 @@ export const submit = mutation({
     /** Honeypot: people never see this field, so anything in it is a bot. */
     website: v.string(),
   },
-  returns: v.union(v.literal("received"), v.literal("updated")),
+  returns: v.union(v.literal("received"), v.literal("repeated")),
   handler: async (ctx, args) => {
     if (args.website.trim()) {
       return "received";
@@ -213,7 +213,6 @@ export const submit = mutation({
       )
       .first();
     if (existing && OPEN_INTEREST.includes(existing.status)) {
-      await ctx.db.patch(existing._id, { ...details, updatedAt: now });
       await audit(
         ctx,
         "guest",
@@ -221,7 +220,7 @@ export const submit = mutation({
         existing._id,
         course.courseTitle
       );
-      return "updated";
+      return "repeated";
     }
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -302,10 +301,7 @@ export const summary = query({
   returns: v.array(courseCount),
   handler: async (ctx) => {
     await staff(ctx);
-    const rows = await ctx.db
-      .query("registrationClassInterest")
-      .order("desc")
-      .take(SCAN * 4);
+    const rows = await ctx.db.query("registrationClassInterest").collect();
     const counts = new Map<string, Infer<typeof courseCount>>();
     for (const row of rows) {
       const entry = counts.get(row.subject) ?? {
@@ -379,9 +375,12 @@ function announceable(
     session.publication === "published" &&
     session.visibility === "public" &&
     session.state === "open" &&
-    session.firstStart > Date.now() &&
     course?.publication === "published" &&
-    course.delivery === "scheduled"
+    course.delivery === "scheduled" &&
+    course.enrollmentOpen &&
+    Date.now() <
+      session.firstStart -
+        effective(course.settings, session.overrides).cutoffMinutes * 60_000
   );
 }
 
@@ -404,7 +403,7 @@ async function waiting(
               .withIndex("by_courseId_and_status", (q) =>
                 q.eq("courseId", courseId).eq("status", status)
               )
-              .take(SCAN)
+              .collect()
           )
         )
       ).flat()
@@ -476,9 +475,9 @@ export const notifyInterested = mutation({
     const first = new Map(rows.map((row) => [row.email, row]));
     const recipients = [...first.values()];
     await Promise.all([
-      ...recipients.map((row) =>
+      ...recipients.map(async (row) =>
         enqueue(ctx, {
-          key: `class-open:${session._id}:${row._id}`,
+          key: `class-open:${session._id}:${await hash(row.email)}`,
           kind: "email",
           recipient: row.email,
           subject: `A ${course.title} class is now open`,
