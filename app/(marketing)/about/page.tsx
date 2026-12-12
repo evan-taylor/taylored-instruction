@@ -1,6 +1,9 @@
 "use cache";
 
-import { Mail, Phone } from "lucide-react"; // Import icons
+import {
+  IconEmail1,
+  IconTelephone,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2"; // Import icons
 import { cacheLife } from "next/cache";
 import Image from "next/image";
 import { Button } from "@/components/ui/Button"; // Import the Button component
@@ -157,14 +160,14 @@ export default async function AboutPage() {
                       className="text-slate-500 transition-colors duration-200 hover:text-primary"
                       href={`mailto:${BUSINESS.email}`}
                     >
-                      <Mail size={20} />
+                      <IconEmail1 size={20} />
                     </a>
                     <a
                       aria-label="Call Taylored Instruction"
                       className="text-slate-500 transition-colors duration-200 hover:text-primary"
                       href={BUSINESS.phone.href}
                     >
-                      <Phone size={20} />
+                      <IconTelephone size={20} />
                     </a>
                   </div>
                 </div>

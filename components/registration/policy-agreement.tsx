@@ -1,5 +1,5 @@
 "use client";
-import { ExternalLink } from "lucide-react";
+import { IconSquareArrowTopRight } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useId, useState } from "react";
 import { CancellationPolicyDocument } from "@/components/cancellation-policy-document";
 import { Modal } from "@/components/ui/dialog";
@@ -87,7 +87,10 @@ export function PolicyAgreement({
             target="_blank"
           >
             Open this version in a new tab
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+            <IconSquareArrowTopRight
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+            />
           </a>
         </div>
       </Modal>

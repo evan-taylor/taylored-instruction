@@ -1,7 +1,11 @@
 "use client";
+import {
+  IconFileText,
+  IconPlusLarge,
+  IconSubscriptionTick2,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { BadgeCheck, FileText, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { errorText } from "@/components/registration/errors";
 import { Button } from "@/components/ui/Button";
@@ -362,7 +366,10 @@ function CertificationItem({
             />
             {row.verified ? (
               <Badge title={`Verified by ${row.verified.by}`} tone="info">
-                <BadgeCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                <IconSubscriptionTick2
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5"
+                />
                 Verified by staff
               </Badge>
             ) : null}
@@ -382,7 +389,7 @@ function CertificationItem({
               rel="noopener noreferrer"
               target="_blank"
             >
-              <FileText aria-hidden="true" className="h-4 w-4" />
+              <IconFileText aria-hidden="true" className="h-4 w-4" />
               {row.card.name}
             </a>
           ) : (
@@ -463,7 +470,7 @@ export function CertificationList({
         <p className="text-slate-600 text-sm">{emptyText}</p>
       )}
       <Button onClick={() => setEditing("new")} size="sm" variant="secondary">
-        <Plus aria-hidden="true" className="h-4 w-4" />
+        <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
         Add certification
       </Button>
       <CertificationForm

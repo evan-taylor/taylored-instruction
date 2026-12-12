@@ -1,4 +1,5 @@
 "use client";
+import { IconCrossMedium } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import {
   Scroll,
   Sheet,
@@ -6,7 +7,6 @@ import {
   useClientMediaQuery,
   VisuallyHidden,
 } from "@silk-hq/components";
-import { X } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useState } from "react";
 import { errorText } from "@/components/registration/errors";
@@ -111,7 +111,7 @@ export function Modal({
                   aria-label="Close dialog"
                   className="-m-2.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
-                  <X aria-hidden="true" className="h-5 w-5" />
+                  <IconCrossMedium aria-hidden="true" className="h-5 w-5" />
                 </Sheet.Trigger>
               </div>
               {children === undefined || children === null ? null : (

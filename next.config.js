@@ -72,6 +72,12 @@ const nextConfig = {
   partialPrefetching: false, // Preserve existing prefetch behavior during the upgrade.
   // Avoid browser source map requests (404s). Sentry receives maps via build upload.
   productionBrowserSourceMaps: false,
+  experimental: {
+    // The icon package's root re-exports every glyph; load only the ones used.
+    optimizePackageImports: [
+      "@central-icons-react/round-outlined-radius-2-stroke-2",
+    ],
+  },
   images: {
     // domains: ['tayloredinstruction.com', 'www.tayloredinstruction.com'], // Deprecated
     remotePatterns: [

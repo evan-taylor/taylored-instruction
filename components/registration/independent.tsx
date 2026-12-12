@@ -1,6 +1,10 @@
 "use client";
+import {
+  IconCreditCard1,
+  IconMapPin,
+  IconPlusLarge,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import { CreditCard, MapPin, Plus } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -415,7 +419,7 @@ export function IndependentSessions() {
         </div>
         <div className="flex shrink-0 gap-2">
           <Button href="/instructor/shop" size="sm" variant="secondary">
-            <CreditCard aria-hidden="true" className="h-4 w-4" />
+            <IconCreditCard1 aria-hidden="true" className="h-4 w-4" />
             Instructor shop
           </Button>
           <Button
@@ -427,7 +431,7 @@ export function IndependentSessions() {
             size="sm"
             type="button"
           >
-            <Plus aria-hidden="true" className="h-4 w-4" />
+            <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
             New session
           </Button>
         </div>
@@ -506,7 +510,7 @@ export function SessionTable({
                     {s.title}
                   </Link>
                   <div className="flex items-start gap-1 text-slate-500 text-xs">
-                    <MapPin
+                    <IconMapPin
                       aria-hidden="true"
                       className="mt-0.5 h-3 w-3 shrink-0"
                     />
@@ -768,7 +772,7 @@ function Roster({
               </Button>
             ) : null}
             <Button onClick={() => setAdding(true)} size="sm" type="button">
-              <Plus aria-hidden="true" className="h-4 w-4" />
+              <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
               Add students
             </Button>
           </div>

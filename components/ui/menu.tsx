@@ -1,4 +1,5 @@
 "use client";
+import { IconDotGrid1x3Horizontal } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import {
   Content,
   Item,
@@ -8,7 +9,6 @@ import {
   Separator,
   Trigger,
 } from "@radix-ui/react-dropdown-menu";
-import { MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
@@ -145,7 +145,7 @@ export function RowMenu({
           className="inline-flex h-8 pointer-coarse:h-10 pointer-coarse:w-10 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/30 data-[state=open]:bg-slate-100 data-[state=open]:text-slate-900"
           type="button"
         >
-          <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+          <IconDotGrid1x3Horizontal aria-hidden="true" className="h-4 w-4" />
         </button>
       }
     >

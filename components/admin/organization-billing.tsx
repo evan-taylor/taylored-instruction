@@ -1,7 +1,11 @@
 "use client";
+import {
+  IconCircleBanSign,
+  IconCircleCheck,
+  IconPlusLarge,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Ban, CircleCheck, Plus } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { useCourses } from "@/components/registration/catalog";
@@ -321,7 +325,7 @@ function BillingCodesPanel({ organization }: { organization: Organization }) {
           skip payment, and each registration is added to the balance.
         </p>
         <Button onClick={() => setEditing("new")} size="sm" type="button">
-          <Plus aria-hidden="true" className="h-4 w-4" />
+          <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
           New code
         </Button>
       </div>
@@ -400,7 +404,7 @@ function BillingCodesPanel({ organization }: { organization: Organization }) {
                     </Button>
                     <RowMenu label={`More actions for ${code.code}`}>
                       <MenuItem
-                        icon={code.active ? Ban : CircleCheck}
+                        icon={code.active ? IconCircleBanSign : IconCircleCheck}
                         onSelect={() => toggle(code)}
                       >
                         {code.active ? "Deactivate code" : "Activate code"}

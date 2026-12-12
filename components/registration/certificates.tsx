@@ -1,11 +1,17 @@
 "use client";
 import {
+  IconArrowInbox,
+  IconArrowOutOfBox,
+  IconFileText,
+  IconMedal,
+  IconSquareArrowTopRight,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import {
   useAction,
   useMutation,
   usePaginatedQuery,
   useQuery,
 } from "convex/react";
-import { Award, Download, ExternalLink, FileText, Upload } from "lucide-react";
 import type React from "react";
 import { useId, useRef, useState } from "react";
 import { errorText } from "@/components/registration/errors";
@@ -93,7 +99,7 @@ export function CertificateLinks({
         target="_blank"
         variant="secondary"
       >
-        <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+        <IconSquareArrowTopRight aria-hidden="true" className="h-3.5 w-3.5" />
         {compact ? COMPACT_LABELS[agency] : links.view.label}
       </Button>
       {links.find && !compact ? (
@@ -544,7 +550,10 @@ function UploadZone({
           }}
           type="button"
         >
-          <Upload aria-hidden="true" className="h-6 w-6 text-slate-400" />
+          <IconArrowOutOfBox
+            aria-hidden="true"
+            className="h-6 w-6 text-slate-400"
+          />
           <span className="font-medium text-slate-900">
             {busy ?? "Upload issued certificates"}
           </span>
@@ -589,7 +598,7 @@ function ImportedFiles({ target }: { target: CertificateTarget }) {
             key={file._id}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <FileText
+              <IconFileText
                 aria-hidden="true"
                 className="h-4 w-4 shrink-0 text-slate-400"
               />
@@ -611,7 +620,7 @@ function ImportedFiles({ target }: { target: CertificateTarget }) {
                 target="_blank"
                 variant="ghost"
               >
-                <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                <IconArrowInbox aria-hidden="true" className="h-3.5 w-3.5" />
               </Button>
             ) : null}
           </li>
@@ -678,7 +687,7 @@ export function SessionCertificates({ target }: { target: CertificateTarget }) {
     list = (
       <EmptyState
         description="Upload the agency file after you issue cards. Each student’s certificate is saved to their record."
-        icon={<Award aria-hidden="true" className="h-6 w-6" />}
+        icon={<IconMedal aria-hidden="true" className="h-6 w-6" />}
         title="No certificates saved yet"
       />
     );

@@ -1,6 +1,6 @@
 "use client";
+import { IconTicket } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation } from "convex/react";
-import { Ticket } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ResultNotice } from "@/components/ui/page-header";
@@ -39,7 +39,7 @@ export function InvitationActions() {
     >
       <div className="flex items-start gap-3">
         <span className="mt-0.5 rounded-lg bg-white p-2 text-primary shadow-xs">
-          <Ticket aria-hidden="true" className="h-5 w-5" />
+          <IconTicket aria-hidden="true" className="h-5 w-5" />
         </span>
         <div className="min-w-0">
           <p className="font-semibold text-slate-900">

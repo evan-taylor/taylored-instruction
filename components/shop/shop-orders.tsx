@@ -1,8 +1,13 @@
 "use client";
+import {
+  IconArrowInbox,
+  IconKey2,
+  IconSquareArrowTopRight,
+  IconTruck,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { makeUseQueryWithStatus } from "convex-helpers/react";
-import { Download, ExternalLink, KeyRound, Truck } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import {
   Card,
@@ -86,7 +91,7 @@ function OrderCard({ order }: { order: Order }) {
           <div className="space-y-1 border-slate-100 border-t pt-3 text-sm">
             {order.shipping ? (
               <p className="flex items-center gap-2 text-slate-600">
-                <Truck
+                <IconTruck
                   aria-hidden="true"
                   className="text-slate-400"
                   size={16}
@@ -105,7 +110,7 @@ function OrderCard({ order }: { order: Order }) {
                     target="_blank"
                   >
                     {order.tracking.number}
-                    <ExternalLink aria-hidden="true" size={14} />
+                    <IconSquareArrowTopRight aria-hidden="true" size={14} />
                   </a>
                 ) : (
                   <span className="font-mono">{order.tracking.number}</span>
@@ -123,7 +128,7 @@ function OrderCard({ order }: { order: Order }) {
                 key={`${code.title}:${index}`}
               >
                 <span className="flex items-center gap-2 text-slate-800">
-                  <KeyRound
+                  <IconKey2
                     aria-hidden="true"
                     className="text-slate-400"
                     size={16}
@@ -138,7 +143,7 @@ function OrderCard({ order }: { order: Order }) {
                     target="_blank"
                   >
                     Open access code
-                    <ExternalLink aria-hidden="true" size={14} />
+                    <IconSquareArrowTopRight aria-hidden="true" size={14} />
                   </a>
                 ) : (
                   <span className="text-slate-500">Being prepared</span>
@@ -159,7 +164,7 @@ function OrderCard({ order }: { order: Order }) {
                     rel="noopener noreferrer"
                     target="_blank"
                   >
-                    <Download aria-hidden="true" size={14} />
+                    <IconArrowInbox aria-hidden="true" size={14} />
                     Download
                   </a>
                 </li>

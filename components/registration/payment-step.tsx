@@ -1,5 +1,9 @@
 "use client";
 import {
+  IconClock,
+  IconLock,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import {
   BillingAddressElement,
   CheckoutElementsProvider,
   PaymentElement,
@@ -7,7 +11,6 @@ import {
   useCheckoutElements,
 } from "@stripe/react-stripe-js/checkout";
 import { useAction, useMutation } from "convex/react";
-import { Clock, Lock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice, Skeleton } from "@/components/ui/page-header";
@@ -74,7 +77,7 @@ export function HoldTimer({
         className
       )}
     >
-      <Clock aria-hidden="true" className="h-4 w-4" />
+      <IconClock aria-hidden="true" className="h-4 w-4" />
       <span>
         Seats held for{" "}
         <span className="tabular-nums">{remaining(expires, now)}</span>
@@ -238,7 +241,7 @@ function PaymentForm({
         {busy ? "Processing…" : `Pay ${checkout.total.total.amount}`}
       </Button>
       <p className="flex items-start gap-1.5 text-slate-500 text-xs">
-        <Lock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <IconLock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         Card details go directly to Stripe and never touch our servers.
       </p>
     </form>

@@ -1,6 +1,10 @@
 "use client";
+import {
+  IconArrowLeft,
+  IconCalendarDays,
+  IconMapPin,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useQuery } from "convex/react";
-import { ArrowLeft, CalendarDays, MapPin } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -116,7 +120,7 @@ export function SessionDetail({
         className="inline-flex items-center gap-1.5 font-medium text-primary text-sm underline-offset-2 hover:underline"
         href="/admin/sessions"
       >
-        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+        <IconArrowLeft aria-hidden="true" className="h-4 w-4" />
         All sessions
       </Link>
       <PageHeader
@@ -188,14 +192,14 @@ export function SessionDetail({
                 {session.meetings.map((m) => (
                   <li className="space-y-1 py-3 text-sm" key={m.id}>
                     <p className="flex items-start gap-2 text-slate-900">
-                      <CalendarDays
+                      <IconCalendarDays
                         aria-hidden="true"
                         className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                       />
                       {formatMeeting(m, zone)} {shortZone(zone, m.start)}
                     </p>
                     <p className="flex items-start gap-2 text-slate-600">
-                      <MapPin
+                      <IconMapPin
                         aria-hidden="true"
                         className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
                       />

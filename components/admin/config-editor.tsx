@@ -1,6 +1,9 @@
 "use client";
+import {
+  IconPlusLarge,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { usePaginatedQuery } from "convex/react";
-import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { EmailBodyEditor } from "@/components/registration/email-body-editor";
@@ -84,7 +87,7 @@ function RemoveButton({
       type="button"
       variant="ghost"
     >
-      <Trash2 aria-hidden="true" className="h-4 w-4 text-slate-500" />
+      <IconTrashCan aria-hidden="true" className="h-4 w-4 text-slate-500" />
     </Button>
   );
 }
@@ -205,7 +208,8 @@ function MaterialsTable({ value, onChange }: SectionProps) {
             type="button"
             variant="secondary"
           >
-            <Plus aria-hidden="true" className="h-3.5 w-3.5" /> Attach material
+            <IconPlusLarge aria-hidden="true" className="h-3.5 w-3.5" /> Attach
+            material
           </Button>
         }
         description="Books, keycodes, and links delivered with each seat."
@@ -458,7 +462,8 @@ function QuestionsSection({ value, onChange }: SectionProps) {
       <SectionHeading
         action={
           <Button onClick={add} size="xs" type="button" variant="secondary">
-            <Plus aria-hidden="true" className="h-3.5 w-3.5" /> Add question
+            <IconPlusLarge aria-hidden="true" className="h-3.5 w-3.5" /> Add
+            question
           </Button>
         }
         description="Asked once per attendee during checkout."
@@ -694,7 +699,8 @@ function OutcomesSection({ value, onChange, selfPaced = false }: SectionProps) {
       <SectionHeading
         action={
           <Button onClick={add} size="xs" type="button" variant="secondary">
-            <Plus aria-hidden="true" className="h-3.5 w-3.5" /> Add outcome
+            <IconPlusLarge aria-hidden="true" className="h-3.5 w-3.5" /> Add
+            outcome
           </Button>
         }
         description="Track completion on the roster. Certificate outcomes also appear in the attendee portal."
@@ -908,7 +914,8 @@ function EmailsSection({ value, onChange, selfPaced = false }: SectionProps) {
       <SectionHeading
         action={
           <Button onClick={add} size="xs" type="button" variant="secondary">
-            <Plus aria-hidden="true" className="h-3.5 w-3.5" /> Add email step
+            <IconPlusLarge aria-hidden="true" className="h-3.5 w-3.5" /> Add
+            email step
           </Button>
         }
         description="Scheduled messages sent to each active attendee relative to the class."

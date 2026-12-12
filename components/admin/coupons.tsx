@@ -1,6 +1,9 @@
 "use client";
+import {
+  IconCircleBanSign,
+  IconCircleCheck,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, usePaginatedQuery } from "convex/react";
-import { Ban, CircleCheck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { useCoupons, useCourses } from "@/components/registration/catalog";
@@ -175,7 +178,7 @@ function CouponRow({
           </Button>
           <RowMenu label={`More actions for ${coupon.code}`}>
             <MenuItem
-              icon={coupon.disabled ? CircleCheck : Ban}
+              icon={coupon.disabled ? IconCircleCheck : IconCircleBanSign}
               onSelect={onToggle}
             >
               {coupon.disabled ? "Enable coupon" : "Disable coupon"}

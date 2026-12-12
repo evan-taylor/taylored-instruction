@@ -1,7 +1,10 @@
 "use client";
 
+import {
+  IconCalendarDays,
+  IconMapPin,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useQuery } from "convex/react";
-import { CalendarDays, MapPin } from "lucide-react";
 import Link from "next/link";
 import { Component, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
@@ -102,14 +105,14 @@ function SessionRow({
           </Link>
         </h3>
         <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-          <CalendarDays
+          <IconCalendarDays
             aria-hidden="true"
             className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
           />
           {when(session)}
         </p>
         <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-          <MapPin
+          <IconMapPin
             aria-hidden="true"
             className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
           />

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { IconChevronRightMedium } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/dialog";
@@ -177,7 +177,7 @@ export function EmailHistory({ emails }: { emails: EmailRecord[] }) {
                   {formatDateTime(timeOf(job))}
                 </time>
                 <Badge tone={status.tone}>{status.label}</Badge>
-                <ChevronRight
+                <IconChevronRightMedium
                   aria-hidden="true"
                   className="ml-auto hidden h-4 w-4 shrink-0 text-slate-400 sm:block"
                 />

@@ -1,5 +1,10 @@
 "use client";
-import { Check, Minus, Package, Plus } from "lucide-react";
+import {
+  IconCheckmark1,
+  IconMinusLarge,
+  IconPackage,
+  IconPlusLarge,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
@@ -80,7 +85,7 @@ function Gallery({
           />
         ) : (
           <div className="flex h-full items-center justify-center text-slate-300">
-            <Package aria-label={title} size={56} />
+            <IconPackage aria-hidden={false} aria-label={title} size={56} />
           </div>
         )}
       </div>
@@ -194,7 +199,7 @@ function QuantityInput({
         onClick={() => onChange(value - 1)}
         type="button"
       >
-        <Minus aria-hidden="true" size={16} />
+        <IconMinusLarge aria-hidden="true" size={16} />
       </button>
       <input
         aria-label="Quantity"
@@ -218,7 +223,7 @@ function QuantityInput({
         onClick={() => onChange(value + 1)}
         type="button"
       >
-        <Plus aria-hidden="true" size={16} />
+        <IconPlusLarge aria-hidden="true" size={16} />
       </button>
     </div>
   );
@@ -362,7 +367,7 @@ export function ProductView({
           ) : null}
           {added === "added" ? (
             <p className="flex items-center gap-2 text-emerald-800">
-              <Check aria-hidden="true" size={16} />
+              <IconCheckmark1 aria-hidden="true" size={16} />
               Added to your cart.
               <Link
                 className="font-medium text-primary underline underline-offset-2"

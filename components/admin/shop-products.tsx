@@ -1,20 +1,20 @@
 "use client";
+import {
+  IconArchive,
+  IconArrowDown,
+  IconArrowRotateCounterClockwise,
+  IconArrowUp,
+  IconCloudDownload,
+  IconDotGrid2x3,
+  IconImages1,
+  IconPackage,
+  IconPencil,
+  IconPlusLarge,
+  IconTag,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import {
-  Archive,
-  ArrowDown,
-  ArrowUp,
-  CloudDownload,
-  GripVertical,
-  ImageOff,
-  Package,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Tags,
-  Trash2,
-} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -67,7 +67,7 @@ function Thumbnail({ product }: { product: Product }) {
           width={44}
         />
       ) : (
-        <ImageOff aria-hidden="true" className="h-4 w-4 text-slate-400" />
+        <IconImages1 aria-hidden="true" className="h-4 w-4 text-slate-400" />
       )}
     </div>
   );
@@ -248,7 +248,7 @@ function ActiveProducts({
             >
               <TD className="pr-0">
                 <div className="flex items-center gap-0.5 text-slate-400">
-                  <GripVertical
+                  <IconDotGrid2x3
                     aria-hidden="true"
                     className="h-4 w-4 cursor-grab"
                   />
@@ -259,7 +259,7 @@ function ActiveProducts({
                     onClick={() => move(index, index - 1)}
                     type="button"
                   >
-                    <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
+                    <IconArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
                   </button>
                   <button
                     aria-label={`Move ${product.title} down`}
@@ -268,7 +268,7 @@ function ActiveProducts({
                     onClick={() => move(index, index + 1)}
                     type="button"
                   >
-                    <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
+                    <IconArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </TD>
@@ -287,12 +287,15 @@ function ActiveProducts({
               </TD>
               <TD className="text-right">
                 <RowMenu label={`More actions for ${product.title}`}>
-                  <MenuItem href={`/admin/shop/${product._id}`} icon={Pencil}>
+                  <MenuItem
+                    href={`/admin/shop/${product._id}`}
+                    icon={IconPencil}
+                  >
                     Edit product
                   </MenuItem>
                   <MenuItem
                     danger
-                    icon={Archive}
+                    icon={IconArchive}
                     onSelect={() => setArchiving(product)}
                   >
                     Archive
@@ -378,7 +381,10 @@ function ArchivedProducts({
                 size="xs"
                 variant="secondary"
               >
-                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                <IconArrowRotateCounterClockwise
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5"
+                />
                 {restoring === product._id ? "Restoring…" : "Restore"}
               </Button>
             </TD>
@@ -559,7 +565,7 @@ function Categories({
           size="sm"
           variant="secondary"
         >
-          <Plus aria-hidden="true" className="h-4 w-4" />
+          <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
           New category
         </Button>
       </div>
@@ -589,7 +595,7 @@ function Categories({
                       onClick={() => move(index, index - 1)}
                       type="button"
                     >
-                      <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
+                      <IconArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
                     </button>
                     <button
                       aria-label={`Move ${category.title} down`}
@@ -598,7 +604,10 @@ function Categories({
                       onClick={() => move(index, index + 1)}
                       type="button"
                     >
-                      <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
+                      <IconArrowDown
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                      />
                     </button>
                   </div>
                 </TD>
@@ -616,7 +625,7 @@ function Categories({
                 <TD className="text-right">
                   <RowMenu label={`More actions for ${category.title}`}>
                     <MenuItem
-                      icon={Pencil}
+                      icon={IconPencil}
                       onSelect={() =>
                         edit({
                           id: category._id,
@@ -631,7 +640,7 @@ function Categories({
                     </MenuItem>
                     <MenuItem
                       danger
-                      icon={Trash2}
+                      icon={IconTrashCan}
                       onSelect={() => setDeleting(category)}
                     >
                       Delete
@@ -645,7 +654,7 @@ function Categories({
       ) : (
         <EmptyState
           description="Create one, or import Shopify's collections with Import from Shopify."
-          icon={<Tags aria-hidden="true" className="h-6 w-6" />}
+          icon={<IconTag aria-hidden="true" className="h-6 w-6" />}
           title="No categories yet"
         />
       )}
@@ -688,7 +697,7 @@ function ImportButton({ report }: { report: Report }) {
   return (
     <>
       <Button onClick={() => setOpen(true)} size="sm" variant="secondary">
-        <CloudDownload aria-hidden="true" className="h-4 w-4" />
+        <IconCloudDownload aria-hidden="true" className="h-4 w-4" />
         Import from Shopify
       </Button>
       <ConfirmDialog
@@ -757,7 +766,7 @@ export function ShopProducts() {
           <>
             <ImportButton report={report} />
             <Button href="/admin/shop/new" size="sm">
-              <Plus aria-hidden="true" className="h-4 w-4" />
+              <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
               New product
             </Button>
           </>
@@ -793,7 +802,7 @@ export function ShopProducts() {
                   </Button>
                 }
                 description="Add a product, or bring the current catalog over with Import from Shopify."
-                icon={<Package aria-hidden="true" className="h-6 w-6" />}
+                icon={<IconPackage aria-hidden="true" className="h-6 w-6" />}
                 title="No products yet"
               />
             }
@@ -808,7 +817,7 @@ export function ShopProducts() {
             emptyState={
               <EmptyState
                 description="Archived products leave the shop but keep their order history."
-                icon={<Archive aria-hidden="true" className="h-6 w-6" />}
+                icon={<IconArchive aria-hidden="true" className="h-6 w-6" />}
                 title="Nothing archived"
               />
             }

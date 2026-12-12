@@ -1,14 +1,14 @@
 "use client";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconArrowWallUp,
+  IconSend,
+  IconTrashCan,
+  IconUserDuo,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpToLine,
-  Send,
-  Trash2,
-  Users,
-} from "lucide-react";
 import { useState } from "react";
 import { errorText } from "@/components/registration/errors";
 import {
@@ -71,7 +71,7 @@ function EntryActions({
             title="Move up"
             variant="ghost"
           >
-            <ArrowUp aria-hidden="true" className="h-4 w-4" />
+            <IconArrowUp aria-hidden="true" className="h-4 w-4" />
           </Button>
           <Button
             aria-label={`Move ${entry.name} down`}
@@ -81,7 +81,7 @@ function EntryActions({
             title="Move down"
             variant="ghost"
           >
-            <ArrowDown aria-hidden="true" className="h-4 w-4" />
+            <IconArrowDown aria-hidden="true" className="h-4 w-4" />
           </Button>
         </>
       ) : null}
@@ -89,7 +89,7 @@ function EntryActions({
         {waiting ? (
           <MenuItem
             disabled={busy || entry.rank === 1}
-            icon={ArrowUpToLine}
+            icon={IconArrowWallUp}
             onSelect={() => onReorder(entry, "top")}
           >
             Move to top
@@ -97,7 +97,7 @@ function EntryActions({
         ) : null}
         {waiting || entry.state === "expired" ? (
           <MenuItem
-            icon={Send}
+            icon={IconSend}
             onSelect={() => onPending({ kind: "offer", entry })}
           >
             {waiting ? "Offer a seat now" : "Offer the seat again"}
@@ -105,7 +105,7 @@ function EntryActions({
         ) : null}
         <MenuItem
           danger
-          icon={Trash2}
+          icon={IconTrashCan}
           onSelect={() => onPending({ kind: "remove", entry })}
         >
           Remove from waitlist
@@ -191,7 +191,7 @@ export function SessionWaitlist({
       {entries.length === 0 ? (
         <EmptyState
           description="When the session is full, people can join the waitlist from the class page."
-          icon={<Users aria-hidden="true" className="h-6 w-6" />}
+          icon={<IconUserDuo aria-hidden="true" className="h-6 w-6" />}
           title="No one is on the waitlist"
         />
       ) : (

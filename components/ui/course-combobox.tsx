@@ -1,5 +1,9 @@
 "use client";
-import { Check, ChevronDown, X } from "lucide-react";
+import {
+  IconCheckmark1,
+  IconChevronDownMedium,
+  IconCrossMedium,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import type * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { controlClass } from "@/components/ui/field";
@@ -193,10 +197,10 @@ export function CourseCombobox({
             }}
             type="button"
           >
-            <X aria-hidden="true" className="h-4 w-4" />
+            <IconCrossMedium aria-hidden="true" className="h-4 w-4" />
           </button>
         ) : null}
-        <ChevronDown
+        <IconChevronDownMedium
           aria-hidden="true"
           className={cn(
             "h-4 w-4 text-slate-400 transition-transform duration-150 ease-out",
@@ -235,7 +239,7 @@ export function CourseCombobox({
                 role="option"
                 tabIndex={-1}
               >
-                <Check
+                <IconCheckmark1
                   aria-hidden="true"
                   className={cn(
                     "h-4 w-4 shrink-0 text-primary",

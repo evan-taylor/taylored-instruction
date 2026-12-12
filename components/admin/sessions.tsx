@@ -1,15 +1,15 @@
 "use client";
-import { useMutation, useQuery } from "convex/react";
 import {
-  Ban,
-  CopyPlus,
-  Files,
-  Link2,
-  Plus,
-  Repeat,
-  Trash2,
-  Users,
-} from "lucide-react";
+  IconChainLink2,
+  IconCircleBanSign,
+  IconFiles,
+  IconPlusLarge,
+  IconRepeat,
+  IconSquarePlus,
+  IconTrashCan,
+  IconUserDuo,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -280,27 +280,27 @@ function SessionRow({
             Edit
           </Button>
           <RowMenu label={`More actions for ${session.title}`}>
-            <MenuItem href={`${href}?tab=roster`} icon={Users}>
+            <MenuItem href={`${href}?tab=roster`} icon={IconUserDuo}>
               Roster
             </MenuItem>
-            <MenuItem href={`${href}?tab=files`} icon={Files}>
+            <MenuItem href={`${href}?tab=files`} icon={IconFiles}>
               Files
             </MenuItem>
-            <MenuItem icon={Link2} onSelect={onCopyLink}>
+            <MenuItem icon={IconChainLink2} onSelect={onCopyLink}>
               Copy share link
             </MenuItem>
             <MenuSeparator />
-            <MenuItem icon={CopyPlus} onSelect={onDuplicate}>
+            <MenuItem icon={IconSquarePlus} onSelect={onDuplicate}>
               Duplicate
             </MenuItem>
-            <MenuItem icon={Repeat} onSelect={onRepeat}>
+            <MenuItem icon={IconRepeat} onSelect={onRepeat}>
               Repeat on more dates
             </MenuItem>
             <MenuSeparator />
             <MenuItem
               danger
               disabled={session.state === "canceled"}
-              icon={Ban}
+              icon={IconCircleBanSign}
               onSelect={onCancel}
             >
               Cancel session
@@ -536,7 +536,7 @@ function MeetingCard({
           type="button"
           variant="ghost"
         >
-          <Trash2 aria-hidden="true" className="h-4 w-4 text-slate-500" />
+          <IconTrashCan aria-hidden="true" className="h-4 w-4 text-slate-500" />
         </Button>
       </div>
       <Field
@@ -685,7 +685,8 @@ function MeetingsList({
           type="button"
           variant="secondary"
         >
-          <Plus aria-hidden="true" className="h-3.5 w-3.5" /> Add meeting
+          <IconPlusLarge aria-hidden="true" className="h-3.5 w-3.5" /> Add
+          meeting
         </Button>
       </div>
       {draft.meetings.length === 0 ? (

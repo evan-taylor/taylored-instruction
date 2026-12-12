@@ -1,6 +1,10 @@
 "use client";
+import {
+  IconSquareArrowTopRight,
+  IconSquarePlus,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation } from "convex/react";
-import { CopyPlus, ExternalLink, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { useCourses } from "@/components/registration/catalog";
@@ -368,15 +372,15 @@ function CourseRow({
             <MenuItem
               external
               href={`/courses/${course.slug}`}
-              icon={ExternalLink}
+              icon={IconSquareArrowTopRight}
             >
               View public page
             </MenuItem>
-            <MenuItem icon={CopyPlus} onSelect={onDuplicate}>
+            <MenuItem icon={IconSquarePlus} onSelect={onDuplicate}>
               Duplicate
             </MenuItem>
             <MenuSeparator />
-            <MenuItem danger icon={Trash2} onSelect={onDelete}>
+            <MenuItem danger icon={IconTrashCan} onSelect={onDelete}>
               Delete template
             </MenuItem>
           </RowMenu>

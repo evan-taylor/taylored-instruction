@@ -1,6 +1,11 @@
 "use client";
+import {
+  IconArrowInbox,
+  IconCheckmark1,
+  IconCrossMedium,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useMutation } from "convex/react";
-import { Check, Download, Trash2, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
@@ -207,7 +212,7 @@ export function StaffCertificateUpload({
                 target="_blank"
                 variant="secondary"
               >
-                <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                <IconArrowInbox aria-hidden="true" className="h-3.5 w-3.5" />
                 View
               </Button>
             ) : null}
@@ -218,7 +223,7 @@ export function StaffCertificateUpload({
               type="button"
               variant="ghost"
             >
-              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+              <IconTrashCan aria-hidden="true" className="h-3.5 w-3.5" />
               Remove
             </Button>
           </div>
@@ -239,7 +244,7 @@ export function StaffCertificateUpload({
             size="sm"
             type="button"
           >
-            <Check aria-hidden="true" className="h-4 w-4" />
+            <IconCheckmark1 aria-hidden="true" className="h-4 w-4" />
             Approve
           </Button>
           <Button
@@ -249,7 +254,7 @@ export function StaffCertificateUpload({
             type="button"
             variant="secondary"
           >
-            <X aria-hidden="true" className="h-4 w-4" />
+            <IconCrossMedium aria-hidden="true" className="h-4 w-4" />
             Reject
           </Button>
         </div>

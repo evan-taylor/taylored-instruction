@@ -1,5 +1,8 @@
 "use client";
-import { Check, Copy } from "lucide-react";
+import {
+  IconCheckmark1,
+  IconSquareBehindSquare1,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -49,14 +52,14 @@ export function CopyButton({
     >
       {/* Both states share one grid cell so the button never changes size. */}
       <span className="grid h-3.5 w-3.5 shrink-0 place-items-center [&>*]:[grid-area:1/1]">
-        <Copy
+        <IconSquareBehindSquare1
           aria-hidden="true"
           className={cn(
             "h-3.5 w-3.5 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
             copied && "scale-50 opacity-0"
           )}
         />
-        <Check
+        <IconCheckmark1
           aria-hidden="true"
           className={cn(
             "h-3.5 w-3.5 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",

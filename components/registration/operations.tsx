@@ -1,7 +1,7 @@
 "use client";
 
+import { IconSquareArrowTopRight } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { ExternalLink } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CreateInvoiceModal } from "@/components/admin/invoices";
@@ -666,7 +666,10 @@ function MaterialRow({
               variant="ghost"
             >
               View
-              <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+              <IconSquareArrowTopRight
+                aria-hidden="true"
+                className="h-3.5 w-3.5"
+              />
             </Button>
           ) : null}
           {material.kind === "keycode" ? (
@@ -1507,7 +1510,7 @@ export function OrderInvoices({ order }: { order: Order }) {
                       variant="ghost"
                     >
                       Hosted invoice
-                      <ExternalLink
+                      <IconSquareArrowTopRight
                         aria-hidden="true"
                         className="h-3.5 w-3.5"
                       />

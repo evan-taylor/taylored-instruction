@@ -1,7 +1,11 @@
 "use client";
+import {
+  IconArrowInbox,
+  IconPlusLarge,
+  IconReceiptBill,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useConvex, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Download, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ORDER_STATUS, orderTotal } from "@/components/admin/shop-format";
@@ -90,7 +94,7 @@ function ExportButton({ onError }: { onError: (message: string) => void }) {
   }
   return (
     <Button disabled={busy} onClick={exportAll} size="sm" variant="secondary">
-      <Download aria-hidden="true" className="h-4 w-4" />
+      <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
       {busy ? "Exporting…" : "Export CSV"}
     </Button>
   );
@@ -126,7 +130,7 @@ export function ShopOrders() {
           <div className="flex flex-wrap gap-2">
             <ExportButton onError={setMessage} />
             <Button href="/admin/shop/orders/new" size="sm">
-              <Plus aria-hidden="true" className="h-4 w-4" />
+              <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
               New order
             </Button>
           </div>
@@ -162,7 +166,9 @@ export function ShopOrders() {
                     ? "Orders appear here once a buyer pays at checkout."
                     : `No orders are ${ORDER_STATUS[filter].label.toLowerCase()} right now.`
                 }
-                icon={<Receipt aria-hidden="true" className="h-6 w-6" />}
+                icon={
+                  <IconReceiptBill aria-hidden="true" className="h-6 w-6" />
+                }
                 title="No orders"
               />
             }

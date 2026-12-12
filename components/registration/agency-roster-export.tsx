@@ -1,7 +1,7 @@
 "use client";
 
+import { IconArrowInbox } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useConvex } from "convex/react";
-import { Download } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/dialog";
@@ -147,7 +147,7 @@ export function AgencyExport({
         type="button"
         variant="primary"
       >
-        <Download aria-hidden="true" className="h-4 w-4" />
+        <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
         Export agency roster
       </Button>
       <Modal

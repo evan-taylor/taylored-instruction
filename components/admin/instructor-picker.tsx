@@ -1,5 +1,8 @@
 "use client";
-import { Search, X } from "lucide-react";
+import {
+  IconCrossMedium,
+  IconMagnifyingGlass,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useId, useState } from "react";
 import { EmptyState } from "@/components/ui/page-header";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -60,7 +63,10 @@ export function InstructorPicker({
                     onClick={() => toggle(id)}
                     type="button"
                   >
-                    <X aria-hidden="true" className="h-3.5 w-3.5" />
+                    <IconCrossMedium
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5"
+                    />
                   </button>
                 </li>
               );
@@ -77,7 +83,7 @@ export function InstructorPicker({
           <label className="sr-only" htmlFor={searchId}>
             Search instructors by name or email
           </label>
-          <Search
+          <IconMagnifyingGlass
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
           />

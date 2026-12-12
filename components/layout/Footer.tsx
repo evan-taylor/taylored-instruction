@@ -1,5 +1,8 @@
+import {
+  IconFacebook,
+  IconInstagram,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Link from "next/link";
-import { FiFacebook, FiInstagram } from "react-icons/fi";
 import { BUSINESS } from "@/lib/business";
 import { LOCATIONS, locationName, locationPath } from "@/lib/locations";
 import {
@@ -167,7 +170,7 @@ export const Footer = () => {
                 rel="noopener noreferrer"
                 target="_blank"
               >
-                <FiFacebook size={20} />
+                <IconFacebook size={20} />
               </a>
               <a
                 aria-label="Instagram"
@@ -176,7 +179,7 @@ export const Footer = () => {
                 rel="noopener noreferrer"
                 target="_blank"
               >
-                <FiInstagram size={20} />
+                <IconInstagram size={20} />
               </a>
             </div>
           </div>

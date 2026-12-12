@@ -1,6 +1,11 @@
 "use client";
+import {
+  IconBuildings,
+  IconInboxEmpty,
+  IconReceiptBill,
+  IconTicket,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, useQuery } from "convex/react";
-import { Building2, Inbox, Receipt, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
@@ -296,7 +301,7 @@ function RequestsPanel({
         emptyState={
           <EmptyState
             description="When an organization asks for group training, it shows up here with the contact details and headcount."
-            icon={<Inbox aria-hidden="true" className="h-8 w-8" />}
+            icon={<IconInboxEmpty aria-hidden="true" className="h-8 w-8" />}
             title="No group requests"
           />
         }
@@ -475,7 +480,7 @@ function OrganizationsPanel() {
           Show archived
         </label>
         <Button onClick={() => setCreating(true)} size="sm" type="button">
-          <Building2 aria-hidden="true" className="h-4 w-4" />
+          <IconBuildings aria-hidden="true" className="h-4 w-4" />
           New organization
         </Button>
       </div>
@@ -489,7 +494,7 @@ function OrganizationsPanel() {
               </Button>
             }
             description="Organizations tie group orders and invoices to a company, school, or agency."
-            icon={<Building2 aria-hidden="true" className="h-8 w-8" />}
+            icon={<IconBuildings aria-hidden="true" className="h-8 w-8" />}
             title="No organizations yet"
           />
         }
@@ -551,11 +556,14 @@ function OrganizationsPanel() {
                       type="button"
                       variant="ghost"
                     >
-                      <Ticket aria-hidden="true" className="h-4 w-4" />
+                      <IconTicket aria-hidden="true" className="h-4 w-4" />
                       Billing
                     </Button>
                     <RowMenu label={`More actions for ${o.name}`}>
-                      <MenuItem icon={Receipt} onSelect={() => setViewing(o)}>
+                      <MenuItem
+                        icon={IconReceiptBill}
+                        onSelect={() => setViewing(o)}
+                      >
                         View orders
                       </MenuItem>
                     </RowMenu>

@@ -1,6 +1,17 @@
 "use client";
 
 import {
+  IconArrowLeft,
+  IconCalendarDays,
+  IconCircleCheck,
+  IconClock,
+  IconLayoutGrid1,
+  IconMagnifyingGlass,
+  IconMapPin,
+  IconShieldCheck,
+  IconTrashCan,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import {
   type Preloaded,
   useMutation,
   usePaginatedQuery,
@@ -8,17 +19,6 @@ import {
   useQuery,
 } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import {
-  ArrowLeft,
-  CalendarDays,
-  CheckCircle2,
-  Clock,
-  LayoutGrid,
-  MapPin,
-  Search,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -173,7 +173,7 @@ function DateBlock({ start, timeZone }: { start?: number; timeZone?: string }) {
   if (!start) {
     return (
       <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Clock aria-hidden="true" className="h-6 w-6" />
+        <IconClock aria-hidden="true" className="h-6 w-6" />
       </div>
     );
   }
@@ -230,14 +230,14 @@ function SessionCard({ session }: { session: DiscoveredSession }) {
             </Link>
           </h2>
           <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-            <CalendarDays
+            <IconCalendarDays
               aria-hidden="true"
               className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
             />
             {meetingsSummary(session)}
           </p>
           <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-            <MapPin
+            <IconMapPin
               aria-hidden="true"
               className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
             />
@@ -282,7 +282,7 @@ function ViewToggle({
         onClick={() => onChange(false)}
         type="button"
       >
-        <LayoutGrid aria-hidden="true" className="h-4 w-4" />
+        <IconLayoutGrid1 aria-hidden="true" className="h-4 w-4" />
         List view
       </button>
       <button
@@ -291,7 +291,7 @@ function ViewToggle({
         onClick={() => onChange(true)}
         type="button"
       >
-        <CalendarDays aria-hidden="true" className="h-4 w-4" />
+        <IconCalendarDays aria-hidden="true" className="h-4 w-4" />
         Calendar view
       </button>
     </div>
@@ -319,7 +319,7 @@ function FilterBar({
         <Field label="Course or location">
           {(props) => (
             <div className="relative">
-              <Search
+              <IconMagnifyingGlass
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-0 left-3 my-auto h-4 w-4 text-slate-400"
               />
@@ -976,7 +976,7 @@ function IncludedItem({ material }: { material: Material }) {
       <LineItem
         blurb={materialBlurb(material)}
         leading={
-          <CheckCircle2
+          <IconCircleCheck
             aria-hidden="true"
             className="mt-0.5 h-4 w-4 shrink-0 text-primary"
           />
@@ -1005,7 +1005,7 @@ function WaivableItem({
       <LineItem
         blurb={materialBlurb(material)}
         leading={
-          <CheckCircle2
+          <IconCircleCheck
             aria-hidden="true"
             className={cn(
               "mt-0.5 h-4 w-4 shrink-0",
@@ -1297,7 +1297,7 @@ function AttendeeCard({
             type="button"
             variant="ghost"
           >
-            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+            <IconTrashCan aria-hidden="true" className="h-3.5 w-3.5" />
             Remove
           </Button>
         </CardHeader>
@@ -1780,7 +1780,10 @@ function OrderSummary({
         )}
         {full ? null : (
           <p className="flex items-start gap-2 text-slate-500 text-sm leading-relaxed">
-            <ShieldCheck aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+            <IconShieldCheck
+              aria-hidden="true"
+              className="mt-1 h-4 w-4 shrink-0"
+            />
             Seats are held for {CHECKOUT_HOLD_MINUTES} minutes while you pay.
             Payments are processed securely by Stripe.
           </p>
@@ -1864,7 +1867,7 @@ function OfferingDetails({ offering }: { offering: Offering }) {
               <ul className="list-none space-y-2 p-0">
                 {offering.meetings.map((m) => (
                   <li className="flex items-start gap-2 text-sm" key={m.id}>
-                    <CalendarDays
+                    <IconCalendarDays
                       aria-hidden="true"
                       className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                     />
@@ -1881,7 +1884,7 @@ function OfferingDetails({ offering }: { offering: Offering }) {
               </ul>
             ) : (
               <p className="flex items-start gap-2 text-slate-700 text-sm">
-                <Clock
+                <IconClock
                   aria-hidden="true"
                   className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                 />
@@ -1928,7 +1931,7 @@ function IncludedSummary({ config }: { config: Offering["config"] }) {
               <LineItem
                 blurb={materialBlurb(m)}
                 leading={
-                  <CheckCircle2
+                  <IconCircleCheck
                     aria-hidden="true"
                     className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                   />
@@ -2038,7 +2041,7 @@ function OfferingPage({
           className="inline-flex items-center gap-1.5 font-medium text-primary text-sm underline-offset-2 hover:underline"
           href="/classes"
         >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+          <IconArrowLeft aria-hidden="true" className="h-4 w-4" />
           All classes
         </Link>
         <InvitationActions />
@@ -2223,9 +2226,9 @@ export function RegistrationSuccess() {
               )}
             >
               {settled ? (
-                <CheckCircle2 aria-hidden="true" className="h-7 w-7" />
+                <IconCircleCheck aria-hidden="true" className="h-7 w-7" />
               ) : (
-                <Clock aria-hidden="true" className="h-7 w-7" />
+                <IconClock aria-hidden="true" className="h-7 w-7" />
               )}
             </div>
             <div className="space-y-2">
@@ -2285,7 +2288,7 @@ export function RegistrationSuccess() {
                   "Need a change? Reply to your confirmation or contact us.",
                 ].map((step) => (
                   <li className="flex items-start gap-2" key={step}>
-                    <CheckCircle2
+                    <IconCircleCheck
                       aria-hidden="true"
                       className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                     />
@@ -2334,7 +2337,7 @@ function ScheduledCourse({
           className="inline-flex items-center gap-1.5 font-medium text-primary text-sm underline-offset-2 hover:underline"
           href="/classes"
         >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+          <IconArrowLeft aria-hidden="true" className="h-4 w-4" />
           All classes
         </Link>
         <div>
@@ -2391,7 +2394,7 @@ function ScheduledCourse({
                       </Link>
                     </h3>
                     <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-                      <CalendarDays
+                      <IconCalendarDays
                         aria-hidden="true"
                         className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
                       />
@@ -2400,7 +2403,7 @@ function ScheduledCourse({
                       {shortZone(s.timeZone, s.start)}
                     </p>
                     <p className="flex items-start gap-1.5 text-slate-600 text-sm">
-                      <MapPin
+                      <IconMapPin
                         aria-hidden="true"
                         className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
                       />

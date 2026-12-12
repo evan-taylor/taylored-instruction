@@ -1,6 +1,6 @@
 "use client";
+import { IconCircleCheck } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation } from "convex/react";
-import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
@@ -120,7 +120,7 @@ function SuccessCard({ onReset }: { onReset: () => void }) {
     <Card>
       <CardContent className="space-y-4 p-8 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-          <CheckCircle2 aria-hidden="true" className="h-7 w-7" />
+          <IconCircleCheck aria-hidden="true" className="h-7 w-7" />
         </div>
         <h2 className="font-bold text-2xl text-slate-900">
           Thanks, we’ll reply within one business day

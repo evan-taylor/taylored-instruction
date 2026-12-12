@@ -1,7 +1,12 @@
 "use client";
+import {
+  IconKey2,
+  IconPackageCheck,
+  IconSquareArrowTopRight,
+  IconTruck,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ExternalLink, KeyRound, PackageCheck, Truck } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import { useState } from "react";
@@ -332,7 +337,7 @@ function PaymentLinkSent({ order, report }: { order: Order; report: Report }) {
           target="_blank"
         >
           Open the payment page
-          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          <IconSquareArrowTopRight aria-hidden="true" className="h-3.5 w-3.5" />
         </a>
       ) : null}
       <div>
@@ -433,7 +438,7 @@ function TrackingCard({ order, report }: { order: Order; report: Report }) {
       <CardContent className="space-y-4 text-sm">
         {order.tracking ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-slate-50 px-4 py-3">
-            <Truck aria-hidden="true" className="h-4 w-4 text-slate-400" />
+            <IconTruck aria-hidden="true" className="h-4 w-4 text-slate-400" />
             <span className="text-slate-900">
               {order.tracking.carrier}{" "}
               <span className="font-mono">{order.tracking.number}</span>
@@ -446,7 +451,10 @@ function TrackingCard({ order, report }: { order: Order; report: Report }) {
                 target="_blank"
               >
                 Track
-                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                <IconSquareArrowTopRight
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5"
+                />
               </a>
             ) : null}
             <span className="text-slate-500">
@@ -540,7 +548,7 @@ function TrackingCard({ order, report }: { order: Order; report: Report }) {
           ) : null}
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button disabled={saving} size="sm" type="submit">
-              <Truck aria-hidden="true" className="h-4 w-4" />
+              <IconTruck aria-hidden="true" className="h-4 w-4" />
               {order.tracking ? "Update tracking" : "Mark shipped"}
             </Button>
             {order.shippedAt && !order.deliveredAt ? (
@@ -560,7 +568,7 @@ function TrackingCard({ order, report }: { order: Order; report: Report }) {
                 size="sm"
                 variant="secondary"
               >
-                <PackageCheck aria-hidden="true" className="h-4 w-4" />
+                <IconPackageCheck aria-hidden="true" className="h-4 w-4" />
                 Mark delivered
               </Button>
             ) : null}
@@ -624,7 +632,10 @@ function StaffInvoiceCard({ order, report }: { order: Order; report: Report }) {
             target="_blank"
           >
             Open the payment page
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+            <IconSquareArrowTopRight
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+            />
           </a>
         ) : null}
         <div className="flex flex-wrap gap-2">
@@ -748,7 +759,7 @@ function StaffDeliveryCard({
               )}
             </Field>
             <Button disabled={saving} size="sm" type="submit">
-              <PackageCheck aria-hidden="true" className="h-4 w-4" />
+              <IconPackageCheck aria-hidden="true" className="h-4 w-4" />
               Mark delivered
             </Button>
             <ResultNotice message={error} tone="danger" />
@@ -783,7 +794,7 @@ function CodesCard({ codes }: { codes: Detail["codes"] }) {
               className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm"
               key={code._id}
             >
-              <KeyRound aria-hidden="true" className="h-4 w-4 text-slate-400" />
+              <IconKey2 aria-hidden="true" className="h-4 w-4 text-slate-400" />
               <span className="min-w-0 flex-1 text-slate-900">
                 {code.title}
               </span>
@@ -795,7 +806,10 @@ function CodesCard({ codes }: { codes: Detail["codes"] }) {
                   target="_blank"
                 >
                   Open code
-                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                  <IconSquareArrowTopRight
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5"
+                  />
                 </a>
               ) : null}
               <Badge
