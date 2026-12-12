@@ -62,6 +62,7 @@ import {
   WAIVER,
 } from "@/shared/registration/domain";
 import { SessionCalendar } from "./calendar";
+import { ClassInterestForm } from "./class-interest";
 import { errorText } from "./errors";
 import {
   formatDateTime,
@@ -2365,15 +2366,9 @@ function ScheduledCourse({
           </div>
         ) : null}
         {sessions?.length === 0 ? (
-          <EmptyState
-            action={
-              <Button href="/contact" size="sm" variant="secondary">
-                Contact us
-              </Button>
-            }
-            description="Contact us to be notified when the next date is scheduled."
-            title="No upcoming dates are scheduled."
-          />
+          <div className="max-w-3xl">
+            <ClassInterestForm courseName={title} target={{ courseId }} />
+          </div>
         ) : null}
         {sessions?.length ? (
           <div className="grid gap-4 md:grid-cols-2">

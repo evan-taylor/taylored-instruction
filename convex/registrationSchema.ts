@@ -3,6 +3,11 @@ import { v } from "convex/values";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import { billingCodeFields, chargeState } from "../shared/registration/billing";
 import {
+  courseMatch,
+  interestStatus,
+  interestTimeframe,
+} from "../shared/registration/class-interest";
+import {
   certificateVerification,
   couponFields,
   courseFields,
@@ -273,6 +278,35 @@ export const registrationTables = {
     orderId: v.optional(v.id("registrationOrders")),
     updatedAt: v.number(),
   })
+    .index("by_status", ["status"])
+    .index("by_email", ["email"]),
+  /**
+   * Someone asked for a course that has no scheduled dates. One row per
+   * course and email: `subject` is the course id, or `page:<name>` when the
+   * marketing page matched no published course and `match` says which
+   * courses would satisfy it.
+   */
+  registrationClassInterest: defineTable({
+    subject: v.string(),
+    courseId: v.optional(v.id("registrationCourses")),
+    courseTitle: v.string(),
+    match: v.optional(courseMatch),
+    name: v.string(),
+    email: v.string(),
+    phone: v.string(),
+    timeframe: v.optional(interestTimeframe),
+    location: v.string(),
+    headcount: v.number(),
+    notes: v.string(),
+    status: interestStatus,
+    internalNotes: v.string(),
+    /** Sessions this person was already emailed about. */
+    notifiedSessions: v.array(v.id("registrationSessions")),
+    contactedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_subject_and_email", ["subject", "email"])
+    .index("by_courseId_and_status", ["courseId", "status"])
     .index("by_status", ["status"])
     .index("by_email", ["email"]),
   registrationInvoices: defineTable({

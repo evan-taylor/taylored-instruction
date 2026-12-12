@@ -228,6 +228,12 @@ export const groupStatus = z.enum([
   "scheduled",
   "closed",
 ]);
+export const interestStatus = z.enum([
+  "new",
+  "contacted",
+  "scheduled",
+  "closed",
+]);
 export const invoiceStatus = z.enum(["draft", "open", "paid", "void"]);
 export const materialKind = z.enum(["pdf", "link", "keycode", "physical"]);
 

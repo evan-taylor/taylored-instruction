@@ -18,6 +18,7 @@ import {
   groupStatus,
   id,
   instant,
+  interestStatus,
   invoiceStatus,
   pagination,
   paginationOpts,
@@ -188,6 +189,72 @@ export function registerSalesTools(server: McpServer, ctx: McpContext) {
             | null
             | undefined,
           orderId: args.orderId as Id<"registrationOrders"> | null | undefined,
+        });
+        return ok({ id: args.id, status: args.status ?? "unchanged" });
+      })
+  );
+
+  server.registerTool(
+    "list_class_interest",
+    {
+      title: "List class requests",
+      description:
+        "People who asked for a course with no scheduled dates: contact details, course, headcount, timeframe, location preference, status, and internal notes. Newest first. courseId narrows to one course template; requests from pages with no matching course have no courseId.",
+      inputSchema: {
+        status: interestStatus.optional(),
+        courseId: id.optional(),
+        ...pagination,
+      },
+      annotations: READ,
+    },
+    (args) =>
+      run(async () =>
+        ok(
+          await ctx.convex.query(api.registrationClassInterest.list, {
+            status: args.status,
+            courseId: args.courseId as Id<"registrationCourses"> | undefined,
+            paginationOpts: paginationOpts(args),
+          })
+        )
+      )
+  );
+
+  server.registerTool(
+    "class_interest_summary",
+    {
+      title: "Class request counts",
+      description:
+        "Class requests per course, by status, with the seats open requests ask for.",
+      annotations: READ,
+    },
+    () =>
+      run(async () =>
+        ok(await ctx.convex.query(api.registrationClassInterest.summary, {}))
+      )
+  );
+
+  server.registerTool(
+    "update_class_interest",
+    {
+      title: "Update class request",
+      description:
+        "Sets a class request's status and/or internal notes. Omitted fields are kept. This sends no email; staff email interested people from the session page after publishing.",
+      inputSchema: {
+        id,
+        status: interestStatus.optional(),
+        internalNotes: z
+          .string()
+          .optional()
+          .describe("Replaces the stored notes; omitted notes are kept"),
+      },
+      annotations: { ...UPSERT, idempotentHint: true },
+    },
+    (args) =>
+      run(async () => {
+        await ctx.convex.mutation(api.registrationClassInterest.update, {
+          id: args.id as Id<"registrationClassInterest">,
+          status: args.status,
+          internalNotes: args.internalNotes,
         });
         return ok({ id: args.id, status: args.status ?? "unchanged" });
       })

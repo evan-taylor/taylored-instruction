@@ -12,6 +12,7 @@ import { withPostHog } from "@/lib/posthog-browser";
 import type { CourseMatch } from "@/shared/registration/catalog";
 import { parsePlace } from "@/shared/registration/catalog";
 import { formatMoney } from "@/shared/registration/domain";
+import { ClassInterestForm } from "./class-interest";
 import {
   formatMeeting,
   formatTime,
@@ -224,24 +225,28 @@ function Schedule({
   }
   const selfPaced = data.courses.filter((c) => c.delivery === "self-paced");
   if (!(data.sessions.length || selfPaced.length)) {
+    const scheduled = data.courses.filter((c) => c.delivery === "scheduled");
+    const [only] = scheduled;
     return (
-      <div className="rounded-lg border border-slate-200 border-dashed bg-slate-50/60 px-5 py-6 text-center">
-        <p className="font-semibold text-slate-800">
-          No dates are scheduled right now.
-        </p>
-        <p className="mt-1 text-slate-600 text-sm">
-          New classes are added regularly. Browse everything that’s open, or ask
-          us to host this course for your group.
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-3">
-          <Button href={browseHref} size="sm">
-            Browse all classes
-          </Button>
-          <Button href="/contact" size="sm" variant="secondary">
-            Contact us
-          </Button>
-        </div>
-      </div>
+      <ClassInterestForm
+        browseHref={browseHref}
+        choices={scheduled.map(({ slug, title }) => ({ slug, title }))}
+        courseName={courseName}
+        target={
+          scheduled.length === 1 && only
+            ? { courseSlug: only.slug }
+            : {
+                page: {
+                  name: courseName,
+                  match: {
+                    slugs: [...match.slugs],
+                    keywords: [...match.keywords],
+                    exclude: match.exclude ? [...match.exclude] : undefined,
+                  },
+                },
+              }
+        }
+      />
     );
   }
   const visible = data.sessions.slice(0, PREVIEW);
