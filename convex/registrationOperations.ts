@@ -451,28 +451,70 @@ async function retireCode(ctx: MutationCtx, code: Doc<"registrationCodes">) {
     });
   }
 }
-/** Retires a delivered code only when the seat holding it was canceled. */
+/**
+ * Every entitlement carrying a code, following transfers: a transfer copies a
+ * delivered code onto the new seat while the code still names the old one.
+ */
+async function codeHolders(
+  ctx: MutationCtx,
+  code: Doc<"registrationCodes">,
+  seatId: Id<"registrationSeats">,
+  depth = 0
+): Promise<
+  {
+    entitlement: Doc<"registrationEntitlements">;
+    seat: Doc<"registrationSeats">;
+  }[]
+> {
+  const seat = await ctx.db.get(seatId);
+  if (!seat || depth > 20) {
+    return [];
+  }
+  const held = await ctx.db
+    .query("registrationEntitlements")
+    .withIndex("by_seatId_and_materialId", (q) =>
+      q.eq("seatId", seat._id).eq("materialId", code.materialId)
+    )
+    .take(BATCH);
+  const here = held
+    .filter((entitlement) => entitlement.codeId === code._id)
+    .map((entitlement) => ({ entitlement, seat }));
+  if (seat.state !== "transferred") {
+    return here;
+  }
+  const transfer = await ctx.db
+    .query("registrationTransfers")
+    .withIndex("by_from", (q) => q.eq("from", seat._id))
+    .first();
+  return transfer
+    ? [...here, ...(await codeHolders(ctx, code, transfer.to, depth + 1))]
+    : here;
+}
+/** Retires a delivered code only when the seat now holding it was canceled. */
 async function retireCanceledSeatCode(
   ctx: MutationCtx,
   code: Doc<"registrationCodes">
 ) {
-  const entitlement = code.entitlementId
+  const origin = code.entitlementId
     ? await ctx.db.get(code.entitlementId)
     : null;
-  const seat = entitlement ? await ctx.db.get(entitlement.seatId) : null;
-  if (!(entitlement && seat?.state === "canceled")) {
+  const holders = origin ? await codeHolders(ctx, code, origin.seatId) : [];
+  const [current] = holders.slice(-1);
+  if (current?.seat.state !== "canceled") {
     throw new ConvexError(
       "Assigned codes can be retired only when their seat is canceled"
     );
   }
   await retireCode(ctx, code);
-  if (entitlement.codeId === code._id) {
-    await ctx.db.patch(entitlement._id, {
-      state: "canceled",
-      codeId: undefined,
-      url: undefined,
-    });
-  }
+  await Promise.all(
+    holders.map(({ entitlement }) =>
+      ctx.db.patch(entitlement._id, {
+        state: "canceled",
+        codeId: undefined,
+        url: undefined,
+      })
+    )
+  );
 }
 export const manageCode = mutation({
   args: {

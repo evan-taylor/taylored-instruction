@@ -236,4 +236,59 @@ describe("Keycode replacement", () => {
     expect(after.material?.availableCount).toBe(2);
     expect(after.material?.retiredCount).toBe(1);
   });
+
+  it("follows a transfer to the seat now holding the code before retiring it", async () => {
+    const f = await fixture();
+    const codeId = f.entitlement.codeId as Id<"registrationCodes">;
+    const moved = await f.t.run(async (ctx) => {
+      const source = await ctx.db.get(f.entitlement.seatId);
+      if (!source) {
+        throw new Error("Missing seat");
+      }
+      const { _id, _creationTime, ...seat } = source;
+      const to = await ctx.db.insert("registrationSeats", {
+        ...seat,
+        transferredFrom: _id,
+      });
+      await ctx.db.patch(_id, { state: "transferred" });
+      const { _id: oldId, _creationTime: created, ...copy } = f.entitlement;
+      const entitlement = await ctx.db.insert("registrationEntitlements", {
+        ...copy,
+        seatId: to,
+      });
+      await ctx.db.insert("registrationTransfers", {
+        from: _id,
+        to,
+        actor: f.admin,
+        reason: "Moved",
+        adjustment: 0,
+        choice: "keep",
+        at: Date.now(),
+      });
+      return { to, entitlement };
+    });
+    await expect(
+      f.staff.mutation(api.registrationOperations.manageCode, {
+        codeId,
+        reason: "Test seat",
+      })
+    ).rejects.toThrow("only when their seat is canceled");
+    await f.t.run((ctx) => ctx.db.patch(moved.to, { state: "canceled" }));
+    await f.staff.mutation(api.registrationOperations.manageCode, {
+      codeId,
+      reason: "Test seat",
+    });
+    const after = await f.t.run(async (ctx) => ({
+      code: await ctx.db.get(codeId),
+      holder: await ctx.db.get(moved.entitlement),
+      jobs: await ctx.db
+        .query("registrationJobs")
+        .filter((q) => q.eq(q.field("seatId"), moved.to))
+        .collect(),
+    }));
+    expect(after.code?.state).toBe("retired");
+    expect(after.holder?.codeId).toBeUndefined();
+    expect(after.holder?.url).toBeUndefined();
+    expect(after.jobs).toHaveLength(0);
+  });
 });
