@@ -2,7 +2,10 @@ import Link from "next/link";
 import ClassPageLayout, {
   ClassPageSection,
 } from "@/components/ClassPageLayout";
-import { ClassesNearYou } from "@/components/locations/ClassesNearYou";
+import {
+  ClassesNearYou,
+  HomeCityCallout,
+} from "@/components/locations/ClassesNearYou";
 import {
   CERTIFICATION_FACTS,
   ComparisonTable,
@@ -47,6 +50,11 @@ export default function BlsPageContent() {
           },
           ...CERTIFICATION_FACTS,
         ]}
+      />
+
+      <HomeCityCallout
+        after="compares every option side by side, with the next local dates."
+        before="Not in healthcare? You probably need a CPR and first aid course rather than BLS. Our guide to"
       />
 
       <ClassPageSection title="Course overview">

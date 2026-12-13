@@ -14,7 +14,7 @@ import {
   getWebPageSchema,
 } from "@/lib/structuredData";
 
-const title = "CPR & BLS Classes in Vancouver, WA | Taylored Instruction";
+const title = "CPR, BLS and Lifeguarding Class Schedule";
 const description =
   "Upcoming CPR, BLS, First Aid and lifeguarding classes in Vancouver, WA and Clark County. See every date, location and the full price, then register online.";
 

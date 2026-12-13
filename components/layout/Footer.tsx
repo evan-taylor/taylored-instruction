@@ -4,7 +4,7 @@ import {
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Link from "next/link";
 import { BUSINESS } from "@/lib/business";
-import { LOCATIONS, locationName, locationPath } from "@/lib/locations";
+import { LOCATIONS, locationPath } from "@/lib/locations";
 import {
   AHA_COURSE_LINKS,
   RED_CROSS_COURSE_LINKS,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/service-links";
 
 const LOCATION_LINKS = LOCATIONS.map((location) => ({
-  label: locationName(location),
+  label: location.anchor,
   href: locationPath(location),
 }));
 

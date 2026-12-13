@@ -10,17 +10,21 @@ import {
   pluralize,
   shortZone,
 } from "@/components/registration/format";
+import { ComparisonTable } from "@/components/ServicePageSections";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
 import type { api } from "@/convex/_generated/api";
 import { BUSINESS, formatBusinessAddress } from "@/lib/business";
+import { COURSE_CATALOG } from "@/lib/course-catalog";
 import {
+  type CardAudience,
   type CityPage,
   locationName,
   locationPath,
+  type ReviewQuote,
   sessionPlace,
 } from "@/lib/locations";
-import { parsePlace } from "@/shared/registration/catalog";
+import { matchesCourse, parsePlace } from "@/shared/registration/catalog";
 import { formatMoney } from "@/shared/registration/domain";
 
 type Session = FunctionReturnType<
@@ -28,6 +32,15 @@ type Session = FunctionReturnType<
 >["sessions"][number];
 
 const LINK = "font-medium text-primary underline-offset-2 hover:underline";
+
+const PREVIEW = 6;
+
+const FOCUS_COURSE_LINKS = [
+  { href: "/bls", label: "AHA BLS" },
+  { href: "/heartsaver", label: "AHA Heartsaver" },
+  { href: "/first-aid-cpr-aed", label: "Red Cross First Aid/CPR/AED" },
+  { href: "/basic-life-support", label: "Red Cross BLS" },
+];
 
 function DateTile({ start, timeZone }: { start: number; timeZone: string }) {
   const date = new Date(start);
@@ -96,12 +109,99 @@ function SessionRow({ session }: { session: Session }) {
 }
 
 function SessionList({ sessions }: { sessions: Session[] }) {
+  const visible = sessions.slice(0, PREVIEW);
+  const hidden = sessions.length - visible.length;
   return (
-    <ul className="divide-y divide-slate-200">
-      {sessions.map((session) => (
-        <SessionRow key={session.code} session={session} />
-      ))}
-    </ul>
+    <>
+      <ul className="divide-y divide-slate-200">
+        {visible.map((session) => (
+          <SessionRow key={session.code} session={session} />
+        ))}
+      </ul>
+      {hidden > 0 ? (
+        <p>
+          <Link className={LINK} href="/classes">
+            See{" "}
+            {pluralize(hidden, "more upcoming class", "more upcoming classes")}
+          </Link>
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Splits a city's classes into the page's focus courses and everything else. */
+export function splitByFocus(location: CityPage, sessions: Session[]) {
+  const matches = (location.focusCourses ?? []).map(
+    (key) => COURSE_CATALOG[key]
+  );
+  const isFocus = (session: Session) =>
+    matches.some((match) =>
+      matchesCourse({ slug: session.courseSlug, title: session.title }, match)
+    );
+  return {
+    focus: sessions.filter(isFocus),
+    other: sessions.filter((session) => !isFocus(session)),
+  };
+}
+
+function NoLocalClasses({ label, name }: { label: string; name: string }) {
+  return (
+    <p>
+      No public {label} are posted in {name} right now. New dates go on the{" "}
+      <Link className={LINK} href="/classes">
+        class schedule
+      </Link>{" "}
+      first, or{" "}
+      <Link className={LINK} href="/group-training">
+        book a private class
+      </Link>{" "}
+      for your group on a date you choose.
+    </p>
+  );
+}
+
+function FocusSchedule({
+  location,
+  sessions,
+}: {
+  location: CityPage;
+  sessions: Session[];
+}) {
+  const name = locationName(location);
+  const label = location.focusLabel ?? "classes";
+  const { focus, other } = splitByFocus(location, sessions);
+  return (
+    <>
+      {focus.length > 0 ? (
+        <SessionList sessions={focus} />
+      ) : (
+        <>
+          <NoLocalClasses label={label} name={name} />
+          <p>
+            Each course page lets you ask for a date, and we'll let you know
+            when one is scheduled:{" "}
+            {FOCUS_COURSE_LINKS.map((course, index) => (
+              <span key={course.href}>
+                {index > 0 ? ", " : ""}
+                <Link className={LINK} href={course.href}>
+                  {course.label}
+                </Link>
+              </span>
+            ))}
+            .
+          </p>
+        </>
+      )}
+      {other.length > 0 ? (
+        <>
+          <h3 className="font-semibold text-lg text-slate-900">
+            Other classes in {name}
+          </h3>
+          <SessionList sessions={other} />
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -126,22 +226,15 @@ function Schedule({
       </p>
     );
   }
+  if (location.focusCourses) {
+    return <FocusSchedule location={location} sessions={sessions} />;
+  }
   if (sessions.length > 0) {
     return <SessionList sessions={sessions} />;
   }
   return (
     <>
-      <p>
-        No public classes are posted in {name} right now. New dates go on the{" "}
-        <Link className={LINK} href="/classes">
-          class schedule
-        </Link>{" "}
-        first, or{" "}
-        <Link className={LINK} href="/group-training">
-          book a private class
-        </Link>{" "}
-        for your group on a date you choose.
-      </p>
+      <NoLocalClasses label="classes" name={name} />
       {nearby.length > 0 ? (
         <>
           <h3 className="font-semibold text-lg text-slate-900">
@@ -151,6 +244,72 @@ function Schedule({
         </>
       ) : null}
     </>
+  );
+}
+
+function Reviews({ reviews }: { reviews: ReviewQuote[] }) {
+  return (
+    <ClassPageSection title="What students say">
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {reviews.map((review) => (
+          <li key={review.author}>
+            <figure className="h-full rounded-lg border border-slate-200 bg-slate-50 p-5">
+              <blockquote className="text-slate-800">
+                <p>“{review.quote}”</p>
+              </blockquote>
+              <figcaption className="mt-3 text-slate-600 text-sm">
+                {review.author}, Google review
+              </figcaption>
+            </figure>
+          </li>
+        ))}
+      </ul>
+      <p>
+        <a
+          className={LINK}
+          href={BUSINESS.googleBusinessProfileUrl}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          Read every review on Google
+        </a>
+      </p>
+    </ClassPageSection>
+  );
+}
+
+function Audiences({
+  audiences,
+  name,
+}: {
+  audiences: CardAudience[];
+  name: string;
+}) {
+  return (
+    <ClassPageSection title="Which CPR card do you need?">
+      <p>
+        Most people in {name} take CPR because a job, a school or a licensing
+        agency asks for it. Here is the card each group usually needs.
+      </p>
+      <dl className="space-y-5">
+        {audiences.map((audience) => (
+          <div key={audience.who}>
+            <dt className="font-semibold text-lg text-slate-900">
+              {audience.who}
+            </dt>
+            <dd className="mt-1 space-y-1">
+              <p>
+                Usually needs:{" "}
+                <Link className={LINK} href={audience.href}>
+                  {audience.card}
+                </Link>
+              </p>
+              <p>{audience.detail}</p>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </ClassPageSection>
   );
 }
 
@@ -169,8 +328,8 @@ export default function CityLandingPage({
   return (
     <div className="bg-white">
       <section className="border-slate-200 border-b bg-slate-50">
-        <div className="mx-auto max-w-4xl px-4 pt-16 pb-12 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-slate-600 text-sm">
+        <div className="mx-auto max-w-4xl px-4 pt-10 pb-10 sm:px-6 lg:px-8">
+          <nav aria-label="Breadcrumb" className="mb-5 text-slate-600 text-sm">
             <ol className="flex flex-wrap gap-2">
               <li>
                 <Link className="hover:text-primary" href="/">
@@ -199,11 +358,18 @@ export default function CityLandingPage({
           <p className="mt-5 max-w-3xl text-lg text-slate-700 leading-8">
             {location.lede}
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Button href="/classes" size="lg">
-              See all upcoming classes
-            </Button>
-            <Button href="/group-training" size="lg" variant="outline">
+          {location.highlights ? (
+            <ul className="mt-5 flex flex-wrap gap-2">
+              {location.highlights.map((highlight) => (
+                <li key={highlight}>
+                  <Badge tone="neutral">{highlight}</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button href="/classes">See all upcoming classes</Button>
+            <Button href="/group-training" variant="outline">
               Book group training
             </Button>
           </div>
@@ -211,9 +377,23 @@ export default function CityLandingPage({
       </section>
 
       <div className="mx-auto max-w-4xl space-y-8 px-4 py-14 sm:px-6 sm:py-16 lg:px-8">
-        <ClassPageSection title={`Upcoming classes in ${name}`}>
+        <ClassPageSection
+          title={`Upcoming ${location.focusLabel ?? "classes"} in ${name}`}
+        >
           <Schedule location={location} nearby={nearby} sessions={sessions} />
         </ClassPageSection>
+
+        {location.reviews?.length ? (
+          <Reviews reviews={location.reviews} />
+        ) : null}
+
+        {location.comparison ? (
+          <ComparisonTable comparison={location.comparison} />
+        ) : null}
+
+        {location.audiences ? (
+          <Audiences audiences={location.audiences} name={name} />
+        ) : null}
 
         <ClassPageSection title={`Training in ${location.city}`}>
           {location.intro.map((paragraph) => (

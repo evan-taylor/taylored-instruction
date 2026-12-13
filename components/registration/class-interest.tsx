@@ -1,6 +1,6 @@
 "use client";
+import { IconCheckCircle2 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation } from "convex/react";
-import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -63,7 +63,7 @@ function Received({
 }) {
   return (
     <div className="flex items-start gap-3">
-      <CheckCircle2
+      <IconCheckCircle2
         aria-hidden="true"
         className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600"
       />

@@ -1,5 +1,7 @@
+import type { CourseKey } from "@/lib/course-catalog";
 import { type FAQItem, getFAQSchema } from "@/lib/faqSchema";
 import { SITE_URL } from "@/lib/seo";
+import { type Comparison, CPR_OPTIONS } from "@/lib/service-comparisons";
 import {
   getBreadcrumbSchema,
   getLocalBusinessSchema,
@@ -88,6 +90,28 @@ export type CityPage = {
   faqs: FAQItem[];
   /** Vancouver is the street address; every other city is a service area. */
   schema: "localBusiness" | "service";
+  /** Short selling points shown under the heading. */
+  highlights?: string[];
+  /** Courses listed first on the schedule, ahead of the city's other classes. */
+  focusCourses?: CourseKey[];
+  /** Plural label for the focus courses, as in "Upcoming CPR classes". */
+  focusLabel?: string;
+  comparison?: Comparison;
+  audiences?: CardAudience[];
+  /** Short excerpts from public Google reviews. Never marked up as Review schema. */
+  reviews?: ReviewQuote[];
+};
+
+export type CardAudience = {
+  who: string;
+  card: string;
+  href: string;
+  detail: string;
+};
+
+export type ReviewQuote = {
+  quote: string;
+  author: string;
 };
 
 export const LOCATIONS: CityPage[] = [
@@ -95,17 +119,17 @@ export const LOCATIONS: CityPage[] = [
     slug: "vancouver-wa",
     city: "Vancouver",
     state: "WA",
-    title: "CPR Classes in Vancouver, WA | Taylored Instruction",
+    title: "CPR Classes in Vancouver, WA | AHA and Red Cross",
     description:
-      "CPR, BLS, first aid and lifeguard classes in Vancouver, WA from a Red Cross and AHA training provider based downtown. Small classes, same-day eCards.",
-    heading: "CPR, BLS and first aid classes in Vancouver, WA",
-    anchor: "BLS and CPR classes in Vancouver, WA",
-    lede: "Taylored Instruction is a Vancouver business. Evan Taylor runs it from downtown and teaches most of the public classes on the schedule here in Clark County.",
+      "CPR, BLS and first aid classes in Vancouver, WA with AHA and Red Cross cards. Small classes, same-day eCards, and on-site training across Clark County.",
+    heading: "CPR Classes in Vancouver, WA",
+    anchor: "CPR classes in Vancouver, WA",
+    lede: "Hands-on AHA and Red Cross CPR, BLS and first aid classes, taught by a local instructor in downtown Vancouver, plus on-site training for teams across Clark County.",
     intro: [
       "The office is at CoLab Coworking, 915 Broadway Street in downtown Vancouver, a few blocks from Esther Short Park. Evan started Taylored Instruction in 2023, and Vancouver has been home base since. Call (360) 685-8199 between 9 AM and 8 PM any day of the week if you're not sure which course you need.",
       "Every course ends in a national certification. Taylored Instruction is an American Red Cross Licensed Training Provider, an American Heart Association Training Site through the Resuscitation Group, and an HSI Training Center. Evan is AHA Training Faculty and a Red Cross Instructor Trainer for Lifeguarding, Water Safety Instructor and First Aid/CPR/AED. He trains new instructors as well as teaching classes.",
       "Public classes meet at local partner pools and facilities around Vancouver, wherever there's space for the course. Lifeguarding and other water courses need a pool, while CPR and first aid need a room big enough for manikins. Every date in the schedule below shows its exact location, so check where your class meets before you register. Classes are kept small, which means more time on the manikins and less time waiting. Cards are valid for two years and you get your eCard the same day you pass.",
-      "AHA BLS is the usual course for healthcare workers renewing before a license or job deadline. Students in nursing and dental programs at Clark College and WSU Vancouver usually need BLS before clinical placements too, so check which card your program asks for. Teachers, coaches and child care staff tend to take Red Cross First Aid/CPR/AED or AHA Heartsaver, since DCYF-licensed child care programs need staff with current pediatric first aid and CPR. Red Cross Lifeguarding is the course to take before summer pool hiring, and teenagers can start once they meet the age requirement on the Lifeguarding page.",
+      "Most people in Vancouver take CPR for a job or a license. Nurses, dental teams and EMTs renew AHA BLS every two years, often a few weeks before a deadline, and students in nursing and dental programs at Clark College and WSU Vancouver usually need it before clinical placements. Child care staff, teachers and coaches need first aid and CPR that covers children and infants. If your card is close to expiring, book early: renewing before the expiration date keeps you current for work, and a blended course lets you do the reading online and come in only for the skills session.",
       "Employers are the other half of the work. Washington's Department of Labor & Industries requires first-aid trained staff to be available at work (WAC 296-800-150), and many Clark County employers would rather train the whole team at once than send people to public classes one at a time. Evan teaches on-site at offices, warehouses, clinics, dental practices, schools and pools, and brings the manikins, AED trainers and first aid supplies. You pick the course and the date, and everyone leaves with their card.",
       "Downtown, Hazel Dell, Salmon Creek, Orchards, Felida and Fishers Landing are all a short drive from classes in Vancouver. Battle Ground, Ridgefield, La Center, Camas and Washougal are close too, and Portland is just across the Columbia. Group training is available anywhere in Clark County. For any class, bring a photo ID and wear clothes you can kneel in.",
     ],
@@ -138,6 +162,21 @@ export const LOCATIONS: CityPage[] = [
           "Taylored Instruction's office is at CoLab Coworking, 915 Broadway St, Suite 100, Vancouver, WA 98660. Public classes meet at local partner pools and facilities around Vancouver. Each date on the schedule shows its exact location.",
       },
       {
+        question: "Which CPR class should I take?",
+        answer:
+          "Healthcare workers and students in clinical programs usually need AHA BLS. Almost everyone else, including teachers, coaches, child care staff and workplace responders, needs AHA Heartsaver First Aid CPR AED or Red Cross First Aid/CPR/AED. If your employer or licensor names AHA or Red Cross, take that one.",
+      },
+      {
+        question: "Is an AHA or a Red Cross CPR card better?",
+        answer:
+          "Neither is better. Both teach the same core skills and both cards are valid for two years. Some hospitals and clinics ask for AHA BLS by name, so check what your employer or school accepts before you register.",
+      },
+      {
+        question: "Can I get CPR certified online in Vancouver?",
+        answer:
+          "Not fully online. AHA and Red Cross cards require a hands-on skills check, so an online-only course won't get you one. Blended courses let you do the online part at home and then attend a shorter in-person skills session in Vancouver.",
+      },
+      {
         question: "Can I take AHA BLS in Vancouver?",
         answer:
           "Yes. AHA BLS Provider is taught in person, and HeartCode BLS students finish the online part first and then attend a shorter in-person skills session. The Red Cross Basic Life Support course is also available if your employer asks for a Red Cross card.",
@@ -153,9 +192,88 @@ export const LOCATIONS: CityPage[] = [
           "Price and length depend on the course and format. Every date on the class schedule shows the full price before you register, with no account needed.",
       },
       {
+        question: "What if there's no CPR date that works for me?",
+        answer:
+          "Each course page has a short form to ask for a date, and new classes go on the schedule as soon as they are set. Groups of coworkers, parents or teammates can also book a private class on a date they choose.",
+      },
+      {
         question: "Can you train our staff at our Vancouver workplace?",
         answer:
           "Yes. Evan teaches CPR, first aid, BLS and lifeguarding courses on-site anywhere in Clark County and brings all the equipment. Request a quote through the group training form with your group size and preferred dates.",
+      },
+    ],
+    highlights: [
+      "AHA and Red Cross cards",
+      "Same-day eCard",
+      "Valid for 2 years",
+      "Small classes",
+      "On-site across Clark County",
+    ],
+    reviews: [
+      {
+        quote:
+          "Excellent First Aid/CPR/AED training experience. The class was professional, hands-on, and easy to follow.",
+        author: "Sparrow S.",
+      },
+      {
+        quote:
+          "Instant feedback showing our depth of compressions and frequency on a screen was wildly helpful!",
+        author: "Erica V.",
+      },
+      {
+        quote:
+          "We’re expecting our first child, and this class gave us a big boost of confidence that we can handle whatever comes.",
+        author: "Alexa B.",
+      },
+      {
+        quote:
+          "Evan taught an amazing class! He was super friendly and knew the answers to all of our questions.",
+        author: "Anika A.",
+      },
+    ],
+    focusCourses: [
+      "bls",
+      "basic-life-support",
+      "heartsaver",
+      "first-aid-cpr-aed",
+    ],
+    focusLabel: "CPR, BLS and first aid classes",
+    comparison: CPR_OPTIONS,
+    audiences: [
+      {
+        who: "Healthcare workers and clinical students",
+        card: "AHA BLS Provider",
+        href: "/bls",
+        detail:
+          "Nurses, CNAs, medical assistants, dental teams, EMTs and students heading into clinical placements. Hospitals and clinics usually ask for AHA BLS by name. Take Red Cross BLS only if your employer accepts it.",
+      },
+      {
+        who: "Child care and early learning staff",
+        card: "Red Cross Adult and Pediatric First Aid/CPR/AED",
+        href: "/first-aid-cpr-aed",
+        detail:
+          "Programs licensed by Washington's Department of Children, Youth, and Families (DCYF) need staff with current first aid and CPR that covers infants and children. Online-only cards usually aren't accepted, so pick a blended or in-person class and confirm with your licensor.",
+      },
+      {
+        who: "Teachers, coaches and school staff",
+        card: "Red Cross First Aid/CPR/AED or AHA Heartsaver",
+        href: "/heartsaver",
+        detail:
+          "Districts, youth sports and after-school programs typically ask for first aid and CPR/AED. Either card works unless your employer names one.",
+      },
+      {
+        who: "Workplace first aid responders",
+        card: "AHA Heartsaver or Red Cross First Aid/CPR/AED",
+        href: "/corporate-training",
+        detail:
+          "Washington's Department of Labor & Industries requires first-aid trained staff to be available at work (WAC 296-800-150). Most Clark County employers train a group on-site rather than sending people to public classes one at a time.",
+      },
+      {
+        who: "Lifeguards and pool staff",
+        card: "Red Cross Lifeguarding",
+        href: "/lifeguarding",
+        detail:
+          "Lifeguarding includes CPR/AED for Professional Rescuers and First Aid, so new lifeguards don't need a separate CPR class.",
       },
     ],
     schema: "localBusiness",
@@ -415,20 +533,20 @@ export function sessionsIn<T extends { meetings: Meeting[] }>(
   });
 }
 
-function placeSchema(location: CityPage) {
-  if (location.schema === "service") {
-    return getServiceSchema({
-      name: `CPR and first aid training in ${locationName(location)}`,
-      description: location.description,
-      path: locationPath(location),
-      serviceType: "CPR, BLS, first aid and lifeguard certification training",
-      areaServed: location.areaServed,
-    });
-  }
-  return getLocalBusinessSchema();
+function placeSchemas(location: CityPage) {
+  const service = getServiceSchema({
+    name: `CPR and first aid training in ${locationName(location)}`,
+    description: location.description,
+    path: locationPath(location),
+    serviceType: "CPR, BLS, first aid and lifeguard certification training",
+    areaServed: location.areaServed,
+  });
+  return location.schema === "service"
+    ? [service]
+    : [getLocalBusinessSchema(), service];
 }
 
-/** WebPage, breadcrumb, FAQ and the local business or service node for one city page. */
+/** WebPage, breadcrumb, FAQ and service nodes for one city page, plus the local business for Vancouver. */
 export function locationSchemas(location: CityPage) {
   const url = locationUrl(location);
   return [
@@ -443,6 +561,6 @@ export function locationSchemas(location: CityPage) {
       { name: locationName(location), url },
     ]),
     getFAQSchema(location.faqs),
-    placeSchema(location),
+    ...placeSchemas(location),
   ];
 }
