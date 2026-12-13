@@ -43,13 +43,23 @@ const sessions = [
   session("vpool", "Partner Pool: 100 Main St, Vancouver, WA 98660"),
   {
     ...session("vbls", "Partner Room: 300 Main St, Vancouver, WA 98660"),
-    title: "BLS Provider",
-    courseSlug: "bls-provider",
+    title: "Saturday skills session",
+    courseSlug: "heartsaver-skills",
+  },
+  {
+    ...session("cbls", "Partner Room: 400 NE 4th Ave, Camas, WA 98607"),
+    title: "Saturday skills session",
+    courseSlug: "heartsaver-skills",
   },
   session("cpool", "Partner Gym: 200 NE 3rd Ave, Camas, WA 98607"),
   session("pdx", "Office: 100 SW Main St, Portland, OR 97204"),
   session("bare", "915 Broadway St, Vancouver, WA 98660"),
   session("online", ""),
+];
+
+const courses = [
+  { slug: "heartsaver-skills", title: "AHA Heartsaver First Aid CPR AED" },
+  { slug: "lifeguarding-blended", title: "Red Cross Lifeguarding" },
 ];
 
 const cityPage = (slug: string) => {
@@ -93,7 +103,7 @@ describe("city landing pages", () => {
     const codes = (slug: string) =>
       sessionsIn(cityPage(slug), sessions).map((s) => s.code);
     expect(codes("vancouver-wa")).toEqual(["vpool", "vbls", "bare"]);
-    expect(codes("camas-wa")).toEqual(["cpool"]);
+    expect(codes("camas-wa")).toEqual(["cbls", "cpool"]);
     expect(codes("portland-or")).toEqual(["pdx"]);
     expect(codes("san-luis-obispo-ca")).toEqual([]);
   });
@@ -141,6 +151,7 @@ describe("city landing pages", () => {
   it("renders local classes, or the closest ones when a city has none", () => {
     const vancouver = renderToStaticMarkup(
       <CityLandingPage
+        courses={courses}
         location={cityPage("vancouver-wa")}
         nearby={[]}
         others={[]}
@@ -210,8 +221,9 @@ describe("city landing pages", () => {
     expect(vancouver.heading).toBe("CPR Classes in Vancouver, WA");
     const html = renderToStaticMarkup(
       <CityLandingPage
+        courses={courses}
         location={vancouver}
-        nearby={[]}
+        nearby={sessionsIn(cityPage("camas-wa"), sessions)}
         others={[]}
         sessions={sessionsIn(vancouver, sessions).filter(
           (s) => s.code !== "vbls"
@@ -224,6 +236,10 @@ describe("city landing pages", () => {
     expect(html).toContain(
       "No public CPR, BLS and first aid classes are posted in Vancouver, WA"
     );
+    expect(html).toContain("Closest upcoming CPR, BLS and first aid classes");
+    expect(html).toContain('href="/s/cbls"');
+    expect(html).not.toContain('href="/s/cpool"');
+    expect(html).toContain('href="/contact"');
     expect(html).toContain("Every CPR option compared");
     for (const course of [
       "AHA Heartsaver First Aid CPR AED",

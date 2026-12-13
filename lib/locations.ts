@@ -194,7 +194,7 @@ export const LOCATIONS: CityPage[] = [
       {
         question: "What if there's no CPR date that works for me?",
         answer:
-          "Each course page has a short form to ask for a date, and new classes go on the schedule as soon as they are set. Groups of coworkers, parents or teammates can also book a private class on a date they choose.",
+          "Call (360) 685-8199 or send a message through the contact page with the course you need, and we'll tell you when the next one is scheduled. New classes go on the schedule as soon as they are set. Groups of coworkers, parents or teammates can also book a private class on a date they choose.",
       },
       {
         question: "Can you train our staff at our Vancouver workplace?",

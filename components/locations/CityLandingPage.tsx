@@ -130,15 +130,26 @@ function SessionList({ sessions }: { sessions: Session[] }) {
   );
 }
 
-/** Splits a city's classes into the page's focus courses and everything else. */
-export function splitByFocus(location: CityPage, sessions: Session[]) {
+type Course = { slug: string; title: string };
+
+/**
+ * Splits classes into the page's focus courses and everything else, matching
+ * each class by its course template the way the schedule query does.
+ */
+export function splitByFocus<T extends { courseSlug: string }>(
+  location: CityPage,
+  courses: Course[],
+  sessions: T[]
+) {
   const matches = (location.focusCourses ?? []).map(
     (key) => COURSE_CATALOG[key]
   );
-  const isFocus = (session: Session) =>
-    matches.some((match) =>
-      matchesCourse({ slug: session.courseSlug, title: session.title }, match)
-    );
+  const focusSlugs = new Set(
+    courses
+      .filter((course) => matches.some((match) => matchesCourse(course, match)))
+      .map((course) => course.slug)
+  );
+  const isFocus = (session: T) => focusSlugs.has(session.courseSlug);
   return {
     focus: sessions.filter(isFocus),
     other: sessions.filter((session) => !isFocus(session)),
@@ -162,15 +173,20 @@ function NoLocalClasses({ label, name }: { label: string; name: string }) {
 }
 
 function FocusSchedule({
+  courses,
   location,
+  nearby,
   sessions,
 }: {
+  courses: Course[];
   location: CityPage;
+  nearby: Session[];
   sessions: Session[];
 }) {
   const name = locationName(location);
   const label = location.focusLabel ?? "classes";
-  const { focus, other } = splitByFocus(location, sessions);
+  const { focus, other } = splitByFocus(location, courses, sessions);
+  const closest = splitByFocus(location, courses, nearby).focus;
   return (
     <>
       {focus.length > 0 ? (
@@ -179,8 +195,16 @@ function FocusSchedule({
         <>
           <NoLocalClasses label={label} name={name} />
           <p>
-            Each course page lets you ask for a date, and we'll let you know
-            when one is scheduled:{" "}
+            Need a date sooner? Call{" "}
+            <a className={LINK} href={BUSINESS.phone.href}>
+              {BUSINESS.phone.display}
+            </a>{" "}
+            or{" "}
+            <Link className={LINK} href="/contact">
+              send a message
+            </Link>{" "}
+            with the course you need, and we'll tell you when the next one is
+            scheduled. Course details:{" "}
             {FOCUS_COURSE_LINKS.map((course, index) => (
               <span key={course.href}>
                 {index > 0 ? ", " : ""}
@@ -191,6 +215,14 @@ function FocusSchedule({
             ))}
             .
           </p>
+          {closest.length > 0 ? (
+            <>
+              <h3 className="font-semibold text-lg text-slate-900">
+                Closest upcoming {label}
+              </h3>
+              <SessionList sessions={closest} />
+            </>
+          ) : null}
         </>
       )}
       {other.length > 0 ? (
@@ -206,10 +238,12 @@ function FocusSchedule({
 }
 
 function Schedule({
+  courses,
   location,
   nearby,
   sessions,
 }: {
+  courses: Course[];
   location: CityPage;
   nearby: Session[];
   sessions: Session[] | null;
@@ -227,7 +261,14 @@ function Schedule({
     );
   }
   if (location.focusCourses) {
-    return <FocusSchedule location={location} sessions={sessions} />;
+    return (
+      <FocusSchedule
+        courses={courses}
+        location={location}
+        nearby={nearby}
+        sessions={sessions}
+      />
+    );
   }
   if (sessions.length > 0) {
     return <SessionList sessions={sessions} />;
@@ -314,11 +355,14 @@ function Audiences({
 }
 
 export default function CityLandingPage({
+  courses = [],
   location,
   nearby,
   others,
   sessions,
 }: {
+  /** Course templates behind the sessions, used to sort them by course. */
+  courses?: Course[];
   location: CityPage;
   nearby: Session[];
   others: CityPage[];
@@ -380,7 +424,12 @@ export default function CityLandingPage({
         <ClassPageSection
           title={`Upcoming ${location.focusLabel ?? "classes"} in ${name}`}
         >
-          <Schedule location={location} nearby={nearby} sessions={sessions} />
+          <Schedule
+            courses={courses}
+            location={location}
+            nearby={nearby}
+            sessions={sessions}
+          />
         </ClassPageSection>
 
         {location.reviews?.length ? (
