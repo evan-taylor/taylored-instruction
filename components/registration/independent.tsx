@@ -29,6 +29,7 @@ import {
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { useLoginHref } from "@/hooks/useLoginHref";
 import { useProfile } from "@/hooks/useProfile";
 import { parseStudents } from "@/shared/registration/independent";
 import { AgencyExport } from "./agency-roster-export";
@@ -99,6 +100,7 @@ function Loading({ label }: { label: string }) {
 /** Holds the independent portal until the signed-in account is known to be aligned. */
 export function AlignedGate({ children }: { children: ReactNode }) {
   const { loading, session, isAligned } = useProfile();
+  const loginUrl = useLoginHref();
   if (loading) {
     return (
       <Shell>
@@ -118,7 +120,7 @@ export function AlignedGate({ children }: { children: ReactNode }) {
           aligned, they appear under My classes.
         </p>
         <div className="mt-6 flex justify-center gap-2">
-          <Button href={session ? "/my-account" : "/login"}>
+          <Button href={session ? "/my-account" : loginUrl}>
             {session ? "My account" : "Sign in"}
           </Button>
           <Button href="/alignment" variant="secondary">
