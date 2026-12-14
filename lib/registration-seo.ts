@@ -5,6 +5,7 @@ import { api as registrationApi } from "@/convex/_generated/api";
 import { COURSE_CATALOG, type CourseKey } from "@/lib/course-catalog";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo";
 import { getBreadcrumbSchema } from "@/lib/structuredData";
+import { generateOgImageUrl } from "@/lib/utils";
 import { parsePlace } from "@/shared/registration/catalog";
 
 type Offering = NonNullable<
@@ -27,6 +28,7 @@ const ORGANIZATION_ID = `${SITE_URL}/#organization`;
 const DESCRIPTION_LENGTH = 155;
 const TITLE_LENGTH = 60;
 const BRAND = " | Taylored Instruction";
+const REGION_AND_ZIP = /^([A-Z]{2})\s+(\d{5}(?:-\d{4})?)$/u;
 const INDEX = {
   index: true,
   follow: true,
@@ -108,7 +110,7 @@ function pageTitle(head: string, tails: string[]) {
   return clip(head, TITLE_LENGTH - tail.length) + tail;
 }
 
-function cityOf(location: string) {
+export function cityOf(location: string) {
   const { address } = parsePlace(location);
   const parts = address.split(",").map((p) => p.trim());
   // "11324 NE 51st Cir, Vancouver, WA 98682" → "Vancouver, WA"
@@ -141,6 +143,26 @@ function longDate(ms: number, timeZone?: string) {
   }).format(new Date(ms));
 }
 
+/**
+ * "11324 NE 51st Cir, Vancouver, WA 98682" → its PostalAddress parts, so event
+ * search can place the class. Anything else stays one street line.
+ */
+export function postalAddressSchema(address: string) {
+  const parts = address.split(",").map((p) => p.trim());
+  const region = REGION_AND_ZIP.exec(parts.at(-1) ?? "");
+  if (parts.length < 3 || !region) {
+    return { "@type": "PostalAddress", streetAddress: address };
+  }
+  return {
+    "@type": "PostalAddress",
+    streetAddress: parts.slice(0, -2).join(", "),
+    addressLocality: parts.at(-2),
+    addressRegion: region[1],
+    postalCode: region[2],
+    addressCountry: "US",
+  };
+}
+
 function placeSchema(location: string) {
   const { name, address } = parsePlace(location);
   if (!address && name === "Online") {
@@ -149,9 +171,7 @@ function placeSchema(location: string) {
   return {
     "@type": "Place",
     name,
-    ...(address
-      ? { address: { "@type": "PostalAddress", streetAddress: address } }
-      : {}),
+    ...(address ? { address: postalAddressSchema(address) } : {}),
   };
 }
 
@@ -208,14 +228,25 @@ function sessionDescription(offering: ListedClass) {
   );
 }
 
-/** Search-friendly metadata for one scheduled class. */
-export function sessionMetadata(offering: Offering): Metadata {
-  const path = `/s/${offering.code ?? ""}`;
+/** The share card a class page shows: its title over its day and city. */
+function sessionImage(offering: ListedClass) {
   const first = ordered(offering.meetings).at(0);
   const city = first ? cityOf(first.location) : "";
   const day = offering.firstStart
     ? shortDate(offering.firstStart, offering.timeZone)
     : "";
+  return {
+    city,
+    day,
+    title: offering.title,
+    eyebrow: [day, city].filter(Boolean).join(" · "),
+  };
+}
+
+/** Search-friendly metadata for one scheduled class. */
+export function sessionMetadata(offering: Offering): Metadata {
+  const path = `/s/${offering.code ?? ""}`;
+  const { city, day, title, eyebrow } = sessionImage(offering);
   const details = [city, day]
     .filter(Boolean)
     .map((part) => ` · ${part}`)
@@ -228,10 +259,7 @@ export function sessionMetadata(offering: Offering): Metadata {
     keywords: [offering.title, city ? `${offering.title} ${city}` : ""].filter(
       Boolean
     ),
-    image: {
-      title: offering.title,
-      eyebrow: [day, city].filter(Boolean).join(" · "),
-    },
+    image: { title, eyebrow },
   });
   const listed = offering.state !== "canceled" && !offering.unlisted;
   return listed
@@ -248,12 +276,17 @@ function sessionOffer(offering: ListedClass) {
   );
 }
 
-/** EducationEvent markup for one scheduled class, read by event search. */
+/**
+ * EducationEvent markup for one scheduled class, read by event search. A
+ * multi-day class is one event from its first meeting to its last, as Google
+ * asks; per-meeting sub-events would each be read as a separate event.
+ */
 function eventSchema(offering: ListedClass) {
   const url = `${SITE_URL}/s/${offering.code ?? ""}`;
   const meetings = ordered(offering.meetings);
   const first = meetings.at(0);
   const last = meetings.at(-1);
+  const image = sessionImage(offering);
   return {
     "@context": "https://schema.org",
     "@type": "EducationEvent",
@@ -269,16 +302,10 @@ function eventSchema(offering: ListedClass) {
         : "https://schema.org/EventScheduled",
     eventAttendanceMode: ATTENDANCE_MODE[attendance(meetings)],
     location: placeSchema(first?.location ?? ""),
+    image: `${SITE_URL}${generateOgImageUrl(image.title, image.eyebrow)}`,
     organizer: { "@id": ORGANIZATION_ID },
     performer: { "@id": ORGANIZATION_ID },
     offers: sessionOffer(offering),
-    subEvent: meetings.map((m) => ({
-      "@type": "EducationEvent",
-      name: offering.title,
-      startDate: new Date(m.start).toISOString(),
-      endDate: new Date(m.end).toISOString(),
-      location: placeSchema(m.location),
-    })),
   };
 }
 
@@ -297,12 +324,32 @@ export function classListSchema(offerings: ListedClass[]) {
 }
 
 /**
- * Event and Course markup for one scheduled class. Both are emitted: Google's
- * course carousel reads Course + CourseInstance, and event search reads
- * EducationEvent.
+ * Whether a class page may advertise itself: public, not cancelled, and not
+ * yet started. Past and cancelled classes keep only their breadcrumb.
  */
-export function sessionSchemas(offering: Offering) {
+export function advertisedSession(offering: Offering, now = Date.now()) {
+  return (
+    !offering.unlisted &&
+    offering.state !== "canceled" &&
+    offering.firstStart !== undefined &&
+    offering.firstStart > now
+  );
+}
+
+/**
+ * Event and Course markup for one scheduled class. Both are emitted: Google's
+ * course list reads Course, and event search reads EducationEvent.
+ */
+export function sessionSchemas(offering: Offering, now = Date.now()) {
   const url = `${SITE_URL}/s/${offering.code ?? ""}`;
+  const breadcrumb = getBreadcrumbSchema([
+    { name: "Home", url: SITE_URL },
+    { name: "Classes", url: `${SITE_URL}/classes` },
+    { name: offering.title, url },
+  ]);
+  if (!advertisedSession(offering, now)) {
+    return [breadcrumb];
+  }
   const meetings = ordered(offering.meetings);
   const first = meetings.at(0);
   const last = meetings.at(-1);
@@ -340,11 +387,6 @@ export function sessionSchemas(offering: Offering) {
       },
     ],
   };
-  const breadcrumb = getBreadcrumbSchema([
-    { name: "Home", url: SITE_URL },
-    { name: "Classes", url: `${SITE_URL}/classes` },
-    { name: offering.title, url },
-  ]);
   return [event, course, breadcrumb];
 }
 

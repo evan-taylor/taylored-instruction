@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isLocalClassPost, relatedCourseForPost } from "@/lib/related-course";
+import {
+  classForPost,
+  isLocalClassPost,
+  relatedCourseForPost,
+} from "@/lib/related-course";
 
 const hrefFor = (slug: string, title = "") =>
   relatedCourseForPost({ slug, title }).href;
@@ -74,5 +78,63 @@ describe("isLocalClassPost", () => {
     expect(
       isLocalClassPost({ slug: "choosing-aeds-for-schools", title: "" })
     ).toBe(false);
+  });
+});
+
+const classFor = (slug: string, title = "") =>
+  classForPost({ slug, title })?.key ?? null;
+
+describe("classForPost", () => {
+  it("sends instructor posts to the instructor course, not the base course", () => {
+    expect(classFor("how-to-become-lifeguard-instructor")).toBe(
+      "lifeguarding-instructor"
+    );
+    expect(classFor("water-safety-instructor-certification")).toBe(
+      "water-safety-instructor"
+    );
+    expect(classFor("how-to-become-cpr-instructor")).toBe(
+      "fa-cpr-aed-instructor"
+    );
+    expect(classFor("guide", "First Aid/CPR/AED Instructor course")).toBe(
+      "fa-cpr-aed-instructor"
+    );
+    expect(classFor("guide", "BLS Instructor essentials")).toBe(
+      "aha-instructor-training"
+    );
+  });
+
+  it("sends lifeguard and pool posts to Lifeguarding", () => {
+    expect(classFor("lifeguard-certification-cost")).toBe("lifeguarding");
+    expect(classFor("swimming-pool-safety-certification")).toBe("lifeguarding");
+  });
+
+  it("sends BLS and healthcare posts to AHA BLS", () => {
+    expect(classFor("bls-renewal-for-dental-offices-plan-a-group-class")).toBe(
+      "bls"
+    );
+    expect(classFor("cpr-certification-requirements-for-nurses")).toBe("bls");
+    expect(classFor("american-heart-association-cpr-classes")).toBe("bls");
+  });
+
+  it("sends CPR, first aid and AED posts to First Aid/CPR/AED", () => {
+    expect(classFor("cpr-training-for-hotel-staff-in-vancouver-wa")).toBe(
+      "first-aid-cpr-aed"
+    );
+    expect(classFor("aed-placement-for-offices-with-multiple-floors")).toBe(
+      "first-aid-cpr-aed"
+    );
+    expect(classFor("staff-untrained-for-medical-emergencies")).toBe(
+      "first-aid-cpr-aed"
+    );
+  });
+
+  it("links each class to its course page", () => {
+    expect(
+      classForPost({ slug: "what-is-bls-certification", title: "" })
+    ).toEqual({ key: "bls", name: "AHA BLS", href: "/bls" });
+  });
+
+  it("returns null for posts about no class", () => {
+    expect(classFor("company-news", "We moved offices")).toBeNull();
   });
 });

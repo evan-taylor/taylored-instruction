@@ -1,9 +1,11 @@
 import { IconArrowRight } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Image from "next/image";
 import Link from "next/link";
+import { BlogClassCta } from "@/components/blog/BlogClassCta";
 import { LOCATIONS, locationName, locationPath } from "@/lib/locations";
 import {
   ALL_CLASSES,
+  classForPost,
   isLocalClassPost,
   relatedCourseForPost,
 } from "@/lib/related-course";
@@ -60,6 +62,7 @@ export const RevnuPostArticle = ({
   const { post } = data;
   const publishedAt = new Date(post.publishedAt);
   const course = relatedCourseForPost(post);
+  const postClass = classForPost(post);
 
   return (
     <article className="bg-white">
@@ -145,6 +148,7 @@ export const RevnuPostArticle = ({
             </p>
           )}
           {isLocalClassPost(post) ? <CityLinks /> : null}
+          {postClass ? <BlogClassCta course={postClass} /> : null}
         </aside>
       </section>
     </article>

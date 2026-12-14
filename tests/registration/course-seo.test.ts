@@ -5,6 +5,7 @@ import schema from "../../convex/schema";
 import {
   courseMetadata,
   courseSchemas,
+  postalAddressSchema,
   sessionMetadata,
   sessionSchemas,
 } from "../../lib/registration-seo";
@@ -15,6 +16,7 @@ const CLIPPED_RECERT = /… · Vancouver, WA · [A-Z][a-z]{2} \d{1,2}$/u;
 const CAMAS_TITLE = /^Lifeguarding - Blended · Camas, WA · /u;
 const CAMAS_DESCRIPTION =
   /^Lifeguarding - Blended on \w+day, \w+ \d{1,2}, \d{4} at Gold's Gym Camas in Camas, WA\. Flexible/u;
+const OG_IMAGE = /^https:\/\/tayloredinstruction\.com\/api\/og\?title=/u;
 const FIXED_LENGTH = /"(duration|timeRequired|courseWorkload)"/u;
 const VENUES = [
   "Gold's Gym Camas: 2950 NW 38th Ave, Camas, WA 98607",
@@ -230,4 +232,81 @@ it("gives each session a short title and a description naming its date, venue, a
   expect(String(first.description).length).toBeLessThanOrEqual(156);
   const [event] = sessionSchemas(camas) as Record<string, unknown>[];
   expect(event?.description).toBe(first.description);
+});
+
+it("gives event search one event per class with a full address, an image and its offer", async () => {
+  const { t } = await catalog(1);
+  const session = await t.query(api.registration.detail, { code: "code-0" });
+  if (!session) {
+    throw new Error("Fixture session is not published");
+  }
+  const [event, course] = sessionSchemas(session) as Record<string, unknown>[];
+  expect(event).not.toHaveProperty("subEvent");
+  expect(event).toMatchObject({
+    "@type": "EducationEvent",
+    eventStatus: "https://schema.org/EventScheduled",
+    image: expect.stringMatching(OG_IMAGE),
+    location: {
+      "@type": "Place",
+      name: "Gold's Gym Camas",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: "2950 NW 38th Ave",
+        addressLocality: "Camas",
+        addressRegion: "WA",
+        postalCode: "98607",
+        addressCountry: "US",
+      },
+    },
+    offers: {
+      price: "300.00",
+      priceCurrency: "USD",
+      availability: "https://schema.org/InStock",
+    },
+  });
+  expect(course?.hasCourseInstance).toMatchObject([
+    { location: { address: { addressLocality: "Camas" } } },
+  ]);
+  const [full] = sessionSchemas({ ...session, available: 0 }) as Record<
+    string,
+    unknown
+  >[];
+  expect(full).toMatchObject({
+    offers: { availability: "https://schema.org/SoldOut" },
+  });
+});
+
+it("keeps only the breadcrumb on cancelled, past and private classes", async () => {
+  const { t } = await catalog(1);
+  const session = await t.query(api.registration.detail, { code: "code-0" });
+  if (!session?.firstStart) {
+    throw new Error("Fixture session is not published");
+  }
+  for (const offering of [
+    { ...session, state: "canceled" },
+    { ...session, unlisted: true },
+  ]) {
+    expect(sessionSchemas(offering)).toMatchObject([
+      { "@type": "BreadcrumbList" },
+    ]);
+  }
+  expect(sessionSchemas(session, session.firstStart + 1)).toHaveLength(1);
+  expect(sessionSchemas(session)).toHaveLength(3);
+});
+
+it("keeps addresses it can't split as one street line", () => {
+  expect(postalAddressSchema("Online meeting room 4")).toEqual({
+    "@type": "PostalAddress",
+    streetAddress: "Online meeting room 4",
+  });
+  expect(
+    postalAddressSchema("500 Main St, Suite 2, Portland, OR 97204")
+  ).toEqual({
+    "@type": "PostalAddress",
+    streetAddress: "500 Main St, Suite 2",
+    addressLocality: "Portland",
+    addressRegion: "OR",
+    postalCode: "97204",
+    addressCountry: "US",
+  });
 });

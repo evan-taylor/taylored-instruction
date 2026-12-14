@@ -94,7 +94,10 @@ export default function ClassPageLayout({
         </div>
       </section>
 
-      <section className="relative z-20 mx-auto -mt-14 max-w-5xl px-4 sm:px-6 lg:px-8">
+      <section
+        className="relative z-20 mx-auto -mt-14 max-w-5xl scroll-mt-24 px-4 sm:px-6 lg:px-8"
+        id="upcoming-classes"
+      >
         <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-md md:p-6">
           <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-start">
             <div>
