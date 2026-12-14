@@ -97,7 +97,63 @@ const PROPERTY_NAMES = new Set([
   "email_count",
   "billing_code_id",
   "organization_id",
+  "course_slug",
+  "session_code",
+  "offering_type",
+  "price_cents",
+  "registration_path",
+  "error_code",
 ]);
+
+/** How a funnel visit pays: a normal purchase, joining a full class's waitlist, or buying a seat a waitlist invitation offered. */
+export type RegistrationPath = "paid" | "waitlist" | "waitlist_offer";
+
+/**
+ * Offering facts every funnel event carries, so one PostHog funnel can be
+ * broken down by course, session, offering type, price and path.
+ */
+export type RegistrationFunnel = {
+  course_slug?: string;
+  session_code?: string;
+  offering_type?: string;
+  price_cents?: number;
+  attendee_count?: number;
+  has_coupon?: boolean;
+  registration_path?: RegistrationPath;
+};
+
+function registrationPath(
+  offering: { state: string; available?: number },
+  invited: boolean
+): RegistrationPath {
+  if (invited) {
+    return "waitlist_offer";
+  }
+  return offering.state === "open" && offering.available === 0
+    ? "waitlist"
+    : "paid";
+}
+
+/** Funnel properties for a public offering; `invited` means the visit carries a waitlist invitation. */
+export function offeringFunnel(
+  offering: {
+    slug?: string;
+    code?: string;
+    delivery: string;
+    state: string;
+    available?: number;
+    config: { tuition: number };
+  },
+  invited: boolean
+): RegistrationFunnel {
+  return {
+    course_slug: offering.slug,
+    session_code: offering.code,
+    offering_type: offering.delivery,
+    price_cents: offering.config.tuition,
+    registration_path: registrationPath(offering, invited),
+  };
+}
 export function registrationProperties(properties: Record<string, unknown>) {
   return Object.fromEntries(
     Object.entries(properties).filter(

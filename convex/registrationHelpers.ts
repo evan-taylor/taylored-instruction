@@ -25,6 +25,26 @@ export async function trackRegistrationOrder(
   if (!order.analytics) {
     return;
   }
+  const [course, session] = await Promise.all([
+    ctx.db.get(order.courseId),
+    order.sessionId ? ctx.db.get(order.sessionId) : null,
+  ]);
+  const funnel: Record<string, string | number> = {
+    registration_path: order.analytics.waitlistOffer
+      ? "waitlist_offer"
+      : "paid",
+  };
+  if (course) {
+    funnel.course_slug = course.slug;
+    funnel.offering_type = course.delivery;
+    funnel.price_cents = effective(
+      course.settings,
+      session?.overrides ?? {}
+    ).tuition;
+  }
+  if (session) {
+    funnel.session_code = session.code;
+  }
   await ctx.scheduler.runAfter(
     0,
     internal.registrationExternal.captureAnalytics,
@@ -40,6 +60,7 @@ export async function trackRegistrationOrder(
         tax_cents: order.tax ?? 0,
         currency: order.currency,
         has_coupon: Boolean(order.couponId),
+        ...funnel,
         ...(order.billingCodeId && order.organizationId
           ? {
               billing_code_id: order.billingCodeId,

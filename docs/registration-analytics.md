@@ -18,7 +18,48 @@ Use these stages in order:
 7. `registration_payment_submitted` — purchaser confirms payment.
 8. `registration_settled` — backend settlement succeeds.
 
-Free registrations skip the payment stages. `registration_success_viewed` is a
+Free registrations skip the payment stages.
+
+### Checkout funnel (PostHog)
+
+Build the class-registration funnel from these existing events, in order. Each
+browser step carries the same offering properties, so one funnel can be broken
+down by course, session, price or path.
+
+| Step | Event | Fires |
+| --- | --- | --- |
+| Class or course page viewed | `registration_offering_viewed` | Once per mounted offering page (`/courses/[slug]`, `/s/[code]`) |
+| Registration started | `registration_form_started` | First edit of the purchaser's first name |
+| Attendee info completed | `registration_submitted` | Attendee details pass browser validation and the seats are requested |
+| Payment step shown | `registration_payment_form_ready` | Stripe's payment form has loaded on the page |
+| Payment submitted | `registration_payment_submitted` | Purchaser presses Pay (card or wallet) |
+| Payment failed | `registration_payment_failed` | Stripe rejects the confirmation, or the network fails |
+| Registration confirmed | `registration_settled` | Server-side, once per order when settlement commits |
+
+Funnel properties:
+
+| Property | Meaning |
+| --- | --- |
+| `course_slug` | Course slug, as in `/courses/<slug>` |
+| `session_code` | Public session code, as in `/s/<code>`; absent for self-paced courses |
+| `offering_type` | `scheduled` or `self-paced` |
+| `price_cents` | Per-seat tuition in cents before coupons, materials and tax |
+| `attendee_count` | Seats in the registration (not on the page-view event) |
+| `has_coupon` | Whether a coupon code was entered; the code itself is never sent |
+| `registration_path` | `paid` (normal checkout), `waitlist` (class full, joining the waitlist) or `waitlist_offer` (buying a seat a waitlist invitation offered) |
+| `error_code` | On `registration_payment_failed` only: Stripe's decline code (`card_declined`, `insufficient_funds`, ...) or its error code. Absent for network failures (`error_stage: network`) |
+
+`registration_settled` is the confirmation step. The server emits it after the
+payment webhook (or a free or billing-code reservation) commits, and webhook
+retries never emit it twice. It carries the same funnel properties plus
+`total_cents`, `tax_cents` and `payment_source`. A free order (`total_cents`
+0) settles straight from `registration_submitted`. Waitlist joins are their own
+short funnel: `registration_waitlist_submitted` then `registration_waitlist_joined`,
+both with `registration_path: waitlist`.
+
+The `waitlist_offer` path is decided by the server when the invitation token is
+redeemed, so a browser cannot claim it. No funnel property holds a name, email,
+phone number, coupon code or Stripe message. `registration_success_viewed` is a
 status-page observation, not a purchase. `registration_payment_returned` is a
 Stripe confirmation return, not settlement. `registration_settled` also covers
 free, offline, invoice and material-balance settlements when browser context is

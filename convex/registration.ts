@@ -8,6 +8,7 @@ import { doc } from "convex-helpers/validators";
 import {
   analyticsContext,
   boundedAnalytics,
+  withWaitlistOffer,
 } from "../shared/registration/analytics-validator";
 import { billingCodeProblem } from "../shared/registration/billing";
 import { matchesCourse } from "../shared/registration/catalog";
@@ -89,6 +90,7 @@ const publicConfig = v.object({
 const publicOffering = v.object({
   id: v.string(),
   courseId: v.id("registrationCourses"),
+  slug: v.string(),
   title: v.string(),
   description: v.string(),
   delivery: v.string(),
@@ -177,6 +179,7 @@ export const discover = query({
         return {
           id: s._id,
           courseId: s.courseId,
+          slug: course.slug,
           title: s.title,
           description: course.description,
           delivery: course.delivery,
@@ -235,6 +238,7 @@ export const detail = query({
     return {
       id: session?._id ?? course._id,
       courseId: course._id,
+      slug: course.slug,
       title: session?.title ?? course.title,
       description: course.description,
       delivery: course.delivery,
@@ -727,7 +731,7 @@ export const reserve = mutation({
     const total = seats.reduce((sum, seat) => sum + seat.total, 0);
     const expires = now + CHECKOUT_HOLD_MS;
     const id = await ctx.db.insert("registrationOrders", {
-      analytics: args.admin ? undefined : boundedAnalytics(args.analytics),
+      analytics: orderAnalytics(args, Boolean(session)),
       requestKey: args.requestKey,
       purchaser,
       purchaserName: args.purchaserName,
@@ -914,6 +918,24 @@ function reservationDetail(admin?: AdminReservation) {
   return admin.tuition === undefined
     ? admin.reason
     : `${admin.reason}; custom tuition ${admin.tuition} cents (${admin.pricingNote})`;
+}
+
+/** Browser analytics for a guest order; the waitlist flag only when a session invitation was redeemed. */
+function orderAnalytics(
+  args: {
+    admin?: unknown;
+    analytics?: Parameters<typeof boundedAnalytics>[0];
+    invitation?: string;
+  },
+  scheduled: boolean
+) {
+  if (args.admin) {
+    return;
+  }
+  return withWaitlistOffer(
+    boundedAnalytics(args.analytics),
+    Boolean(args.invitation) && scheduled
+  );
 }
 
 async function reserveCapacity(
