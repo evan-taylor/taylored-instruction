@@ -117,8 +117,16 @@ function reserve(f: Fixture, email = "student@example.test") {
     requestKey: crypto.randomUUID(),
     purchaser: "buyer@example.test",
     purchaserName: "Buyer",
+    purchaserPhone: "503-555-0123",
     attendees: [
-      { name: "Student", email, selected: [], waived: [], answers: [] },
+      {
+        name: "Student",
+        email,
+        phone: "503-555-0123",
+        selected: [],
+        waived: [],
+        answers: [],
+      },
     ],
     cancellationPolicy: agreement,
   });

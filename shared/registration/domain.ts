@@ -1,4 +1,5 @@
 import type { Infer } from "convex/values";
+import { parseUsPhone } from "./phone";
 import type {
   attendee,
   couponFields,
@@ -15,11 +16,18 @@ export type Coupon = {
 };
 const PHONE_PUNCTUATION = /[\s().-]/gu;
 const PHONE_DIGITS = /^\+?\d{7,15}$/u;
-/** Optional phone number: blank becomes undefined, anything else must dial. */
+/**
+ * Optional phone number: blank becomes undefined, a US number becomes E.164,
+ * and anything else must still dial.
+ */
 export function normalizePhone(value: string | undefined) {
   const trimmed = value?.trim() ?? "";
   if (!trimmed) {
     return;
+  }
+  const us = parseUsPhone(trimmed);
+  if (us) {
+    return us;
   }
   if (!PHONE_DIGITS.test(trimmed.replace(PHONE_PUNCTUATION, ""))) {
     throw new Error("Enter a valid phone number or leave it blank");

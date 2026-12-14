@@ -156,11 +156,13 @@ async function invoicedOrder(f: Fixture, emails = ["alyssa@example.test"]) {
     requestKey: crypto.randomUUID(),
     purchaser: "tori@example.test",
     purchaserName: "Tori Birdsong",
+    purchaserPhone: "503-555-0123",
     attendees: emails.map((email) => ({
       name: email.split("@")[0] ?? email,
       email,
       selected: [],
       waived: [],
+      phone: "503-555-0123",
       answers: [],
     })),
     admin: { payment: "unpaid", overbook: false, reason: "YMCA group" },

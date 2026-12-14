@@ -143,6 +143,7 @@ async function submit() {
   fill("given-name", "Jane");
   fill("family-name", "Doe");
   fill("email", "jane@example.test");
+  fill("tel", "503-555-0123");
   const agree = container.querySelector<HTMLInputElement>(
     'input[type="checkbox"]'
   );

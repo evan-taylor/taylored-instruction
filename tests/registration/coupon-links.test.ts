@@ -238,6 +238,7 @@ describe("couponPreview", () => {
     const attendees = ["a", "b"].map((name) => ({
       name,
       email: `${name}@example.test`,
+      phone: "503-555-0123",
       selected: [],
       waived: [],
       answers: [],
@@ -255,6 +256,7 @@ describe("couponPreview", () => {
       requestKey: crypto.randomUUID(),
       purchaser: "buyer@example.test",
       purchaserName: "Buyer",
+      purchaserPhone: "503-555-0123",
       attendees,
       coupon: "last",
       cancellationPolicy: agreement,

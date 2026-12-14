@@ -141,6 +141,7 @@ async function fixture() {
       requestKey: crypto.randomUUID(),
       purchaser: `${name}@example.test`,
       purchaserName: name,
+      purchaserPhone: "503-555-0123",
       cancellationPolicy: agreement,
       coupon: code,
       attendees: [
@@ -149,6 +150,7 @@ async function fixture() {
           email: `${name}@example.test`,
           selected: [],
           waived: [],
+          phone: "503-555-0123",
           answers: [],
         },
       ],

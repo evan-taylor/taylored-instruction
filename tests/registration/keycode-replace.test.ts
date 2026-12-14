@@ -82,12 +82,14 @@ async function fixture() {
     requestKey: crypto.randomUUID(),
     purchaser: "buyer@example.test",
     purchaserName: "Buyer",
+    purchaserPhone: "503-555-0123",
     attendees: [
       {
         name: "Student",
         email: "student@example.test",
         selected: [],
         waived: [],
+        phone: "503-555-0123",
         answers: [],
       },
     ],

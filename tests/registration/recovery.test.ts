@@ -153,11 +153,13 @@ async function reserve(
     requestKey: crypto.randomUUID(),
     purchaser,
     purchaserName: "Sam Rivera",
+    purchaserPhone: "503-555-0123",
     cancellationPolicy: agreement,
     attendees: [
       {
         name: "Sam Rivera",
         email: attendee,
+        phone: "503-555-0123",
         selected: [],
         waived: [],
         answers: [],
@@ -345,6 +347,7 @@ describe("finish-your-registration email", () => {
       sessionId: f.session,
       name: "Sam Rivera",
       email: BUYER,
+      phone: "503-555-0123",
     });
     await patchSession(f, { reserved: 0 });
     await sweep(f);

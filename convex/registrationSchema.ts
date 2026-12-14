@@ -611,6 +611,8 @@ export const registrationTables = {
     sessionId: v.id("registrationSessions"),
     name: v.string(),
     email: v.string(),
+    /** E.164; entries from before phone was required have none. */
+    phone: v.optional(v.string()),
     state: v.union(
       v.literal("waiting"),
       v.literal("offered"),

@@ -588,7 +588,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpContext) {
     {
       title: "Session roster",
       description:
-        "Current attendees of a session (held and active seats; canceled and transferred seats are left out) with seat state, snapshot (answers, materials, pricing), outcome definitions, completion status, and the order's payment status.",
+        "Current attendees of a session (held and active seats; canceled and transferred seats are left out) with seat state, snapshot (attendee contact with phone as E.164, which older registrations may lack; answers, materials, pricing), outcome definitions, completion status, and the order's payment status.",
       inputSchema: { sessionId: id, ...pagination },
       annotations: READ,
     },
@@ -608,7 +608,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpContext) {
     {
       title: "Export roster CSV",
       description:
-        "The roster of a session as CSV text: held and active seats, without canceled or transferred ones.",
+        "The roster of a session as CSV text (name, email, phone, state): held and active seats, without canceled or transferred ones.",
       inputSchema: { sessionId: id },
       annotations: READ,
     },

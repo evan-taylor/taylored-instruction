@@ -180,12 +180,14 @@ async function fixture() {
     requestKey: crypto.randomUUID(),
     purchaser: `${name}-buyer@example.test`,
     purchaserName: `${name} Buyer`,
+    purchaserPhone: "503-555-0123",
     attendees: [
       {
         name,
         email: `${name}@example.test`,
         selected: [],
         waived: [],
+        phone: "503-555-0123",
         answers: [],
       },
     ],

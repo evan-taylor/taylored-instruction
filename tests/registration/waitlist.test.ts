@@ -92,6 +92,7 @@ async function join(f: Fixture, name: string) {
     sessionId: f.session,
     name,
     email: `${name.toLowerCase()}@example.test`,
+    phone: "503-555-0123",
   });
 }
 
@@ -456,12 +457,14 @@ describe("waitlist join confirmation", () => {
       requestKey: crypto.randomUUID(),
       purchaser: "dee@example.test",
       purchaserName: "Dee",
+      purchaserPhone: "503-555-0123",
       attendees: [
         {
           name: "Dee",
           email: "dee@example.test",
           selected: [],
           waived: [],
+          phone: "503-555-0123",
           answers: [],
         },
       ],
@@ -484,12 +487,14 @@ describe("waitlist join confirmation", () => {
       requestKey: crypto.randomUUID(),
       purchaser: "ana@example.test",
       purchaserName: "Ana",
+      purchaserPhone: "503-555-0123",
       attendees: [
         {
           name: "Ana",
           email: "ana@example.test",
           selected: [],
           waived: [],
+          phone: "503-555-0123",
           answers: [],
         },
       ],

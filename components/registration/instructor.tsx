@@ -51,6 +51,7 @@ import {
   shortZone,
 } from "./format";
 import { OutcomeField } from "./outcome-field";
+import { PhoneContact } from "./phone-contact";
 import {
   CertificateBadge,
   type StaffCertificate,
@@ -412,16 +413,7 @@ function RegistrationSummary({ seat }: { seat: Seat }) {
           },
           {
             label: "Phone",
-            value: phone ? (
-              <a
-                className="text-primary tabular-nums underline-offset-2 hover:underline"
-                href={`tel:${phone}`}
-              >
-                {phone}
-              </a>
-            ) : (
-              <span className="text-slate-500">Not provided</span>
-            ),
+            value: <PhoneContact name={seat.name} phone={phone} />,
           },
           {
             label: "Registered",
@@ -538,6 +530,11 @@ function RosterRow({
         <TD>
           <div className="font-medium text-slate-900">{seat.name}</div>
           <div className="text-slate-500 text-xs">{seat.email}</div>
+          <PhoneContact
+            className="mt-0.5"
+            name={seat.name}
+            phone={seat.snapshot.attendee.phone}
+          />
           {seat.billedTo ? (
             <div className="mt-1">
               <Badge tone="info">Billed to {seat.billedTo}</Badge>
