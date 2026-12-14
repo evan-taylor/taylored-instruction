@@ -24,16 +24,28 @@ const isSingleSlashPath = (value: string, allowSpaces: boolean) =>
   !hasControlCharacter(value) &&
   (allowSpaces || !WHITESPACE.test(value));
 
+const ENCODED_ASCII = /%([0-7][0-9a-f])/giu;
+const HEX_RADIX = 16;
+
+/**
+ * Decodes only percent-encoded ASCII, the range that can turn a path into
+ * "//host" or "/\\host". Literal "%" signs and other bytes are left alone.
+ */
+const decodeAscii = (value: string) =>
+  value.replace(ENCODED_ASCII, (_match, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, HEX_RADIX))
+  );
+
 const decodeFully = (value: string) => {
   let current = value;
   for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
-    const next = decodeURIComponent(current);
+    const next = decodeAscii(current);
     if (next === current) {
       return current;
     }
     current = next;
   }
-  return decodeURIComponent(current) === current ? current : null;
+  return decodeAscii(current) === current ? current : null;
 };
 
 const isLoginPath = (pathname: string) =>
@@ -52,12 +64,7 @@ export function safeRedirectPath(value: unknown): string | null {
   if (!isSingleSlashPath(value, false)) {
     return null;
   }
-  let decoded: string | null;
-  try {
-    decoded = decodeFully(value);
-  } catch {
-    return null;
-  }
+  const decoded = decodeFully(value);
   if (decoded === null || !isSingleSlashPath(decoded, true)) {
     return null;
   }

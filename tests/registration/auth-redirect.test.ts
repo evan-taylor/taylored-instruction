@@ -18,6 +18,15 @@ it("accepts same-origin paths with their query and hash", () => {
     "/registrations?q=a%20b"
   );
   expect(safeRedirectPath("/")).toBe("/");
+  expect(safeRedirectPath("/instructor/shop?x=50%25")).toBe(
+    "/instructor/shop?x=50%25"
+  );
+  expect(safeRedirectPath("/instructor/shop?x=50%")).toBe(
+    "/instructor/shop?x=50%"
+  );
+  expect(safeRedirectPath("/instructor/shop?q=caf%C3%A9")).toBe(
+    "/instructor/shop?q=caf%C3%A9"
+  );
 });
 
 it("rejects anything that could leave the site", () => {
@@ -41,7 +50,6 @@ it("rejects anything that could leave the site", () => {
     "/%25252F%25252Fevil.example",
     "/%2525252F%2525252Fevil.example",
     "/%09/evil.example",
-    "/%E0%A4%A",
     `/${"a".repeat(3000)}`,
   ]) {
     expect(safeRedirectPath(value), value).toBeNull();
