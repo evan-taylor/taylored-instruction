@@ -53,6 +53,7 @@ import {
   trackRegistration,
 } from "@/lib/registration-analytics";
 import { cn } from "@/lib/utils";
+import { offeringFunnel } from "@/shared/registration/analytics";
 import {
   type Attendee,
   CHECKOUT_HOLD_MINUTES,
@@ -730,6 +731,11 @@ function useRegistrationForm(
       new URLSearchParams(window.location.hash.slice(1)).get("invitation") ?? ""
     );
   }, []);
+  const funnel = {
+    ...offeringFunnel(offering, Boolean(offerToken)),
+    attendee_count: attendees.length,
+    has_coupon: Boolean(coupon),
+  };
   const invited = useQuery(
     api.registrationWaitlist.invitationOpen,
     offerToken && sessionId ? { token: offerToken, sessionId } : "skip"
@@ -746,11 +752,10 @@ function useRegistrationForm(
       return;
     }
     trackRegistration("registration_submitted", {
+      ...funnel,
       course_id: offering.courseId,
       class_session_id: sessionId,
-      attendee_count: attendees.length,
       registering_self: registeringSelf,
-      has_coupon: Boolean(coupon),
     });
     submitting.current = true;
     setBusy(true);
@@ -787,6 +792,7 @@ function useRegistrationForm(
         cancellationPolicy: policyAgreement(agreed),
       });
       trackRegistration("registration_reservation_succeeded", {
+        ...funnel,
         order_id: result.orderId,
         total_cents: result.total,
         status: result.status,
@@ -803,15 +809,15 @@ function useRegistrationForm(
         return;
       }
       trackRegistration("registration_review_opened", {
+        ...funnel,
         order_id: order.orderId,
         total_cents: order.total,
       });
       setReview(order);
     } catch (e) {
       trackRegistration("registration_reservation_failed", {
+        ...funnel,
         course_id: offering.courseId,
-        has_coupon: Boolean(coupon),
-        attendee_count: attendees.length,
         error_stage: "reserve",
       });
       setError(errorText(e, "Unable to reserve seats. Please try again."));
@@ -853,6 +859,7 @@ function useRegistrationForm(
       if (!started.current) {
         started.current = true;
         trackRegistration("registration_form_started", {
+          ...funnel,
           course_id: offering.courseId,
           class_session_id: sessionId,
         });
@@ -876,6 +883,7 @@ function useRegistrationForm(
     reset,
     estimate,
     seats,
+    funnel,
   };
 }
 type RegistrationForm = ReturnType<typeof useRegistrationForm>;
@@ -1646,15 +1654,21 @@ function WaitlistAction({
           setError("");
           try {
             trackRegistration("registration_waitlist_submitted", {
+              ...form.funnel,
+              registration_path: "waitlist",
               class_session_id: sessionId,
             });
             await join({ sessionId, name: form.name, email: form.purchaser });
             trackRegistration("registration_waitlist_joined", {
+              ...form.funnel,
+              registration_path: "waitlist",
               class_session_id: sessionId,
             });
             setJoined(true);
           } catch (e) {
             trackRegistration("registration_waitlist_failed", {
+              ...form.funnel,
+              registration_path: "waitlist",
               class_session_id: sessionId,
             });
             setError(errorText(e));
@@ -2028,12 +2042,16 @@ function OfferingPage({
     }
     viewed.current = key;
     trackRegistration("registration_offering_viewed", {
+      ...offeringFunnel(
+        offering,
+        new URLSearchParams(window.location.hash.slice(1)).has("invitation")
+      ),
       course_id: offering.courseId,
       class_session_id: sessionId,
       offering_state: offering.state,
       delivery_mode: sessionId ? "scheduled" : "self_paced",
     });
-  }, [offering.courseId, offering.state, sessionId]);
+  }, [offering, sessionId]);
   const open = offering.state === "open";
   return (
     <div className="bg-slate-50">
@@ -2053,6 +2071,7 @@ function OfferingPage({
                 <CardContent className="p-6">
                   <PaymentStep
                     expires={form.review.expires}
+                    funnel={form.funnel}
                     onStartOver={form.reset}
                     orderId={form.review.orderId}
                     releaseOnLeave

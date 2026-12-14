@@ -3,6 +3,7 @@ import { doc } from "convex-helpers/validators";
 import {
   analyticsContext,
   boundedAnalytics,
+  withWaitlistOffer,
 } from "../shared/registration/analytics-validator";
 import {
   BATCH,
@@ -424,7 +425,10 @@ export const beginRequestedPayment = mutation({
         args.cancellationPolicy
       );
     }
-    const analytics = boundedAnalytics(args.analytics);
+    const analytics = withWaitlistOffer(
+      boundedAnalytics(args.analytics),
+      order.analytics?.waitlistOffer === true
+    );
     if (analytics && (order.status === "unpaid" || order.status === "hold")) {
       await ctx.db.patch(order._id, { analytics });
     }

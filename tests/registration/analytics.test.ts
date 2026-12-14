@@ -9,6 +9,7 @@ import {
   trackRegistration,
 } from "../../lib/registration-analytics";
 import {
+  offeringFunnel,
   privateAnalyticsEvent,
   privateAnalyticsProperties,
   registrationProperties,
@@ -156,4 +157,55 @@ it("preserves the SDK transport token and version metadata while removing privat
     $lib_custom_api_host: "/ingest",
   });
   expect(event?.properties).not.toHaveProperty("$current_url");
+});
+
+it("describes an offering for the funnel without purchaser data", () => {
+  const offering = {
+    slug: "bls-provider",
+    code: "bls-0114",
+    delivery: "scheduled",
+    state: "open",
+    available: 4,
+    config: { tuition: 8500 },
+  };
+  expect(offeringFunnel(offering, false)).toEqual({
+    course_slug: "bls-provider",
+    session_code: "bls-0114",
+    offering_type: "scheduled",
+    price_cents: 8500,
+    registration_path: "paid",
+  });
+  expect(
+    offeringFunnel({ ...offering, available: 0 }, false).registration_path
+  ).toBe("waitlist");
+  expect(
+    offeringFunnel({ ...offering, available: 0 }, true).registration_path
+  ).toBe("waitlist_offer");
+});
+
+it("keeps funnel properties and Stripe error codes through the allowlist", () => {
+  expect(
+    registrationProperties({
+      course_slug: "bls-provider",
+      session_code: "bls-0114",
+      offering_type: "scheduled",
+      price_cents: 8500,
+      registration_path: "paid",
+      error_code: "card_declined",
+      attendee_count: 2,
+      has_coupon: true,
+      coupon: "SPRING",
+      purchaser: "student@example.test",
+      error: "Your card was declined.",
+    })
+  ).toEqual({
+    course_slug: "bls-provider",
+    session_code: "bls-0114",
+    offering_type: "scheduled",
+    price_cents: 8500,
+    registration_path: "paid",
+    error_code: "card_declined",
+    attendee_count: 2,
+    has_coupon: true,
+  });
 });

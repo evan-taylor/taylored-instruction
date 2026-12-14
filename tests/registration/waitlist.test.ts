@@ -499,3 +499,69 @@ describe("waitlist join confirmation", () => {
     expect(await claimed(f, "waitlist:")).toEqual([null]);
   });
 });
+
+describe("waitlist funnel analytics", () => {
+  it("marks a reservation that redeems an invitation as a waitlist offer, whatever the browser claims", async () => {
+    const f = await fixture();
+    await join(f, "Ana");
+    await openSeats(f, 1);
+    await advance(f);
+    const [mail] = await claimed(f, "offer:");
+    const offer = mail?.waitlist;
+    const invitation =
+      offer?.kind === "offer"
+        ? (offer.registerPath.match(INVITATION)?.[1] ?? "")
+        : "";
+    const reserve = (email: string, extra: object) =>
+      f.t.mutation(api.registration.reserve, {
+        courseId: f.course,
+        sessionId: f.session,
+        requestKey: crypto.randomUUID(),
+        purchaser: email,
+        purchaserName: "Buyer",
+        attendees: [
+          { name: "Buyer", email, selected: [], waived: [], answers: [] },
+        ],
+        cancellationPolicy: agreement,
+        ...extra,
+      });
+    await reserve("ana@example.test", {
+      invitation,
+      analytics: { distinctId: "invited-browser" },
+    });
+    await openSeats(f, 1);
+    await reserve("bo@example.test", {
+      analytics: { distinctId: "direct-browser", waitlistOffer: true },
+    });
+    const jobs = await f.t.run((ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect()
+    );
+    const reservations = jobs
+      .filter(
+        (job) =>
+          job.name.includes("captureAnalytics") &&
+          job.args[0].event === "registration_reserved"
+      )
+      .map((job) => job.args[0]);
+    expect(
+      reservations.map((args) => [
+        args.analytics.distinctId,
+        args.properties.registration_path,
+      ])
+    ).toEqual([
+      ["invited-browser", "waitlist_offer"],
+      ["direct-browser", "paid"],
+    ]);
+    for (const args of reservations) {
+      expect(args.properties).toMatchObject({
+        course_slug: "bls",
+        session_code: "bls-vancouver",
+        offering_type: "scheduled",
+        price_cents: 10_000,
+        attendee_count: 1,
+        has_coupon: false,
+      });
+      expect(JSON.stringify(args)).not.toContain("@example.test");
+    }
+  });
+});

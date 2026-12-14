@@ -5,6 +5,8 @@ export const analyticsContext = v.object({
   /** Last email campaign the browser clicked through, within its window. */
   emailCampaign: v.optional(v.string()),
   emailSend: v.optional(v.string()),
+  /** Set by the server when the order redeemed a waitlist invitation. */
+  waitlistOffer: v.optional(v.boolean()),
 });
 type AnalyticsContext = Infer<typeof analyticsContext>;
 
@@ -19,5 +21,16 @@ export function boundedAnalytics(analytics: AnalyticsContext | undefined) {
   ) {
     return;
   }
-  return analytics;
+  const { waitlistOffer: _browserClaim, ...context } = analytics;
+  return context;
+}
+
+/** Records a server-verified waitlist invitation on the stored context. */
+export function withWaitlistOffer(
+  analytics: AnalyticsContext | undefined,
+  invited: boolean
+) {
+  return analytics && invited
+    ? { ...analytics, waitlistOffer: true }
+    : analytics;
 }

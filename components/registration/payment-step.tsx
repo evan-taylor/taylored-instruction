@@ -19,6 +19,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { trackRegistration } from "@/lib/registration-analytics";
 import { getStripe } from "@/lib/stripe-client";
 import { cn } from "@/lib/utils";
+import type { RegistrationFunnel } from "@/shared/registration/analytics";
 import { CHECKOUT_HOLD_MINUTES } from "@/shared/registration/domain";
 import { errorText } from "./errors";
 
@@ -50,6 +51,14 @@ const APPEARANCE = {
   },
 };
 const WARNING_MS = 2 * 60_000;
+
+/** Stripe's decline code when it gave one, otherwise its error code; never the message. */
+function confirmErrorCode(error: {
+  code: string | null;
+  paymentFailed?: { declineCode: string | null };
+}) {
+  return error.paymentFailed?.declineCode ?? error.code ?? undefined;
+}
 
 function remaining(expires: number, now: number) {
   const seconds = Math.max(0, Math.floor((expires - now) / 1000));
@@ -88,11 +97,13 @@ export function HoldTimer({
 
 function PaymentForm({
   expired,
+  funnel: funnelProps,
   orderId,
   termsConsent,
   onPaying,
 }: {
   expired: boolean;
+  funnel?: RegistrationFunnel;
   orderId: string;
   /** Stripe requires its terms-of-service checkbox on this session. */
   termsConsent: boolean;
@@ -100,6 +111,8 @@ function PaymentForm({
   onPaying: (paying: boolean) => void;
 }) {
   const state = useCheckoutElements();
+  const funnel = useRef(funnelProps);
+  funnel.current = funnelProps;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const reportedState = useRef("");
@@ -112,7 +125,7 @@ function PaymentForm({
       state.type === "error"
         ? "registration_payment_form_failed"
         : "registration_payment_form_ready",
-      { order_id: orderId }
+      { ...funnel.current, order_id: orderId }
     );
   }, [state.type, orderId]);
   if (state.type === "loading") {
@@ -139,6 +152,7 @@ function PaymentForm({
     setMessage("");
     onPaying(true);
     trackRegistration("registration_payment_submitted", {
+      ...funnel.current,
       order_id: orderId,
       total_cents: checkout.total.total.minorUnitsAmount,
       tax_cents: tax,
@@ -147,19 +161,23 @@ function PaymentForm({
       const result = await checkout.confirm();
       if (result.type === "error") {
         trackRegistration("registration_payment_failed", {
+          ...funnel.current,
           order_id: orderId,
           error_stage: "confirmation",
+          error_code: confirmErrorCode(result.error),
         });
         setMessage(result.error.message);
         setBusy(false);
         onPaying(false);
       } else {
         trackRegistration("registration_payment_returned", {
+          ...funnel.current,
           order_id: orderId,
         });
       }
     } catch {
       trackRegistration("registration_payment_failed", {
+        ...funnel.current,
         order_id: orderId,
         error_stage: "network",
       });
@@ -189,6 +207,7 @@ function PaymentForm({
           onChange={(event) => {
             if (event.complete) {
               trackRegistration("registration_billing_completed", {
+                ...funnel.current,
                 order_id: orderId,
               });
             }
@@ -201,6 +220,7 @@ function PaymentForm({
           onChange={(event) => {
             if (event.complete) {
               trackRegistration("registration_payment_details_completed", {
+                ...funnel.current,
                 order_id: orderId,
               });
             }
@@ -259,6 +279,7 @@ export function PaymentStep({
   expires,
   onStartOver,
   releaseOnLeave = false,
+  funnel: funnelProps,
 }: {
   orderId: Id<"registrationOrders">;
   requestKey: string;
@@ -270,7 +291,11 @@ export function PaymentStep({
    * checkouts: a staff payment request must survive the student closing the tab.
    */
   releaseOnLeave?: boolean;
+  /** Offering facts added to every payment event of the registration funnel. */
+  funnel?: RegistrationFunnel;
 }) {
+  const funnel = useRef(funnelProps);
+  funnel.current = funnelProps;
   const checkout = useAction(api.registrationExternal.checkout);
   const abandon = useMutation(api.registration.abandon);
   const [session, setSession] = useState<{
@@ -300,7 +325,10 @@ export function PaymentStep({
         return;
       }
       released.current = true;
-      trackRegistration("registration_checkout_left", { order_id: orderId });
+      trackRegistration("registration_checkout_left", {
+        ...funnel.current,
+        order_id: orderId,
+      });
       navigator.sendBeacon(
         "/api/registration/abandon",
         JSON.stringify({ orderId, requestKey })
@@ -328,6 +356,7 @@ export function PaymentStep({
     try {
       await abandon({ orderId, requestKey });
       trackRegistration("registration_checkout_canceled", {
+        ...funnel.current,
         order_id: orderId,
       });
     } catch {
@@ -338,6 +367,7 @@ export function PaymentStep({
   useEffect(() => {
     let cancelled = false;
     trackRegistration("registration_checkout_started", {
+      ...funnel.current,
       order_id: orderId,
       attempt,
     });
@@ -345,6 +375,7 @@ export function PaymentStep({
       .then((value) => {
         if (!cancelled) {
           trackRegistration("registration_checkout_ready", {
+            ...funnel.current,
             order_id: orderId,
           });
           setSession(value);
@@ -353,6 +384,7 @@ export function PaymentStep({
       .catch((error) => {
         if (!cancelled) {
           trackRegistration("registration_checkout_failed", {
+            ...funnel.current,
             order_id: orderId,
             error_stage: "checkout",
           });
@@ -373,7 +405,10 @@ export function PaymentStep({
   useEffect(() => {
     if (expired && !expiryReported.current) {
       expiryReported.current = true;
-      trackRegistration("registration_hold_expired", { order_id: orderId });
+      trackRegistration("registration_hold_expired", {
+        ...funnel.current,
+        order_id: orderId,
+      });
     }
   }, [expired, orderId]);
   if (!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) {
@@ -418,6 +453,7 @@ export function PaymentStep({
                 // Same order and request key, so the held seats are reused.
                 setFailure("");
                 trackRegistration("registration_checkout_retried", {
+                  ...funnel.current,
                   order_id: orderId,
                   attempt: attempt + 1,
                 });
@@ -442,6 +478,7 @@ export function PaymentStep({
         >
           <PaymentForm
             expired={expired}
+            funnel={funnelProps}
             onPaying={(value) => {
               payingRef.current = value;
               setPaying(value);
