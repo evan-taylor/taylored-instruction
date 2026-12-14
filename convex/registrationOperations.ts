@@ -44,6 +44,10 @@ import {
   settle,
   staff,
 } from "./registrationHelpers";
+import {
+  onlineAccessValidator,
+  seatOnlineAccess,
+} from "./registrationOnlineAccess";
 import schema from "./schema";
 import { fillShopCodes } from "./shopHelpers";
 
@@ -69,6 +73,32 @@ export const materials = query({
       .paginate(args.paginationOpts);
   },
 });
+/** How a keycode material hands out links is fixed when it is created. */
+function checkKeycodeDelivery(
+  previous: Doc<"registrationMaterials"> | null,
+  kind: Doc<"registrationMaterials">["kind"],
+  perSession: boolean,
+  manualProvider: string | undefined
+) {
+  if (previous && (previous.perSession ?? false) !== perSession) {
+    throw new ConvexError(
+      "Per-session code banks can't be switched on or off after a material is created"
+    );
+  }
+  if (manualProvider && (kind !== "keycode" || perSession)) {
+    throw new ConvexError(
+      "Only a keycode material without per-session banks can take links pasted by hand"
+    );
+  }
+  if (
+    previous &&
+    Boolean(previous.manualProvider) !== Boolean(manualProvider)
+  ) {
+    throw new ConvexError(
+      "Pasting links by hand can't be switched on or off after a material is created"
+    );
+  }
+}
 export const saveMaterial = mutation({
   args: {
     id: v.optional(v.id("registrationMaterials")),
@@ -86,20 +116,18 @@ export const saveMaterial = mutation({
     archived: v.boolean(),
     taxCode: v.optional(v.string()),
     perSession: v.optional(v.boolean()),
+    manualProvider: v.optional(v.string()),
   },
   returns: v.id("registrationMaterials"),
   handler: async (ctx, { id, ...args }) => {
     const actor = await staff(ctx);
     const previous = id ? await ctx.db.get(id) : null;
     const perSession = args.kind === "keycode" && args.perSession === true;
+    const manualProvider = args.manualProvider?.trim() || undefined;
     if (!args.title.trim() || (previous && previous.kind !== args.kind)) {
       throw new ConvexError("A material needs a title and an immutable kind");
     }
-    if (previous && (previous.perSession ?? false) !== perSession) {
-      throw new ConvexError(
-        "Per-session code banks can't be switched on or off after a material is created"
-      );
-    }
+    checkKeycodeDelivery(previous, args.kind, perSession, manualProvider);
     if (args.kind === "pdf") {
       const file = args.storageId
         ? await ctx.db.system.get(args.storageId)
@@ -114,6 +142,7 @@ export const saveMaterial = mutation({
       url: args.kind === "link" ? safeUrl(args.url ?? "") : undefined,
       taxCode: taxCode(args.taxCode),
       perSession: perSession || undefined,
+      manualProvider,
       version: (previous?.version ?? 0) + 1,
     };
     const result = id ?? (await ctx.db.insert("registrationMaterials", value));
@@ -210,6 +239,11 @@ export const addStock = mutation({
     const material = await ctx.db.get(args.materialId);
     if (material?.kind !== "keycode") {
       throw new ConvexError("Choose keycode inventory");
+    }
+    if (material.manualProvider) {
+      throw new ConvexError(
+        "This material has no link bank. Paste each student's link on the session roster instead."
+      );
     }
     const session = await sessionBank(ctx, material, args.sessionId);
     const parsed = inventoryPreview(args.input);
@@ -635,6 +669,8 @@ export const roster = query({
         attendance: v.array(
           v.object({ meetingId: v.string(), status: attendanceStatus })
         ),
+        /** The links staff paste by hand, one per material delivered that way. */
+        onlineAccess: v.array(onlineAccessValidator),
       })
     ),
     continueCursor: v.string(),
@@ -656,8 +692,10 @@ export const roster = query({
         const { attendance: rows, completion: seatCompletion } =
           await seatOutcomes(ctx, seat);
         const order = await ctx.db.get(seat.orderId);
+        const onlineAccess = await seatOnlineAccess(ctx, seat._id);
         return {
           ...seat,
+          onlineAccess,
           ...(order?.billedTo ? { billedTo: order.billedTo } : {}),
           ...(actor.admin && order ? { payment: order.status } : {}),
           completion: seatCompletion,
@@ -2033,6 +2071,11 @@ export const replaceCode = mutation({
     if (entitlement?.kind !== "keycode" || !args.reason.trim()) {
       throw new ConvexError(
         "Choose a keycode entitlement and provide a reason"
+      );
+    }
+    if (entitlement.manualProvider) {
+      throw new ConvexError(
+        "This student's link is pasted by hand. Edit it on the session roster instead."
       );
     }
     const code = await nextCode(

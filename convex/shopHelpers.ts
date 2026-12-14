@@ -174,7 +174,7 @@ export function itemSummary(lines: Doc<"shopOrders">["lines"]) {
 /** A shared keycode pool, a PDF, or a link: what a material product can sell. */
 export function sellableMaterial(material: Doc<"registrationMaterials">) {
   if (material.kind === "keycode") {
-    return !material.perSession;
+    return !(material.perSession || material.manualProvider);
   }
   if (material.kind === "pdf" || material.kind === "link") {
     return Boolean(material.storageId || material.url);

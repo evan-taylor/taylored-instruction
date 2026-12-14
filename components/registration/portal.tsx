@@ -74,6 +74,7 @@ type PortalRow = {
     state: string;
     kind?: string;
     instructions?: string;
+    manualProvider?: string;
   }[];
   meetings?: {
     id: string;
@@ -249,9 +250,12 @@ function parseInstructions(text: string, kind: MaterialKind | null) {
       .map((line) => line.replace(STEP_NUMBER, "")),
   };
 }
-function openLabel(kind: MaterialKind | null) {
+function openLabel(kind: MaterialKind | null, manual: boolean) {
   if (kind === "pdf") {
     return "Download PDF";
+  }
+  if (manual) {
+    return "Open online course";
   }
   return kind === "keycode" ? "Open and redeem" : "Open material";
 }
@@ -260,12 +264,22 @@ function openLabel(kind: MaterialKind | null) {
 function MaterialStatusNote({
   physical,
   state,
+  manualProvider,
 }: {
   physical: boolean;
   state: string;
+  manualProvider?: string;
 }) {
   if (state === "canceled") {
     return null;
+  }
+  if (manualProvider && state === "pending") {
+    return (
+      <p className="text-slate-500 text-sm">
+        We’ll email you a link to the online course once you’re enrolled with{" "}
+        {manualProvider}.
+      </p>
+    );
   }
   if (physical) {
     return (
@@ -314,7 +328,9 @@ function MaterialRow({
           <StatusBadge status={material.state} />
           {kind ? (
             <span className="basis-full text-slate-500 text-xs">
-              {KIND_LABEL[kind]}
+              {material.manualProvider
+                ? `${material.manualProvider} online course`
+                : KIND_LABEL[kind]}
             </span>
           ) : null}
         </div>
@@ -344,7 +360,11 @@ function MaterialRow({
           </div>
         ) : null}
         {physical && steps.length ? null : (
-          <MaterialStatusNote physical={physical} state={material.state} />
+          <MaterialStatusNote
+            manualProvider={material.manualProvider}
+            physical={physical}
+            state={material.state}
+          />
         )}
         {ready ? (
           <Button
@@ -389,7 +409,9 @@ function MaterialRow({
               aria-hidden="true"
               className="h-3.5 w-3.5"
             />
-            {busy ? "Opening…" : openLabel(kind)}
+            {busy
+              ? "Opening…"
+              : openLabel(kind, Boolean(material.manualProvider))}
           </Button>
         ) : null}
         {children}

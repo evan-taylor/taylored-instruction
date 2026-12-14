@@ -17,6 +17,7 @@ import {
   shortZone,
 } from "@/components/registration/format";
 import { InstructorRoster } from "@/components/registration/instructor";
+import { OnlineAccessPendingBadge } from "@/components/registration/online-access";
 import { ManualEnrollment } from "@/components/registration/operations";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/badge";
@@ -163,6 +164,7 @@ export function SessionDetail({
         <StatusBadge status={session.state} />
         <StatusBadge status={session.publication} />
         <StatusBadge status={session.visibility} />
+        <OnlineAccessPendingBadge sessionId={sessionId} />
       </div>
       <ClassInterestPrompt sessionId={sessionId} />
       <Modal

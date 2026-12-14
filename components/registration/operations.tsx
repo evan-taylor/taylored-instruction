@@ -672,7 +672,7 @@ function MaterialRow({
               />
             </Button>
           ) : null}
-          {material.kind === "keycode" ? (
+          {material.kind === "keycode" && !material.manualProvider ? (
             <Button
               onClick={() => {
                 setNotify(true);

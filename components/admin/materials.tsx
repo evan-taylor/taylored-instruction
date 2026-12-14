@@ -61,12 +61,19 @@ const KIND_TONES = {
   keycode: "primary",
 } as const;
 
+function materialKindLabel(material: Material) {
+  if (material.manualProvider) {
+    return `${material.manualProvider} links pasted by hand`;
+  }
+  return material.perSession
+    ? "Per-session keycodes"
+    : KIND_LABELS[material.kind];
+}
+
 function KindBadge({ material }: { material: Material }) {
   return (
     <Badge tone={KIND_TONES[material.kind]}>
-      {material.perSession
-        ? "Per-session keycodes"
-        : KIND_LABELS[material.kind]}
+      {materialKindLabel(material)}
     </Badge>
   );
 }
@@ -74,6 +81,13 @@ function KindBadge({ material }: { material: Material }) {
 function StockCell({ material }: { material: Material }) {
   if (material.kind !== "keycode") {
     return <span className="text-slate-400">—</span>;
+  }
+  if (material.manualProvider) {
+    return (
+      <div className="text-slate-700 text-xs">
+        Pasted per student on each roster
+      </div>
+    );
   }
   if (material.perSession) {
     return (
@@ -163,7 +177,7 @@ function MaterialRow({
       </TD>
       <TD className="text-right">
         <div className="flex items-center justify-end gap-1">
-          {keycode && !material.perSession ? (
+          {keycode && !(material.perSession || material.manualProvider) ? (
             <Button
               aria-label={`Add codes to ${material.title}`}
               onClick={onRestock}
@@ -326,35 +340,84 @@ function PdfUpload({
   );
 }
 
+type KeycodeMode = "pool" | "session" | "manual";
+
+function keycodeNotice(mode: KeycodeMode) {
+  if (mode === "manual") {
+    return "After saving, attach this material to a course template. Each paid student shows as pending on the session roster until you paste their link there; saving it emails them.";
+  }
+  return mode === "session"
+    ? "After saving, attach this material to a course template, then load each session's links from that session's Keycodes tab. Paid students in the session are fulfilled oldest-first as links arrive."
+    : "After saving, use Restock to paste unique links. Paid students are fulfilled oldest-first as stock arrives.";
+}
+
 function KeycodeOptions({
-  perSession,
+  mode,
+  provider,
   locked,
-  onChange,
+  onModeChange,
+  onProviderChange,
 }: {
-  perSession: boolean;
+  mode: KeycodeMode;
+  provider: string;
   locked: boolean;
-  onChange: (perSession: boolean) => void;
+  onModeChange: (mode: KeycodeMode) => void;
+  onProviderChange: (provider: string) => void;
 }) {
+  const fixed =
+    "Fixed once the material exists. Create a new material to change it.";
   return (
     <>
       <Toggle
-        checked={perSession}
+        checked={mode === "session"}
         description={
           locked
-            ? "Fixed once the material exists. Create a new material to change it."
+            ? fixed
             : "Use when an agency issues a set of links for each class. Each session gets its own bank, and students only receive a link from their session."
         }
         disabled={locked}
         label="Separate links for each session"
-        onChange={onChange}
+        onChange={(checked) => onModeChange(checked ? "session" : "pool")}
       />
-      <Notice tone="info">
-        {perSession
-          ? "After saving, attach this material to a course template, then load each session's links from that session's Keycodes tab. Paid students in the session are fulfilled oldest-first as links arrive."
-          : "After saving, use Restock to paste unique links. Paid students are fulfilled oldest-first as stock arrives."}
-      </Notice>
+      <Toggle
+        checked={mode === "manual"}
+        description={
+          locked
+            ? fixed
+            : "Use when the agency gives you each student's link after you enroll them on its site. Staff paste every link on the session roster."
+        }
+        disabled={locked}
+        label="Paste each student's link by hand"
+        onChange={(checked) => onModeChange(checked ? "manual" : "pool")}
+      />
+      {mode === "manual" ? (
+        <Field
+          hint="Shown to students: “We’ll email you a link to the online course once you’re enrolled with HSI.”"
+          label="Agency name"
+          required
+        >
+          {(props) => (
+            <TextInput
+              {...props}
+              maxLength={40}
+              onChange={(e) => onProviderChange(e.target.value)}
+              placeholder="HSI"
+              required
+              value={provider}
+            />
+          )}
+        </Field>
+      ) : null}
+      <Notice tone="info">{keycodeNotice(mode)}</Notice>
     </>
   );
+}
+
+function initialKeycodeMode(material: Material | undefined): KeycodeMode {
+  if (material?.manualProvider) {
+    return "manual";
+  }
+  return material?.perSession ? "session" : "pool";
 }
 
 function MaterialEditor({
@@ -377,7 +440,10 @@ function MaterialEditor({
   const [fileName, setFileName] = useState("");
   const [archived, setArchived] = useState(material?.archived ?? false);
   const [taxCode, setTaxCode] = useState(material?.taxCode ?? "");
-  const [perSession, setPerSession] = useState(material?.perSession ?? false);
+  const [keycodeMode, setKeycodeMode] = useState(initialKeycodeMode(material));
+  const [manualProvider, setManualProvider] = useState(
+    material?.manualProvider ?? ""
+  );
   const [uploading, setUploading] = useState(false);
   const formId = useId();
   const [busy, setBusy] = useState(false);
@@ -416,7 +482,11 @@ function MaterialEditor({
         storageId,
         archived,
         taxCode: taxCode || undefined,
-        perSession: kind === "keycode" && perSession,
+        perSession: kind === "keycode" && keycodeMode === "session",
+        manualProvider:
+          kind === "keycode" && keycodeMode === "manual"
+            ? manualProvider
+            : undefined,
       });
       onClose();
     } catch (error) {
@@ -545,8 +615,10 @@ function MaterialEditor({
         {kind === "keycode" ? (
           <KeycodeOptions
             locked={material !== undefined}
-            onChange={setPerSession}
-            perSession={perSession}
+            mode={keycodeMode}
+            onModeChange={setKeycodeMode}
+            onProviderChange={setManualProvider}
+            provider={manualProvider}
           />
         ) : null}
         <Field

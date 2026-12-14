@@ -50,6 +50,12 @@ import {
   pluralize,
   shortZone,
 } from "./format";
+import { HsiRosterExport } from "./hsi-roster-export";
+import {
+  type OnlineAccess,
+  OnlineAccessCell,
+  OnlineAccessSummary,
+} from "./online-access";
 import { OutcomeField } from "./outcome-field";
 import { PhoneContact } from "./phone-contact";
 import {
@@ -66,6 +72,7 @@ type Seat = Doc<"registrationSeats"> & {
   certificate?: StaffCertificate;
   billedTo?: string;
   payment?: Doc<"registrationOrders">["status"];
+  onlineAccess: OnlineAccess[];
 };
 const EMAIL_BATCH = 50;
 const ATTENDANCE_CHOICES = [
@@ -74,6 +81,7 @@ const ATTENDANCE_CHOICES = [
   { status: "not-recorded", label: "Clear" },
 ] as const;
 const ROSTER_PAGE_SIZE = 50;
+const HSI_SESSION = /\bHSI\b/u;
 
 /* ---------------------------- Session list --------------------------- */
 
@@ -550,6 +558,15 @@ function RosterRow({
               <CertificateBadge certificate={seat.certificate} />
             </div>
           ) : null}
+          {seat.onlineAccess.map((access) => (
+            <OnlineAccessCell
+              access={access}
+              email={seat.email}
+              key={access.entitlementId}
+              name={seat.name}
+              showTitle={seat.onlineAccess.length > 1}
+            />
+          ))}
         </TD>
         <TD>
           <StatusBadge status={seat.state} />
@@ -846,9 +863,42 @@ function AttendanceToolbar({
   );
 }
 
-function rosterEmptyDescription(needle: string, missingOnly: boolean) {
+/** The agency upload exports; HSI's only for HSI classes. */
+function AgencyExports({ session }: { session: Doc<"registrationSessions"> }) {
+  return (
+    <>
+      <AgencyRosterExport session={session} />
+      {HSI_SESSION.test(session.title) ? (
+        <HsiRosterExport session={session} />
+      ) : null}
+    </>
+  );
+}
+
+function rosterMatches(
+  seat: Seat,
+  needle: string,
+  missingOnly: boolean,
+  accessPendingOnly: boolean
+) {
+  return (
+    (!missingOnly || seat.certificate?.uploaded === false) &&
+    (!accessPendingOnly ||
+      seat.onlineAccess.some((access) => access.state === "pending")) &&
+    `${seat.name} ${seat.email}`.toLowerCase().includes(needle)
+  );
+}
+
+function rosterEmptyDescription(
+  needle: string,
+  missingOnly: boolean,
+  accessPendingOnly: boolean
+) {
   if (missingOnly) {
     return "No loaded attendees with missing certificates match this view.";
+  }
+  if (accessPendingOnly) {
+    return "No loaded attendees are still waiting for an online access link.";
   }
   return needle
     ? "No loaded attendees match your search."
@@ -901,15 +951,14 @@ export function InstructorRoster({
   const [bulkSaving, setBulkSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [missingOnly, setMissingOnly] = useState(false);
+  const [accessPendingOnly, setAccessPendingOnly] = useState(false);
   const [chosen, setSelected] = useState<Id<"registrationSeats">[]>([]);
   const [emailOpen, setEmailOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState("");
   const needle = search.trim().toLowerCase();
-  const visible = roster.results.filter(
-    (s) =>
-      (!missingOnly || s.certificate?.uploaded === false) &&
-      `${s.name} ${s.email}`.toLowerCase().includes(needle)
+  const visible = roster.results.filter((seat) =>
+    rosterMatches(seat, needle, missingOnly, accessPendingOnly)
   );
   const loadedIds = new Set(roster.results.map((seat) => seat._id));
   const selected = chosen.filter((id) => loadedIds.has(id));
@@ -984,13 +1033,18 @@ export function InstructorRoster({
         <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
         {exporting ? "Exporting…" : "Download CSV"}
       </Button>
-      {session ? <AgencyRosterExport session={session} /> : null}
+      {session ? <AgencyExports session={session} /> : null}
     </>
   );
   const body = (
     <>
       <ResultNotice message={message} />
       <WhatToBring sessionId={sessionId} />
+      <OnlineAccessSummary
+        onPendingOnlyChange={setAccessPendingOnly}
+        pendingOnly={accessPendingOnly}
+        sessionId={sessionId}
+      />
       <Card>
         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <Field className="w-full sm:max-w-sm" label="Search loaded attendees">
@@ -1047,7 +1101,11 @@ export function InstructorRoster({
           {roster.status !== "LoadingFirstPage" && !visible.length ? (
             <div className="p-5">
               <EmptyState
-                description={rosterEmptyDescription(needle, missingOnly)}
+                description={rosterEmptyDescription(
+                  needle,
+                  missingOnly,
+                  accessPendingOnly
+                )}
                 title="No attendees"
               />
             </div>
