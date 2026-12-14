@@ -18,24 +18,23 @@ export function refreshSiteDocumentPages() {
   revalidateTag(SITE_DOCUMENT_CACHE_TAG, { expire: 0 });
 }
 
-async function cachedSiteDocuments(
+/**
+ * Published PDFs for a class page. Errors thrown inside a "use cache" scope fail
+ * prerendering even when a caller catches them, so a failed query (for example
+ * while a deploy builds before its Convex functions exist) returns an empty list
+ * here with a short lifetime. The tag lets the next document change rebuild pages.
+ */
+export async function publishedSiteDocuments(
   page: SiteDocumentPage
 ): Promise<PublishedSiteDocument[]> {
   "use cache";
-  cacheLife("hours");
   cacheTag(SITE_DOCUMENT_CACHE_TAG);
-  return await fetchQuery(api.siteDocuments.published, { page });
-}
-
-/**
- * Published PDFs for a class page, rendered inside a cached page. A failed query
- * is not cached; the page is tagged anyway so the next document change rebuilds it.
- */
-export async function publishedSiteDocuments(page: SiteDocumentPage) {
   try {
-    return await cachedSiteDocuments(page);
+    const documents = await fetchQuery(api.siteDocuments.published, { page });
+    cacheLife("hours");
+    return documents;
   } catch {
-    cacheTag(SITE_DOCUMENT_CACHE_TAG);
+    cacheLife("minutes");
     return [];
   }
 }
