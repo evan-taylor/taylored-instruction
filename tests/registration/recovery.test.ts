@@ -557,6 +557,112 @@ describe("finish-your-registration email", () => {
   });
 });
 
+describe("finish-your-registration email review fixes", () => {
+  it("does not count staff-released unpaid access as paid", async () => {
+    const f = await fixture();
+    await enter(f);
+    await sweep(f);
+    const order = await reserve(f, f.other);
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(order.orderId, { status: "unpaid" });
+      const seats = await ctx.db
+        .query("registrationSeats")
+        .withIndex("by_orderId", (q) => q.eq("orderId", order.orderId))
+        .collect();
+      await Promise.all(
+        seats.map((seat) =>
+          ctx.db.patch(seat._id, { state: "active", settledAt: Date.now() })
+        )
+      );
+    });
+    const before = await f.admin.query(api.registrationRecovery.overview, {});
+    expect(before).toMatchObject({ sent: 1, converted: 0 });
+    await pay(f, order.orderId);
+    const after = await f.admin.query(api.registrationRecovery.overview, {});
+    expect(after).toMatchObject({ sent: 1, converted: 1 });
+  });
+
+  it("finds a paid registration behind many newer records", async () => {
+    const f = await fixture();
+    await enter(f);
+    await pay(f, (await reserve(f, f.other)).orderId);
+    await f.t.run(async (ctx) => {
+      const course = await ctx.db.insert("registrationCourses", {
+        slug: "first-aid",
+        title: "First Aid",
+        description: "Test",
+        delivery: "scheduled",
+        publication: "published",
+        settings: {
+          tuition: 5000,
+          materials: [],
+          questions: [],
+          outcomes: [],
+          emails: [],
+          cutoffMinutes: 0,
+        },
+        enrollmentOpen: true,
+        revision: 1,
+      });
+      const [paid] = await ctx.db
+        .query("registrationOrders")
+        .withIndex("by_purchaser", (q) => q.eq("purchaser", BUYER))
+        .collect();
+      if (!paid) {
+        throw new Error("Expected a paid order");
+      }
+      const [seat] = await ctx.db
+        .query("registrationSeats")
+        .withIndex("by_orderId", (q) => q.eq("orderId", paid._id))
+        .collect();
+      if (!seat) {
+        throw new Error("Expected a seat");
+      }
+      const { _id: _o, _creationTime: _oc, ...orderFields } = paid;
+      const { _id: _s, _creationTime: _sc, ...seatFields } = seat;
+      await Promise.all(
+        Array.from({ length: 60 }, async () => {
+          const orderId = await ctx.db.insert("registrationOrders", {
+            ...orderFields,
+            requestKey: crypto.randomUUID(),
+            courseId: course,
+            sessionId: undefined,
+          });
+          await ctx.db.insert("registrationSeats", {
+            ...seatFields,
+            orderId,
+            courseId: course,
+            sessionId: undefined,
+          });
+        })
+      );
+    });
+    await sweep(f);
+    expect((await reasonFor(f))?.reason).toBe("registered");
+  });
+
+  it("frees the address when delivery finally fails", async () => {
+    const f = await fixture();
+    await enter(f);
+    await sweep(f);
+    const [job] = await jobs(f);
+    const id = job?._id as Id<"registrationJobs">;
+    await f.t.run((ctx) => ctx.db.patch(id, { attempts: 4 }));
+    await f.t.mutation(internal.registrationMail.claim, { id });
+    await f.t.mutation(internal.registrationMail.result, {
+      id,
+      success: false,
+      error: "Rejected",
+    });
+    const [row] = await rows(f);
+    expect(row).toMatchObject({ state: "skipped", reason: "delivery failed" });
+    expect(row?.sentAt).toBeUndefined();
+    await enter(f, f.other);
+    await sweep(f);
+    expect((await reasonFor(f, f.other))?.state).toBe("sent");
+  });
+});
+
 describe("finish-your-registration email copy", () => {
   const mail = {
     firstName: "Sam",

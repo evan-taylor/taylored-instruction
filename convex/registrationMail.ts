@@ -909,6 +909,25 @@ export const claim = internalMutation({
     };
   },
 });
+/** A follow-up the provider never accepted is not a send: it stops counting and blocks nothing. */
+async function recoveryUndelivered(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">
+) {
+  const [kind, reference] = job.key.split(":");
+  const id =
+    kind === "recovery"
+      ? ctx.db.normalizeId("registrationRecoveries", reference ?? "")
+      : null;
+  if (id) {
+    await ctx.db.patch(id, {
+      state: "skipped",
+      reason: "delivery failed",
+      sentAt: undefined,
+    });
+  }
+}
+
 export const result = internalMutation({
   args: {
     id: v.id("registrationJobs"),
@@ -925,6 +944,9 @@ export const result = internalMutation({
       return null;
     }
     const failureState = job.attempts >= 5 ? "failed" : "pending";
+    if (!args.success && failureState === "failed") {
+      await recoveryUndelivered(ctx, job);
+    }
     await ctx.db.patch(job._id, {
       state: args.success ? "sent" : failureState,
       due: Date.now() + 60_000 * 2 ** job.attempts,

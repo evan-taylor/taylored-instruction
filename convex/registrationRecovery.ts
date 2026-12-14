@@ -28,47 +28,85 @@ export async function recoverySettings(ctx: QueryCtx) {
   };
 }
 
+/** This address's seats in the course, however many other seats it has. */
+function courseSeats(
+  ctx: QueryCtx,
+  address: string,
+  courseId: Id<"registrationCourses">
+) {
+  return ctx.db
+    .query("registrationSeats")
+    .withIndex("by_email", (q) => q.eq("email", address))
+    .filter((q) => q.eq(q.field("courseId"), courseId))
+    .take(BATCH);
+}
+
+/** Orders this address bought for the course, however many others it has. */
+function courseOrders(
+  ctx: QueryCtx,
+  address: string,
+  courseId: Id<"registrationCourses">
+) {
+  return ctx.db
+    .query("registrationOrders")
+    .withIndex("by_purchaser", (q) => q.eq("purchaser", address))
+    .filter((q) => q.eq(q.field("courseId"), courseId))
+    .take(BATCH);
+}
+
 /**
  * Whether this address has a registration in any session of the course:
- * an active or held seat, a seat that was ever paid, or an order it bought
- * that is paid or still waiting on payment. With `paidSince`, only payments
- * made at or after that time count.
+ * an active or held seat, a seat that was ever activated (paid, or released
+ * by staff before payment), or an order it bought that is paid or still
+ * waiting on payment.
  */
 export async function registeredForCourse(
   ctx: QueryCtx,
   address: string,
-  courseId: Id<"registrationCourses">,
-  paidSince?: number
+  courseId: Id<"registrationCourses">
 ) {
-  const paid = (settledAt: number | undefined) =>
-    settledAt !== undefined && settledAt >= (paidSince ?? 0);
-  const seats = await ctx.db
-    .query("registrationSeats")
-    .withIndex("by_email", (q) => q.eq("email", address))
-    .order("desc")
-    .take(BATCH);
-  const seatCounts = seats.some(
-    (seat) =>
-      seat.courseId === courseId &&
-      (paid(seat.settledAt) ||
-        (paidSince === undefined &&
-          (seat.state === "active" || seat.state === "held")))
-  );
-  if (seatCounts) {
+  const seats = await courseSeats(ctx, address, courseId);
+  if (
+    seats.some(
+      (seat) =>
+        seat.settledAt !== undefined ||
+        seat.state === "active" ||
+        seat.state === "held"
+    )
+  ) {
     return true;
   }
-  const orders = await ctx.db
-    .query("registrationOrders")
-    .withIndex("by_purchaser", (q) => q.eq("purchaser", address))
-    .order("desc")
-    .take(BATCH);
+  const orders = await courseOrders(ctx, address, courseId);
   return orders.some(
     (order) =>
-      order.courseId === courseId &&
-      (paid(order.settledAt) ||
-        (paidSince === undefined &&
-          (order.status === "hold" || order.status === "unpaid")))
+      order.settledAt !== undefined ||
+      order.status === "hold" ||
+      order.status === "unpaid"
   );
+}
+
+/**
+ * Whether money arrived for this address's place in the course at or after
+ * `since`: an order it bought, or the order behind one of its seats, was
+ * paid then. Staff releasing access before payment does not count.
+ */
+async function paidForCourseSince(
+  ctx: QueryCtx,
+  address: string,
+  courseId: Id<"registrationCourses">,
+  since: number
+) {
+  const paid = (order: Doc<"registrationOrders"> | null) =>
+    order?.settledAt !== undefined && order.settledAt >= since;
+  const orders = await courseOrders(ctx, address, courseId);
+  if (orders.some(paid)) {
+    return true;
+  }
+  const seats = await courseSeats(ctx, address, courseId);
+  const seatOrders = await Promise.all(
+    [...new Set(seats.map((seat) => seat.orderId))].map((id) => ctx.db.get(id))
+  );
+  return seatOrders.some(paid);
 }
 
 async function offering(ctx: QueryCtx, sessionId: Id<"registrationSessions">) {
@@ -310,7 +348,7 @@ export const overview = query({
       .take(STATS_LIMIT);
     const converted = await Promise.all(
       sent.map((row) =>
-        registeredForCourse(ctx, row.email, row.courseId, row.sentAt ?? 0)
+        paidForCourseSince(ctx, row.email, row.courseId, row.sentAt ?? 0)
       )
     );
     return {
