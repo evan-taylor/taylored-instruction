@@ -18,16 +18,24 @@ export function refreshSiteDocumentPages() {
   revalidateTag(SITE_DOCUMENT_CACHE_TAG, { expire: 0 });
 }
 
-/** Published PDFs for a class page; empty when the backend is unreachable. */
-export async function publishedSiteDocuments(
+async function cachedSiteDocuments(
   page: SiteDocumentPage
 ): Promise<PublishedSiteDocument[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(SITE_DOCUMENT_CACHE_TAG);
+  return await fetchQuery(api.siteDocuments.published, { page });
+}
+
+/**
+ * Published PDFs for a class page, rendered inside a cached page. A failed query
+ * is not cached; the page is tagged anyway so the next document change rebuilds it.
+ */
+export async function publishedSiteDocuments(page: SiteDocumentPage) {
   try {
-    return await fetchQuery(api.siteDocuments.published, { page });
+    return await cachedSiteDocuments(page);
   } catch {
+    cacheTag(SITE_DOCUMENT_CACHE_TAG);
     return [];
   }
 }

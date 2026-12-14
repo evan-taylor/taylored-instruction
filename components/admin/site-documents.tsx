@@ -29,6 +29,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
   formatFileSize,
+  isSiteDocumentSlug,
   SITE_DOCUMENT_MAX_BYTES,
   SITE_DOCUMENT_PAGES,
   type SiteDocumentPage,
@@ -76,6 +77,10 @@ function DocumentEditor({
   );
   const [published, setPublished] = useState(document?.published ?? true);
   const [file, setFile] = useState<File | null>(null);
+  const [uploaded, setUploaded] = useState<{
+    file: File;
+    storageId: Id<"_storage">;
+  } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
@@ -105,7 +110,17 @@ function DocumentEditor({
       if (!(document || file)) {
         throw new Error("Choose a PDF to upload");
       }
-      const storageId = file ? await upload(file) : undefined;
+      if (!isSiteDocumentSlug(slug.trim())) {
+        throw new Error(
+          "Slugs use lowercase letters, numbers, and single hyphens (2-80 characters)"
+        );
+      }
+      let storageId: Id<"_storage"> | undefined;
+      if (file) {
+        storageId =
+          uploaded?.file === file ? uploaded.storageId : await upload(file);
+        setUploaded({ file, storageId });
+      }
       setBusy("Saving…");
       const result = await save({
         id: document?._id,

@@ -67,6 +67,15 @@ async function uploadedPdf(ctx: MutationCtx, storageId: Id<"_storage">) {
     throw new ConvexError("Upload the file with Content-Type: application/pdf");
   }
   checkSize(file.size);
+  const user = await ctx.db
+    .query("siteDocuments")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first();
+  if (user) {
+    throw new ConvexError(
+      `That upload already belongs to /docs/${user.slug}.pdf. Upload the file again for another document.`
+    );
+  }
   const version =
     file.sha256.replace(NON_ALPHANUMERIC, "").slice(0, 12) ||
     storageId.slice(-12);

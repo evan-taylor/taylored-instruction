@@ -41,7 +41,9 @@ async function serve(request: Request, context: RouteContext, head: boolean) {
   if (request.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers });
   }
-  const range = request.headers.get("range");
+  const ifRange = request.headers.get("if-range");
+  const range =
+    ifRange && ifRange !== etag ? null : request.headers.get("range");
   const upstream = await fetch(document.url, {
     method: head ? "HEAD" : "GET",
     headers: range ? { Range: range } : undefined,

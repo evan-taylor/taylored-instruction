@@ -193,6 +193,15 @@ describe("site documents backend", () => {
     ).rejects.toThrow("already uses /docs/one.pdf");
 
     await expect(
+      admin.mutation(api.siteDocuments.save, {
+        slug: "three",
+        title: "Three",
+        page: "bls",
+        storageId: file,
+      })
+    ).rejects.toThrow("already belongs to /docs/one.pdf");
+
+    await expect(
       instructor.mutation(api.siteDocuments.uploadUrl, {})
     ).rejects.toThrow("Forbidden");
     await expect(instructor.query(api.siteDocuments.list, {})).rejects.toThrow(
@@ -272,6 +281,15 @@ describe("/docs/<slug>.pdf", () => {
       Range: "bytes=1-3",
     });
 
+    const resumed = await GET(
+      new Request("https://site.test/docs/lgi-candidate-workbook.pdf", {
+        headers: { range: "bytes=1-3", "if-range": '"older"' },
+      }),
+      context("lgi-candidate-workbook.pdf")
+    );
+    expect(resumed.status).toBe(206);
+    expect(upstream.mock.calls[1]?.[1]?.headers).toBeUndefined();
+
     const cached = await GET(
       new Request("https://site.test/docs/lgi-candidate-workbook.pdf", {
         headers: { "if-none-match": '"abc123"' },
@@ -279,7 +297,7 @@ describe("/docs/<slug>.pdf", () => {
       context("lgi-candidate-workbook.pdf")
     );
     expect(cached.status).toBe(304);
-    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstream).toHaveBeenCalledTimes(2);
 
     const head = await HEAD(
       new Request("https://site.test/docs/lgi-candidate-workbook.pdf"),

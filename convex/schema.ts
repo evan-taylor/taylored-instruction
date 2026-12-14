@@ -190,7 +190,8 @@ const siteDocuments = defineTable({
   updatedBy: v.id("users"),
 })
   .index("by_slug", ["slug"])
-  .index("by_page", ["page", "position"]);
+  .index("by_page", ["page", "position"])
+  .index("by_storage", ["storageId"]);
 
 const schema = defineSchema({
   ...authTables,
