@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { type FunctionReference, getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -228,4 +229,28 @@ it("leaves the form alone without a coupon in the link", () => {
   open("?utm_source=email");
   expect(couponInput().value).toBe("");
   expect(checked).toEqual([]);
+});
+
+it("registers at the regular price when a linked coupon expires before submit", async () => {
+  reserve.mockRejectedValueOnce(
+    new ConvexError("Coupon is not valid for this course")
+  );
+  open("?coupon=save25");
+  await submit();
+  expect(reserve).toHaveBeenCalledTimes(2);
+  expect(reserve.mock.calls[0]?.[0]).toMatchObject({ coupon: "SAVE25" });
+  expect(reserve.mock.calls[1]?.[0]).toMatchObject({ coupon: undefined });
+});
+
+it("keeps the error for a typed coupon that checkout rejects", async () => {
+  reserve.mockRejectedValueOnce(
+    new ConvexError("Coupon is not valid for this course")
+  );
+  open("");
+  type(couponInput(), "save25");
+  await submit();
+  expect(reserve).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain(
+    "Coupon is not valid for this course"
+  );
 });

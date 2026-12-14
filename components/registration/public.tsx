@@ -666,6 +666,8 @@ function shortage({ left, over }: { left: number; over: number }) {
   return `Only ${pluralize(left, "seat")} left. Remove ${pluralize(over, "attendee")} to continue.`;
 }
 
+const COUPON_REJECTED = /recognize this code|Coupon is not valid/u;
+
 function useRegistrationForm(
   offering: Offering,
   sessionId: Id<"registrationSessions"> | undefined
@@ -796,21 +798,34 @@ function useRegistrationForm(
       const invitation =
         new URLSearchParams(window.location.hash.slice(1)).get("invitation") ??
         undefined;
-      const result = await reserve({
-        analytics: registrationAnalyticsContext(),
-        courseId: offering.courseId,
-        sessionId,
-        purchaser,
-        purchaserName: name,
-        purchaserPhone: phone || undefined,
-        attendees: attendees.map(({ key: _key, ...a }) => ({
-          ...a,
-          phone: a.phone || undefined,
-        })),
-        coupon: linkedAndInvalid ? undefined : coupon || undefined,
-        requestKey,
-        invitation,
-        cancellationPolicy: policyAgreement(agreed),
+      const reserveWith = (code: string | undefined) =>
+        reserve({
+          analytics: registrationAnalyticsContext(),
+          courseId: offering.courseId,
+          sessionId,
+          purchaser,
+          purchaserName: name,
+          purchaserPhone: phone || undefined,
+          attendees: attendees.map(({ key: _key, ...a }) => ({
+            ...a,
+            phone: a.phone || undefined,
+          })),
+          coupon: code,
+          requestKey,
+          invitation,
+          cancellationPolicy: policyAgreement(agreed),
+        });
+      const sent = linkedAndInvalid ? undefined : coupon || undefined;
+      const result = await reserveWith(sent).catch((e: unknown) => {
+        // A linked coupon can expire or run out after the preview; it never blocks checkout.
+        if (
+          sent &&
+          typedCoupon === linkedCoupon &&
+          COUPON_REJECTED.test(errorText(e, ""))
+        ) {
+          return reserveWith(undefined);
+        }
+        throw e;
       });
       trackRegistration("registration_reservation_succeeded", {
         order_id: result.orderId,

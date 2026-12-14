@@ -26,11 +26,11 @@ describe("coupon link parsing", () => {
     expect(couponFromSearch("?coupon=%20&code=team5")).toBe("TEAM5");
   });
 
-  it("ignores missing, blank, and oversized codes", () => {
+  it("ignores missing and blank codes but keeps long ones", () => {
     expect(couponFromSearch("")).toBe("");
     expect(couponFromSearch("?utm_source=email")).toBe("");
     expect(couponFromSearch("?coupon=")).toBe("");
-    expect(couponFromSearch(`?coupon=${"A".repeat(65)}`)).toBe("");
+    expect(couponFromSearch(`?coupon=${"a".repeat(80)}`)).toBe("A".repeat(80));
   });
 
   it("builds links that keep other parameters and the invitation fragment", () => {

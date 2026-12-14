@@ -1,6 +1,5 @@
 /** Query keys a coupon link may carry; `coupon` wins when both are present. */
 const COUPON_PARAMS = ["coupon", "code"] as const;
-export const MAX_COUPON_LENGTH = 64;
 
 /** Coupon codes are stored uppercase, so links and typing compare the same way. */
 export function normalizeCouponCode(value: string) {
@@ -12,7 +11,7 @@ export function couponFromSearch(search: string) {
   const params = new URLSearchParams(search);
   for (const key of COUPON_PARAMS) {
     const code = normalizeCouponCode(params.get(key) ?? "");
-    if (code && code.length <= MAX_COUPON_LENGTH) {
+    if (code) {
       return code;
     }
   }

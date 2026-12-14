@@ -11,10 +11,7 @@ import {
 } from "../shared/registration/analytics-validator";
 import { billingCodeProblem } from "../shared/registration/billing";
 import { matchesCourse } from "../shared/registration/catalog";
-import {
-  MAX_COUPON_LENGTH,
-  normalizeCouponCode,
-} from "../shared/registration/coupon-link";
+import { normalizeCouponCode } from "../shared/registration/coupon-link";
 import type { Quote, Settings } from "../shared/registration/domain";
 import {
   ADMIN_MAX_SEATS,
@@ -1124,7 +1121,7 @@ export const couponPreview = query({
   ),
   handler: async (ctx, args) => {
     const code = normalizeCouponCode(args.code);
-    if (!code || code.length > MAX_COUPON_LENGTH) {
+    if (!code) {
       return { kind: "invalid" as const, code, message: UNKNOWN_CODE };
     }
     if (await coveringCode(ctx, code, false)) {
