@@ -2,7 +2,10 @@ import Link from "next/link";
 import ClassPageLayout, {
   ClassPageSection,
 } from "@/components/ClassPageLayout";
-import { ClassesNearYou } from "@/components/locations/ClassesNearYou";
+import {
+  ClassesNearYou,
+  HomeCityCallout,
+} from "@/components/locations/ClassesNearYou";
 import {
   CERTIFICATION_FACTS,
   ComparisonTable,
@@ -44,6 +47,11 @@ export default function FirstAidCprAedPageContent() {
           },
           ...CERTIFICATION_FACTS,
         ]}
+      />
+
+      <HomeCityCallout
+        after="compares this course with AHA Heartsaver, AHA BLS and Red Cross BLS, and lists the next local dates for each."
+        before="Choosing between CPR courses in Clark County? Our page on"
       />
 
       <ClassPageSection title="Course purpose">

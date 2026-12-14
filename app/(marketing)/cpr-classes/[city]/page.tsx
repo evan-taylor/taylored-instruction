@@ -2,7 +2,9 @@ import { fetchQuery } from "convex/nextjs";
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import { notFound } from "next/navigation";
-import CityLandingPage from "@/components/locations/CityLandingPage";
+import CityLandingPage, {
+  splitByFocus,
+} from "@/components/locations/CityLandingPage";
 import { api } from "@/convex/_generated/api";
 import { COURSE_CATALOG } from "@/lib/course-catalog";
 import {
@@ -23,13 +25,13 @@ type CityPageProps = {
 const matches = Object.values(COURSE_CATALOG);
 
 /** Every public class on the marketing catalog, or null when the backend is away. */
-async function upcomingSessions() {
+async function upcomingClasses() {
   try {
     const data = await fetchQuery(api.registration.upcomingClasses, {
       slugs: [...new Set(matches.flatMap((match) => match.slugs))],
       keywords: [...new Set(matches.flatMap((match) => match.keywords))],
     });
-    return data.sessions;
+    return data;
   } catch {
     return null;
   }
@@ -78,10 +80,15 @@ export default async function CityPage(props: CityPageProps) {
     notFound();
   }
 
-  const sessions = await upcomingSessions();
+  const data = await upcomingClasses();
+  const sessions = data?.sessions ?? null;
+  const courses = data?.courses ?? [];
   const local = sessions ? sessionsIn(location, sessions) : [];
+  const hasLocal = location.focusCourses
+    ? splitByFocus(location, courses, local).focus.length > 0
+    : local.length > 0;
   const nearby =
-    sessions && local.length === 0
+    sessions && !hasLocal
       ? LOCATIONS.filter((other) => location.nearby.includes(other.slug))
           .flatMap((other) => sessionsIn(other, sessions))
           .sort((a, b) => a.firstStart - b.firstStart)
@@ -94,6 +101,7 @@ export default async function CityPage(props: CityPageProps) {
         type="application/ld+json"
       />
       <CityLandingPage
+        courses={courses}
         location={location}
         nearby={nearby}
         others={LOCATIONS.filter((other) => other.slug !== location.slug)}

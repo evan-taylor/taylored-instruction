@@ -159,3 +159,78 @@ export const COURSE_FORMATS: Comparison = {
     label: "Online vs in-person CPR certification: which is accepted?",
   },
 };
+
+export const CPR_OPTIONS: Comparison = {
+  title: "Every CPR option compared",
+  intro:
+    "All four courses end in a nationally recognized card that is valid for two years, and every class here includes a hands-on skills check. The right one depends on your job and on whether your employer names AHA or Red Cross.",
+  columns: [
+    { key: "heartsaver", label: "AHA Heartsaver First Aid CPR AED" },
+    { key: "ahaBls", label: "AHA BLS Provider" },
+    { key: "redCross", label: "Red Cross First Aid/CPR/AED" },
+    { key: "redCrossBls", label: "Red Cross BLS" },
+  ],
+  rows: [
+    {
+      label: "Built for",
+      values: {
+        heartsaver:
+          "Workplaces, teachers, coaches, child care staff and the public",
+        ahaBls:
+          "Nurses, CNAs, medical and dental staff, EMTs and clinical students",
+        redCross:
+          "Workplaces, schools, child care programs, coaches and the public",
+        redCrossBls:
+          "Healthcare providers whose employer accepts a Red Cross card",
+      },
+    },
+    {
+      label: "Covers",
+      values: {
+        heartsaver:
+          "CPR and AED use, choking, and first aid for bleeding, burns and sudden illness",
+        ahaBls:
+          "High-quality CPR for all ages, AED, bag-mask breaths, team resuscitation, choking",
+        redCross:
+          "Adult and pediatric CPR and AED, choking, and first aid for injuries and sudden illness",
+        redCrossBls:
+          "CPR for all ages, AED, bag-valve-mask breaths, team resuscitation, opioid overdose response",
+      },
+    },
+    {
+      label: "Formats",
+      values: {
+        heartsaver:
+          "In-person, or blended (online part plus an in-person skills session)",
+        ahaBls:
+          "In-person, or HeartCode BLS (online part plus an in-person skills session)",
+        redCross:
+          "In-person, or blended (online part plus an in-person skills session)",
+        redCrossBls: "Blended (online part plus an in-person skills session)",
+      },
+    },
+    {
+      label: "Card",
+      values: {
+        heartsaver: "AHA eCard, same day, valid 2 years",
+        ahaBls: "AHA BLS Provider eCard, same day, valid 2 years",
+        redCross: "Red Cross digital certificate, same day, valid 2 years",
+        redCrossBls: "Red Cross digital certificate, same day, valid 2 years",
+      },
+    },
+    {
+      label: "Pick it when",
+      values: {
+        heartsaver: "Your employer or licensor asks for an AHA card",
+        ahaBls: "Your hospital, clinic or school asks for BLS, as most do",
+        redCross: "Your employer names Red Cross, or doesn't name either",
+        redCrossBls:
+          "You need BLS and your employer accepts Red Cross certification",
+      },
+    },
+  ],
+  readMore: {
+    href: "/blog/red-cross-vs-aha-certification",
+    label: "Red Cross vs AHA CPR: which do hospitals accept?",
+  },
+};

@@ -1,6 +1,9 @@
 "use client";
+import {
+  IconEmail1,
+  IconUserDuo,
+} from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import { Mail, Users } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { errorText } from "@/components/registration/errors";
 import {
@@ -296,7 +299,7 @@ export function ClassInterestPanel() {
         emptyState={
           <EmptyState
             description="When someone asks for a course that has no dates, they show up here with their contact details."
-            icon={<Users aria-hidden="true" className="h-8 w-8" />}
+            icon={<IconUserDuo aria-hidden="true" className="h-8 w-8" />}
             title="No class requests"
           />
         }
@@ -445,7 +448,7 @@ export function ClassInterestPrompt({
             Not now
           </Button>
           <Button disabled={busy} onClick={send} size="sm" type="button">
-            <Mail aria-hidden="true" className="h-4 w-4" />
+            <IconEmail1 aria-hidden="true" className="h-4 w-4" />
             {busy
               ? "Sending…"
               : `Email ${pluralize(prompt.count, "person", "people")}`}
@@ -486,7 +489,7 @@ export function ClassInterestDialog({
               Not now
             </Button>
             <Button disabled={busy} onClick={send} size="sm" type="button">
-              <Mail aria-hidden="true" className="h-4 w-4" />
+              <IconEmail1 aria-hidden="true" className="h-4 w-4" />
               {busy
                 ? "Sending…"
                 : `Email ${pluralize(prompt?.count ?? 0, "person", "people")}`}

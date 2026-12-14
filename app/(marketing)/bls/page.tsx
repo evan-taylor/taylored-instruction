@@ -12,10 +12,9 @@ import {
   getWebPageSchema,
 } from "@/lib/structuredData";
 
-const pageTitle =
-  "AHA BLS Certification in Vancouver WA | Taylored Instruction";
+const pageTitle = "AHA BLS Classes for Healthcare Providers, Vancouver WA";
 const pageDescription =
-  "American Heart Association BLS certification for healthcare professionals in Vancouver WA and San Luis Obispo CA, with in-person and blended options.";
+  "American Heart Association BLS Provider certification for nurses, dental teams, EMTs and clinical students, in person or as HeartCode BLS.";
 
 export const metadata = buildPageMetadata({
   title: pageTitle,

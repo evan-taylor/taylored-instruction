@@ -12,18 +12,18 @@ import {
   getWebPageSchema,
 } from "@/lib/structuredData";
 
-const pageTitle = "First Aid/CPR/AED Certification | Vancouver WA";
+const pageTitle = "Red Cross First Aid/CPR/AED Certification Course";
 const pageDescription =
-  "American Red Cross First Aid, CPR, and AED certification classes in Vancouver WA, Clark County, and San Luis Obispo CA with blended and in-person options.";
+  "American Red Cross adult and pediatric First Aid, CPR and AED certification, blended or in-person, with a same-day digital certificate valid for 2 years.";
 
 export const metadata = buildPageMetadata({
   title: pageTitle,
   description: pageDescription,
   path: "/first-aid-cpr-aed",
   keywords: [
-    "first aid CPR AED classes Vancouver WA",
-    "Red Cross CPR certification Clark County",
+    "Red Cross First Aid/CPR/AED certification",
     "adult and pediatric CPR AED class",
+    "Red Cross CPR certification Clark County",
     "workplace first aid training on-site",
     "blended learning CPR first aid classes",
     "first aid certification San Luis Obispo CA",
