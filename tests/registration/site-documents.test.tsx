@@ -11,18 +11,17 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import schema from "../../convex/schema";
 import { createMcpServer } from "../../lib/mcp/server";
+import { publishedSiteDocuments } from "../../lib/site-documents";
 import { ADMIN_EMAILS } from "../../shared/adminEmails";
 
-const { fetchQuery, revalidateTag } = vi.hoisted(() => ({
+const { cacheLife, cacheTag, fetchQuery, revalidateTag } = vi.hoisted(() => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
   fetchQuery: vi.fn(),
   revalidateTag: vi.fn(),
 }));
 vi.mock("convex/nextjs", () => ({ fetchQuery }));
-vi.mock("next/cache", () => ({
-  cacheLife: vi.fn(),
-  cacheTag: vi.fn(),
-  revalidateTag,
-}));
+vi.mock("next/cache", () => ({ cacheLife, cacheTag, revalidateTag }));
 
 const modules = import.meta.glob("../../convex/**/*.ts");
 
@@ -30,6 +29,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   fetchQuery.mockReset();
   revalidateTag.mockReset();
+  cacheLife.mockReset();
+  cacheTag.mockReset();
 });
 
 function pdf(text: string) {
@@ -328,6 +329,20 @@ describe("/docs/<slug>.pdf", () => {
 });
 
 describe("course page document buttons", () => {
+  it("falls back without failing the prerender when the query is missing", async () => {
+    fetchQuery.mockRejectedValue(new Error("Server Error"));
+    await expect(publishedSiteDocuments("lifeguarding")).resolves.toEqual([]);
+    expect(cacheLife).toHaveBeenCalledWith("minutes");
+    expect(cacheTag).toHaveBeenCalledWith("site-documents");
+
+    const documents = [{ slug: "a", title: "A", size: 1, version: "v" }];
+    fetchQuery.mockResolvedValue(documents);
+    await expect(publishedSiteDocuments("lifeguarding")).resolves.toEqual(
+      documents
+    );
+    expect(cacheLife).toHaveBeenLastCalledWith("hours");
+  });
+
   it("links each published PDF in a new tab with its size", () => {
     const html = renderToStaticMarkup(
       <CourseDocumentLinks
