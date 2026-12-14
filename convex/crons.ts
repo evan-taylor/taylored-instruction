@@ -13,6 +13,12 @@ crons.interval(
   internal.registrationMail.kickDelivery
 );
 crons.interval(
+  "Send finish-your-registration emails",
+  { minutes: 15 },
+  internal.registrationRecovery.sweep,
+  {}
+);
+crons.interval(
   "Reconcile registration refunds",
   { minutes: 5 },
   internal.registrationPayments.kickRefundReconciliation

@@ -65,6 +65,7 @@ import {
   policyAgreement,
   recordReservationAgreement,
 } from "./registrationPolicy";
+import { noteCheckoutStart } from "./registrationRecovery";
 import schema from "./schema";
 
 /** A course material as shown to the public: the attachment plus the catalog blurb. */
@@ -805,6 +806,12 @@ export const reserve = mutation({
       id,
       reservationDetail(args.admin)
     );
+    await noteCheckoutStart(ctx, {
+      staffBooking: Boolean(actor),
+      sessionId: session?._id,
+      address: purchaser,
+      name: args.purchaserName,
+    });
     return {
       orderId: id,
       total,

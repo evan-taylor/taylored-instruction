@@ -19,6 +19,7 @@ import {
   materialJobEntitlementId,
 } from "./registrationHelpers";
 import { citedAcknowledgement, policyEmailNotice } from "./registrationPolicy";
+import { recoverySkipReason } from "./registrationRecovery";
 import { registered } from "./registrationWaitlist";
 import { certificateAgency } from "./studentCertificateSchema";
 import { reminderBlocked } from "./studentCertificates";
@@ -617,6 +618,51 @@ async function waitlistMail(
   };
 }
 
+export const recoveryMailValidator = v.object({
+  firstName: v.string(),
+  email: v.string(),
+  course: v.string(),
+  schedule: v.string(),
+  registerPath: v.string(),
+  when: v.string(),
+  unsubscribeToken: v.string(),
+});
+
+/**
+ * A finish-your-registration email's content: undefined for other jobs, null
+ * when it must not go out after all (the rules are checked again here, and
+ * the row records why).
+ */
+async function recoveryMail(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">,
+  session: Doc<"registrationSessions"> | null
+) {
+  const [kind, reference] = job.key.split(":");
+  if (kind !== "recovery") {
+    return;
+  }
+  const id = ctx.db.normalizeId("registrationRecoveries", reference ?? "");
+  const row = id ? await ctx.db.get(id) : null;
+  if (!(row && session)) {
+    return null;
+  }
+  const reason = await recoverySkipReason(ctx, row, Date.now(), true);
+  if (reason) {
+    await ctx.db.patch(row._id, { state: "skipped", reason });
+    return null;
+  }
+  return {
+    firstName: row.firstName ?? "",
+    email: row.email,
+    course: session.title,
+    schedule: publicSchedule(session),
+    registerPath: `/s/${session.code}`,
+    when: sessionWhen(session),
+    unsubscribeToken: await preferenceToken(ctx, row.email),
+  };
+}
+
 async function paymentStillOpen(
   ctx: MutationCtx,
   job: Doc<"registrationJobs">
@@ -757,6 +803,7 @@ export const claim = internalMutation({
       afterClass: v.boolean(),
       certificate: v.optional(certificateMailValidator),
       waitlist: v.optional(waitlistMailValidator),
+      recovery: v.optional(recoveryMailValidator),
       campaign: v.string(),
       analytics: v.optional(analyticsContext),
       policy: v.optional(
@@ -795,6 +842,7 @@ export const claim = internalMutation({
     );
     const { certificate, afterClass, replaced, reviewAsked } =
       await certificateRouting(ctx, job, seat, session);
+    const recovery = await recoveryMail(ctx, job, session);
     if (
       !(
         invoiceOpen &&
@@ -803,6 +851,7 @@ export const claim = internalMutation({
         certificateEligible &&
         !replaced
       ) ||
+      recovery === null ||
       (seat && seat.state !== "active" && !explicit) ||
       (session &&
         ((session.state === "canceled" && !explicit) ||
@@ -855,6 +904,7 @@ export const claim = internalMutation({
       afterClass,
       certificate,
       waitlist: await waitlistMail(ctx, job, session),
+      recovery,
       ...(await emailAnalytics(ctx, job, seat, session, certificate?.agency)),
     };
   },

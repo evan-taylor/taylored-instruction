@@ -53,6 +53,7 @@ import type * as registrationOperations from "../registrationOperations.js";
 import type * as registrationPayments from "../registrationPayments.js";
 import type * as registrationPolicy from "../registrationPolicy.js";
 import type * as registrationPortal from "../registrationPortal.js";
+import type * as registrationRecovery from "../registrationRecovery.js";
 import type * as registrationRefundAllocation from "../registrationRefundAllocation.js";
 import type * as registrationSchema from "../registrationSchema.js";
 import type * as registrationTransfers from "../registrationTransfers.js";
@@ -125,6 +126,7 @@ declare const fullApi: ApiFromModules<{
   registrationPayments: typeof registrationPayments;
   registrationPolicy: typeof registrationPolicy;
   registrationPortal: typeof registrationPortal;
+  registrationRecovery: typeof registrationRecovery;
   registrationRefundAllocation: typeof registrationRefundAllocation;
   registrationSchema: typeof registrationSchema;
   registrationTransfers: typeof registrationTransfers;

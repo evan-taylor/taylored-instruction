@@ -9,6 +9,7 @@ import TransactionalEmail, {
   REVIEW_PROMPT,
 } from "../../emails/TransactionalEmail";
 import { GOOGLE_REVIEW_URL } from "../../lib/business";
+import { attributedUrl, type EmailAttribution } from "../email-attribution";
 import { renderSubject } from "./domain";
 import { EmailBody, emailBodyText } from "./email-body";
 
@@ -26,6 +27,7 @@ type EmailContent = {
   note?: string;
   code?: string;
   policy?: PolicyNotice;
+  unsubscribe?: { url: string; reason: string };
 };
 
 const PARAGRAPHS = /\n+/u;
@@ -87,6 +89,10 @@ export function brandedEmail(content: EmailContent) {
         ...content.policy,
         url: emailUrl(content.policy.url),
       },
+      unsubscribe: content.unsubscribe && {
+        ...content.unsubscribe,
+        url: emailUrl(content.unsubscribe.url),
+      },
     })
   );
   const policyWords = content.policy && policyNoticeWords(content.policy);
@@ -113,6 +119,9 @@ export function brandedEmail(content: EmailContent) {
       : undefined,
     `Questions? Reply to this email or call ${PHONE.label}.`,
     "Taylored Instruction LLC",
+    content.unsubscribe
+      ? `${content.unsubscribe.reason} Unsubscribe from reminder and marketing emails: ${content.unsubscribe.url}`
+      : undefined,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -291,6 +300,58 @@ export function waitlistEmail(
         url: url(mail.declinePath),
       },
       details,
+    }),
+  };
+}
+
+/** A finish-your-registration email as the mailer claims it. */
+export type RecoveryMail = {
+  firstName: string;
+  email: string;
+  course: string;
+  schedule: string;
+  registerPath: string;
+  when: string;
+  unsubscribeToken: string;
+};
+
+/**
+ * The one follow-up to someone who entered their email on a class's
+ * registration form and left before paying. The link fills their email back
+ * in from the URL fragment, which never reaches the server or analytics, so
+ * the campaign tags go on before it.
+ */
+export function recoveryEmail(
+  mail: RecoveryMail,
+  subject: string,
+  origin: string,
+  attribution: EmailAttribution
+) {
+  const greeting = mail.firstName ? `Hi ${mail.firstName}` : "Hi";
+  const register = `${attributedUrl(new URL(mail.registerPath, origin).href, attribution, origin)}#email=${encodeURIComponent(mail.email)}`;
+  const unsubscribeUrl = `${origin}/unsubscribe?token=${encodeURIComponent(mail.unsubscribeToken)}`;
+  return {
+    subject,
+    unsubscribeUrl,
+    ...brandedEmail({
+      title: "Finish your registration",
+      preview: `${mail.course}. Seats are still available.`,
+      paragraphs: [
+        `${greeting}, you started registering for ${mail.course} ${mail.when} but didn’t finish.`,
+        "Seats are still available. Your seat is confirmed once you pay.",
+      ],
+      action: { label: "Finish registering", url: register },
+      details: [
+        { label: "Class", value: mail.course },
+        ...(mail.schedule
+          ? [{ label: "Dates and location", value: mail.schedule }]
+          : []),
+      ],
+      unsubscribe: {
+        url: unsubscribeUrl,
+        reason:
+          "You’re receiving this because you started registering for this class.",
+      },
     }),
   };
 }
