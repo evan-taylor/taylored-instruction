@@ -34,6 +34,7 @@ export function PhoneContact({
         {display}
       </a>
       <CopyButton
+        className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 justify-center"
         compact
         label={`Copy phone number for ${name}`}
         value={display}

@@ -1315,7 +1315,7 @@ function PhoneField({
           {...props}
           autoComplete={autoComplete}
           inputMode="tel"
-          onBlur={() => setTouched(Boolean(value.trim()))}
+          onBlur={() => setTouched(true)}
           onChange={(e) => onChange(e.target.value)}
           placeholder="(503) 555-0123"
           required
