@@ -1,6 +1,9 @@
 import type { CaptureResult } from "posthog-js";
 import { SENSITIVE_PARAM } from "./email-attribution";
 
+/** Coupon links (`?coupon=`) stay out of analytics URLs; `has_coupon` records their use. */
+const COUPON_PARAM = /^coupon$/iu;
+
 const URL_PROPERTIES = [
   "$current_url",
   "$referrer",
@@ -20,8 +23,8 @@ export function analyticsSafeUrl(value: string) {
   } catch {
     return value;
   }
-  const sensitive = [...url.searchParams.keys()].filter((key) =>
-    SENSITIVE_PARAM.test(key)
+  const sensitive = [...url.searchParams.keys()].filter(
+    (key) => SENSITIVE_PARAM.test(key) || COUPON_PARAM.test(key)
   );
   if (!(sensitive.length || url.hash.includes("="))) {
     return value;
