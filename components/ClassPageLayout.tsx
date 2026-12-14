@@ -1,10 +1,10 @@
-import {
-  IconArrowUpRight,
-  IconFileText,
-} from "@central-icons-react/round-outlined-radius-2-stroke-2";
+import { IconArrowUpRight } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import {
+  CourseDocuments,
+  type ResourceLink,
+} from "@/components/CourseDocuments";
 import { UpcomingClasses } from "@/components/registration/upcoming-classes";
 import { Button } from "@/components/ui/Button";
 import { COURSE_CATALOG, type CourseKey } from "@/lib/course-catalog";
@@ -13,11 +13,6 @@ type HeroImage = {
   alt: string;
   position?: string;
   src: string;
-};
-
-type ResourceLink = {
-  href: string;
-  label: string;
 };
 
 type SecondaryAction = {
@@ -33,6 +28,7 @@ type ClassPageLayoutProps = {
   course: CourseKey;
   courseName: string;
   image: HeroImage;
+  /** Links shown when no documents are published for this page. */
   resources?: ResourceLink[];
   secondaryActions?: SecondaryAction[];
   subtitle?: string;
@@ -152,20 +148,7 @@ export default function ClassPageLayout({
             />
           </div>
 
-          {resources.length > 0 ? (
-            <div className="mt-5 flex flex-col gap-3 border-slate-200 border-t pt-5 sm:flex-row sm:flex-wrap">
-              {resources.map((resource) => (
-                <Link
-                  className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 text-sm transition-colors hover:bg-slate-50"
-                  href={resource.href}
-                  key={resource.label}
-                >
-                  <IconFileText aria-hidden="true" className="mr-2 size-4" />
-                  {resource.label}
-                </Link>
-              ))}
-            </div>
-          ) : null}
+          <CourseDocuments fallback={resources} page={course} />
         </div>
       </section>
 

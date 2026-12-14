@@ -21,6 +21,7 @@ export default function LifeguardingInstructorPageContent() {
         alt: "Lifeguarding instructor course training",
         src: "/lifeguard-training.jpeg",
       }}
+      resources={[{ href: "/contact", label: "Request course fact sheet" }]}
       secondaryActions={[{ href: "/contact", label: "Host this course" }]}
       subtitle="Train to teach Red Cross Lifeguarding courses through blended online and in-person sessions led by an Instructor Trainer."
       title="American Red Cross Lifeguarding Instructor Course"

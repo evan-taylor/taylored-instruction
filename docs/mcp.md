@@ -65,6 +65,7 @@ Code lives in `lib/mcp`. Tools are grouped by file and carry MCP annotations
 | `tools/order-materials.ts` | order_material_selection, order_material_balances, edit_order_materials, cancel_material_balance |
 | `tools/sales.ts` | coupons, group requests, class requests (list_class_interest, class_interest_summary, update_class_interest), organizations, invoices (create/issue/record payment/void/remind), stripe_tax_codes |
 | `tools/fulfillment.ts` | materials (with PDF upload), keycode_stock, add_keycodes, missing_materials, manage_keycode, restore_keycode |
+| `tools/site-documents.ts` | list_site_documents, create_site_document_upload, finalize_site_document, update_site_document (also unpublishes), delete_site_document |
 | `tools/people.ts` | invite_instructor, list_instructor_invitations, revoke_instructor_invitation, staff_directory, list_instructor_profiles, list_users, set_instructor_approval, deactivate_user, delete_profile |
 
 Resources: `taylored://guide` (operations handbook), `taylored://dashboard`,
@@ -86,6 +87,26 @@ replace the stored array only when supplied, and `save_session` takes
 `operationKey`; pass the same key when retrying so the backend recognizes the
 retry instead of repeating it. Dates accept epoch milliseconds or ISO 8601.
 Money is integer cents.
+
+## Site documents
+
+Public PDFs (fact sheets, manuals, workbooks) live in Convex file storage, not in
+the repository, and are served at `/docs/<slug>.pdf` by `app/docs/[file]/route.ts`.
+Class pages list the published documents for their page key (the page's URL path)
+and fall back to their request links when none are published. Staff manage them in
+**Admin → Site documents**.
+
+Large files never pass through MCP. Upload in three steps:
+
+1. `create_site_document_upload` returns a Convex upload URL that expires in about an hour.
+2. `curl -sS -X POST -H 'Content-Type: application/pdf' --data-binary @file.pdf '<uploadUrl>'`
+   returns `{"storageId": "…"}`.
+3. `finalize_site_document {slug, title, page, storageId}` publishes it. Reusing a
+   slug replaces the file and keeps the link; the old blob is deleted.
+
+Page links carry `?v=<version>` and are cached for a year; the version changes when
+the file is replaced. Unversioned links are cached for five minutes. Pages refresh on
+their next visit after a change.
 
 ## Validation
 

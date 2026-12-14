@@ -68,6 +68,7 @@ import type * as shopLegacy from "../shopLegacy.js";
 import type * as shopReports from "../shopReports.js";
 import type * as shopSchema from "../shopSchema.js";
 import type * as shopStaffOrders from "../shopStaffOrders.js";
+import type * as siteDocuments from "../siteDocuments.js";
 import type * as studentCertificateFiles from "../studentCertificateFiles.js";
 import type * as studentCertificateSchema from "../studentCertificateSchema.js";
 import type * as studentCertificates from "../studentCertificates.js";
@@ -139,6 +140,7 @@ declare const fullApi: ApiFromModules<{
   shopReports: typeof shopReports;
   shopSchema: typeof shopSchema;
   shopStaffOrders: typeof shopStaffOrders;
+  siteDocuments: typeof siteDocuments;
   studentCertificateFiles: typeof studentCertificateFiles;
   studentCertificateSchema: typeof studentCertificateSchema;
   studentCertificates: typeof studentCertificates;
