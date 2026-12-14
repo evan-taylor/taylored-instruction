@@ -10,7 +10,7 @@ export const AHA_COURSE_LINKS: SiteLink[] = [
 ];
 
 export const RED_CROSS_COURSE_LINKS: SiteLink[] = [
-  { label: "Basic Life Support (BLS)", href: "/basic-life-support" },
+  { label: "Basic Life Support (BLS)", href: "/bls#red-cross-bls" },
   {
     label: "Adult and Pediatric First Aid/CPR/AED",
     href: "/first-aid-cpr-aed",

@@ -27,6 +27,7 @@ type CourseSchema = {
     name: string;
     url: string;
   };
+  url?: string;
   courseCode?: string;
   educationalCredentialAwarded?: string;
   hasCourseInstance?: {
@@ -432,6 +433,7 @@ export const getRedCrossBLSCourseSchema = (): CourseSchema => ({
     name: "Taylored Instruction",
     url: BASE_URL,
   },
+  url: `${BASE_URL}/bls#red-cross-bls`,
   courseCode: "ARC-BLS",
   educationalCredentialAwarded: "Red Cross Basic Life Support Certification",
   hasCourseInstance: {

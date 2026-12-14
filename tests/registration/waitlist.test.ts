@@ -524,8 +524,16 @@ describe("waitlist funnel analytics", () => {
         requestKey: crypto.randomUUID(),
         purchaser: email,
         purchaserName: "Buyer",
+        purchaserPhone: "503-555-0123",
         attendees: [
-          { name: "Buyer", email, selected: [], waived: [], answers: [] },
+          {
+            name: "Buyer",
+            email,
+            selected: [],
+            waived: [],
+            answers: [],
+            phone: "503-555-0123",
+          },
         ],
         cancellationPolicy: agreement,
         ...extra,

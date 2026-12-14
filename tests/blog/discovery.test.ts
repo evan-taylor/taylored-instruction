@@ -141,7 +141,7 @@ describe("llms.txt", () => {
       ?.split("\n\n")[0]
       ?.split("\n");
     expect(courses).toContain(
-      "- [AHA BLS Certification](https://tayloredinstruction.com/bls): American Heart Association BLS certification for healthcare professionals, with in-person and blended options."
+      "- [BLS Certification (AHA BLS Provider and Red Cross BLS)](https://tayloredinstruction.com/bls): American Heart Association BLS Provider certification for healthcare professionals, in person or as HeartCode BLS, plus American Red Cross Basic Life Support (blended) on the same page."
     );
     expect(courses).toContain(
       "- [BLS Provider](https://tayloredinstruction.com/courses/bls-provider): Hands-on BLS skills."

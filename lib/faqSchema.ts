@@ -62,16 +62,16 @@ export const getFAQSchema = (faqs: FAQItem[]): FaqSchema => ({
 const SERVICE_AREA =
   "We teach in Vancouver, WA and serve Camas, Portland, San Luis Obispo and the surrounding areas. Each class on the schedule lists its exact location, and we also teach groups on-site.";
 
-export const ahaBlsFAQs: FAQItem[] = [
+export const blsFAQs: FAQItem[] = [
   {
     question: "How long is AHA BLS certification valid?",
     answer:
-      "AHA BLS certification is valid for 2 years. Your BLS Provider eCard shows a recommended renewal date, and you renew by taking a BLS course again before that date.",
+      "AHA BLS certification is valid for 2 years. Your BLS Provider eCard shows a recommended renewal date, and you renew by taking a BLS course again before that date. Red Cross BLS is also valid for 2 years.",
   },
   {
     question: "What is the difference between AHA BLS and Red Cross BLS?",
     answer:
-      "The skills are nearly the same; the difference is which organization issues your card. Many hospitals and nursing programs ask for AHA BLS by name, so check your requirement first. We teach both, and Red Cross BLS has its own page.",
+      "The skills are nearly the same; the difference is which organization issues your card. Many hospitals and nursing programs ask for AHA BLS by name, so check your requirement first. We teach both, and the Red Cross BLS section on this page covers the Red Cross course.",
   },
   {
     question: "Is BLS the same as CPR?",
@@ -86,7 +86,7 @@ export const ahaBlsFAQs: FAQItem[] = [
   {
     question: "When do I get my AHA BLS card?",
     answer:
-      "You get your AHA BLS Provider eCard the same day you pass, so you can send it to your employer or school right away.",
+      "You get your AHA BLS Provider eCard the same day you pass, so you can send it to your employer or school right away. Red Cross BLS students get a Red Cross digital certificate the same day too.",
   },
   {
     question: "What should I bring to an AHA BLS class?",
@@ -94,21 +94,9 @@ export const ahaBlsFAQs: FAQItem[] = [
       "Bring a photo ID and wear clothes you can kneel in. If you are taking HeartCode BLS, also bring your online completion certificate. We provide manikins, AED trainers and course materials.",
   },
   {
-    question: "Where do you teach AHA BLS?",
-    answer: SERVICE_AREA,
-  },
-];
-
-export const redCrossBlsFAQs: FAQItem[] = [
-  {
     question: "Is Red Cross BLS accepted instead of AHA BLS?",
     answer:
       "Often, but not always. Many employers accept either card, while some hospitals and schools require AHA BLS by name. Ask before you book; if they need AHA, take our AHA BLS course instead.",
-  },
-  {
-    question: "How long is Red Cross BLS certification valid?",
-    answer:
-      "Red Cross BLS certification is valid for 2 years from the day you pass the course.",
   },
   {
     question: "What does Red Cross BLS cover?",
@@ -121,17 +109,12 @@ export const redCrossBlsFAQs: FAQItem[] = [
       "You finish the online part at your own pace, then attend an in-person skills session where an instructor checks each skill. Finish the online part before your session, because you can't take the skills check without it.",
   },
   {
-    question: "Are there prerequisites for Red Cross BLS?",
+    question: "Are there prerequisites for BLS?",
     answer:
-      "No. Anyone can take Red Cross BLS, though the course is written for people who work or train in healthcare.",
+      "No. Anyone can take AHA BLS or Red Cross BLS, though both courses are written for people who work or train in healthcare.",
   },
   {
-    question: "When do I get my Red Cross BLS certificate?",
-    answer:
-      "You get a Red Cross digital certificate the same day you pass the skills session.",
-  },
-  {
-    question: "Where do you teach Red Cross BLS?",
+    question: "Where do you teach BLS?",
     answer: SERVICE_AREA,
   },
 ];

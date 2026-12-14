@@ -53,6 +53,11 @@ type NavTopLevelLink = {
   href?: string;
 };
 
+const isActiveHref = (href: string, pathname: string) => {
+  const path = href.split("#")[0] ?? href;
+  return pathname === path || (path !== "/" && pathname.startsWith(path));
+};
+
 // Helper function for active link class
 const getLinkClass = (href: string, pathname: string, isMobile = false) => {
   const baseClass = isMobile
@@ -61,8 +66,7 @@ const getLinkClass = (href: string, pathname: string, isMobile = false) => {
   const activeClass = isMobile
     ? "text-primary font-semibold"
     : "text-primary font-semibold";
-  const isActive =
-    pathname === href || (href !== "/" && pathname.startsWith(href));
+  const isActive = isActiveHref(href, pathname);
   return `${baseClass} ${isActive ? activeClass : ""}`;
 };
 
@@ -71,8 +75,7 @@ const getDropdownLinkClass = (href: string, pathname: string) => {
   const baseClass =
     "block px-4 py-2 hover:bg-slate-100 text-sm text-text-light transition-colors duration-200";
   const activeClass = "bg-slate-100 text-primary font-medium";
-  const isActive =
-    pathname === href || (href !== "/" && pathname.startsWith(href));
+  const isActive = isActiveHref(href, pathname);
   return `${baseClass} ${isActive ? activeClass : ""}`;
 };
 
@@ -350,7 +353,7 @@ const NavMenu = ({
           className={`flex items-center text-text transition-colors duration-200 hover:text-primary ${
             activeDropdown === link.label ||
             link.dropdown?.some(
-              (item) => item.href && pathname.startsWith(item.href)
+              (item) => item.href && isActiveHref(item.href, pathname)
             )
               ? "text-primary"
               : ""

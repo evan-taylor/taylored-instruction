@@ -23,15 +23,9 @@ export type LlmsCourse = {
 const servicePages = [
   {
     path: "/bls",
-    name: "AHA BLS Certification",
+    name: "BLS Certification (AHA BLS Provider and Red Cross BLS)",
     description:
-      "American Heart Association BLS certification for healthcare professionals, with in-person and blended options.",
-  },
-  {
-    path: "/basic-life-support",
-    name: "Red Cross Basic Life Support (BLS)",
-    description:
-      "American Red Cross Basic Life Support (BLS) certification for healthcare providers.",
+      "American Heart Association BLS Provider certification for healthcare professionals, in person or as HeartCode BLS, plus American Red Cross Basic Life Support (blended) on the same page.",
   },
   {
     path: "/heartsaver",
