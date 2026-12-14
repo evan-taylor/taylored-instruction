@@ -116,7 +116,12 @@ it("emits event, course, and breadcrumb markup for a scheduled class", async () 
   expect(event?.location).toMatchObject({
     "@type": "Place",
     name: "YMCA",
-    address: { streetAddress: "1 Main St, Vancouver, WA 98682" },
+    address: {
+      streetAddress: "1 Main St",
+      addressLocality: "Vancouver",
+      addressRegion: "WA",
+      postalCode: "98682",
+    },
   });
   expect(event?.offers).toMatchObject({
     price: "355.00",
