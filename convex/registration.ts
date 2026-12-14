@@ -729,12 +729,7 @@ export const reserve = mutation({
     const total = seats.reduce((sum, seat) => sum + seat.total, 0);
     const expires = now + CHECKOUT_HOLD_MS;
     const id = await ctx.db.insert("registrationOrders", {
-      analytics: args.admin
-        ? undefined
-        : withWaitlistOffer(
-            boundedAnalytics(args.analytics),
-            Boolean(args.invitation)
-          ),
+      analytics: orderAnalytics(args, Boolean(session)),
       requestKey: args.requestKey,
       purchaser,
       purchaserName: args.purchaserName,
@@ -915,6 +910,24 @@ function reservationDetail(admin?: AdminReservation) {
   return admin.tuition === undefined
     ? admin.reason
     : `${admin.reason}; custom tuition ${admin.tuition} cents (${admin.pricingNote})`;
+}
+
+/** Browser analytics for a guest order; the waitlist flag only when a session invitation was redeemed. */
+function orderAnalytics(
+  args: {
+    admin?: unknown;
+    analytics?: Parameters<typeof boundedAnalytics>[0];
+    invitation?: string;
+  },
+  scheduled: boolean
+) {
+  if (args.admin) {
+    return;
+  }
+  return withWaitlistOffer(
+    boundedAnalytics(args.analytics),
+    Boolean(args.invitation) && scheduled
+  );
 }
 
 async function reserveCapacity(

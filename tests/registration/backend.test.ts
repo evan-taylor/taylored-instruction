@@ -208,6 +208,23 @@ describe("Registration transactions", () => {
       email_send: "job123",
     });
   });
+  it("does not tag a self-paced order as a waitlist offer from an invitation fragment", async () => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.course, { delivery: "self-paced" });
+    });
+    const { sessionId: _sessionId, ...selfPaced } = attempt(
+      f.course,
+      f.session
+    );
+    const order = await f.t.mutation(api.registration.reserve, {
+      ...selfPaced,
+      invitation: "not-a-real-invitation",
+      analytics: { distinctId: "browser-id" },
+    });
+    const saved = await f.t.run((ctx) => ctx.db.get(order.orderId));
+    expect(saved?.analytics).toEqual({ distinctId: "browser-id" });
+  });
   it("drops browser analytics context with oversized fields", async () => {
     const f = await fixture();
     const order = await f.t.mutation(api.registration.reserve, {

@@ -736,6 +736,13 @@ function useRegistrationForm(
     attendee_count: attendees.length,
     has_coupon: Boolean(coupon),
   };
+  // A reservation is a purchase even when it takes the last seats.
+  const checkoutFunnel = {
+    ...funnel,
+    registration_path: offerToken
+      ? ("waitlist_offer" as const)
+      : ("paid" as const),
+  };
   const invited = useQuery(
     api.registrationWaitlist.invitationOpen,
     offerToken && sessionId ? { token: offerToken, sessionId } : "skip"
@@ -752,7 +759,7 @@ function useRegistrationForm(
       return;
     }
     trackRegistration("registration_submitted", {
-      ...funnel,
+      ...checkoutFunnel,
       course_id: offering.courseId,
       class_session_id: sessionId,
       registering_self: registeringSelf,
@@ -792,7 +799,7 @@ function useRegistrationForm(
         cancellationPolicy: policyAgreement(agreed),
       });
       trackRegistration("registration_reservation_succeeded", {
-        ...funnel,
+        ...checkoutFunnel,
         order_id: result.orderId,
         total_cents: result.total,
         status: result.status,
@@ -809,14 +816,14 @@ function useRegistrationForm(
         return;
       }
       trackRegistration("registration_review_opened", {
-        ...funnel,
+        ...checkoutFunnel,
         order_id: order.orderId,
         total_cents: order.total,
       });
       setReview(order);
     } catch (e) {
       trackRegistration("registration_reservation_failed", {
-        ...funnel,
+        ...checkoutFunnel,
         course_id: offering.courseId,
         error_stage: "reserve",
       });
@@ -884,6 +891,7 @@ function useRegistrationForm(
     estimate,
     seats,
     funnel,
+    checkoutFunnel,
   };
 }
 type RegistrationForm = ReturnType<typeof useRegistrationForm>;
@@ -2071,7 +2079,7 @@ function OfferingPage({
                 <CardContent className="p-6">
                   <PaymentStep
                     expires={form.review.expires}
-                    funnel={form.funnel}
+                    funnel={form.checkoutFunnel}
                     onStartOver={form.reset}
                     orderId={form.review.orderId}
                     releaseOnLeave
