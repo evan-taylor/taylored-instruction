@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
 import {
   type BlogClassSession,
+  type BlogSelfPacedCourse,
   upcomingClassesForPost,
 } from "@/lib/blog-classes";
 import { cityOf } from "@/lib/registration-seo";
@@ -73,6 +74,30 @@ function SessionRow({ session }: { session: BlogClassSession }) {
   );
 }
 
+function SelfPacedRow({ course }: { course: BlogSelfPacedCourse }) {
+  const href = `/courses/${course.slug}`;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0">
+      <div className="min-w-0 space-y-1">
+        <p className="font-semibold text-slate-900">
+          <Link className="hover:text-primary" href={href}>
+            {course.title}
+          </Link>
+        </p>
+        <p className="text-slate-600 text-sm">
+          Self-paced · start anytime ·{" "}
+          <span className="font-semibold text-slate-900 tabular-nums">
+            {formatMoney(course.price)}
+          </span>
+        </p>
+      </div>
+      <Button href={href} size="sm">
+        Register
+      </Button>
+    </li>
+  );
+}
+
 /**
  * The next dates for the course a post is about. A failed schedule lookup
  * renders nothing, leaving the CTA's static links in place.
@@ -87,10 +112,13 @@ export async function BlogClassCta({ course }: { course: PostClass }) {
       <h3 className="font-semibold text-lg text-slate-900">
         Next {course.name} classes
       </h3>
-      {classes.sessions.length ? (
+      {classes.sessions.length || classes.selfPaced.length ? (
         <ul className="mt-4 list-none divide-y divide-slate-200 p-0">
           {classes.sessions.map((session) => (
             <SessionRow key={session.code} session={session} />
+          ))}
+          {classes.selfPaced.map((selfPaced) => (
+            <SelfPacedRow course={selfPaced} key={selfPaced.slug} />
           ))}
         </ul>
       ) : (

@@ -84,6 +84,25 @@ describe("BlogClassCta", () => {
     expect(html).toContain("Join waitlist");
   });
 
+  it("offers a self-paced course instead of a class request", async () => {
+    fetchQuery.mockResolvedValue({
+      courses: [
+        {
+          slug: "heartcode-bls-online-provider",
+          title: "HeartCode BLS Online",
+          description: "",
+          delivery: "self-paced",
+          price: 3500,
+        },
+      ],
+      sessions: [],
+    });
+    const html = await render();
+    expect(html).toContain('href="/courses/heartcode-bls-online-provider"');
+    expect(html).toContain("Self-paced · start anytime");
+    expect(html).not.toContain("Request a class");
+  });
+
   it("offers a class request when nothing is scheduled", async () => {
     fetchQuery.mockResolvedValue({ courses: [], sessions: [] });
     const html = await render();

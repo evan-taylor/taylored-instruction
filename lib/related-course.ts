@@ -68,7 +68,7 @@ const CLASS_RULES: { pattern: RegExp; course: PostClass }[] = [
     course: classFor("aha-instructor-training", "AHA Instructor"),
   },
   {
-    pattern: /\b(cpr|first aid) instructor\b|\binstructor trainer\b/,
+    pattern: /\b(cpr|aed|first aid) instructor\b|\binstructor trainer\b/,
     course: classFor("fa-cpr-aed-instructor", "First Aid/CPR/AED Instructor"),
   },
   {

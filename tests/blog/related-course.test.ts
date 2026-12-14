@@ -95,6 +95,9 @@ describe("classForPost", () => {
     expect(classFor("how-to-become-cpr-instructor")).toBe(
       "fa-cpr-aed-instructor"
     );
+    expect(classFor("guide", "First Aid/CPR/AED Instructor course")).toBe(
+      "fa-cpr-aed-instructor"
+    );
     expect(classFor("guide", "BLS Instructor essentials")).toBe(
       "aha-instructor-training"
     );

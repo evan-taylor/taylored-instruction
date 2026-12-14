@@ -11,8 +11,18 @@ export type BlogClassSession = FunctionReturnType<
   typeof api.registration.upcomingClasses
 >["sessions"][number];
 
+export type BlogSelfPacedCourse = {
+  slug: string;
+  title: string;
+  price: number;
+};
+
 export type BlogClasses =
-  | { status: "loaded"; sessions: BlogClassSession[] }
+  | {
+      status: "loaded";
+      sessions: BlogClassSession[];
+      selfPaced: BlogSelfPacedCourse[];
+    }
   | { status: "unavailable" };
 
 /**
@@ -28,12 +38,21 @@ export async function upcomingClassesForPost(
   cacheTag(REVNU_CACHE_TAG);
   const match = COURSE_CATALOG[key];
   try {
-    const { sessions } = await fetchQuery(api.registration.upcomingClasses, {
-      slugs: [...match.slugs],
-      keywords: [...match.keywords],
-      exclude: match.exclude ? [...match.exclude] : undefined,
-    });
-    return { status: "loaded", sessions: sessions.slice(0, SHOWN) };
+    const { courses, sessions } = await fetchQuery(
+      api.registration.upcomingClasses,
+      {
+        slugs: [...match.slugs],
+        keywords: [...match.keywords],
+        exclude: match.exclude ? [...match.exclude] : undefined,
+      }
+    );
+    return {
+      status: "loaded",
+      sessions: sessions.slice(0, SHOWN),
+      selfPaced: courses
+        .filter((c) => c.delivery === "self-paced")
+        .map(({ slug, title, price }) => ({ slug, title, price })),
+    };
   } catch {
     return { status: "unavailable" };
   }
