@@ -304,6 +304,42 @@ export function waitlistEmail(
   };
 }
 
+/** A student's online-course link, pasted by staff, as the mailer claims it. */
+export type OnlineAccessMail = {
+  name: string;
+  provider: string;
+  course: string;
+  url: string;
+  schedule: string;
+  when: string;
+};
+
+/** The one email that tells a student their online course link is ready. */
+export function onlineAccessEmail(mail: OnlineAccessMail, subject: string) {
+  const greeting = mail.name.split(" ")[0] || mail.name;
+  const finish = mail.when
+    ? `Please finish it before your skills session ${mail.when}.`
+    : "Please finish it before your skills session.";
+  return {
+    subject,
+    ...brandedEmail({
+      title: `Your ${mail.provider} online course is ready`,
+      preview: `${mail.course}. Finish the online course before your skills session.`,
+      paragraphs: [
+        `Hi ${greeting}, we’ve enrolled you with ${mail.provider}. Your online course for ${mail.course} is ready.`,
+        finish,
+      ],
+      action: { label: "Start the online course", url: mail.url },
+      details: [
+        { label: "Class", value: mail.course },
+        ...(mail.schedule
+          ? [{ label: "Skills session", value: mail.schedule }]
+          : []),
+      ],
+    }),
+  };
+}
+
 /** A finish-your-registration email as the mailer claims it. */
 export type RecoveryMail = {
   firstName: string;

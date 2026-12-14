@@ -18,6 +18,7 @@ import {
   hash,
   materialJobEntitlementId,
 } from "./registrationHelpers";
+import { ONLINE_ACCESS_JOB } from "./registrationOnlineAccess";
 import { citedAcknowledgement, policyEmailNotice } from "./registrationPolicy";
 import { recoverySkipReason } from "./registrationRecovery";
 import { registered } from "./registrationWaitlist";
@@ -618,6 +619,51 @@ async function waitlistMail(
   };
 }
 
+export const onlineAccessMailValidator = v.object({
+  name: v.string(),
+  provider: v.string(),
+  course: v.string(),
+  url: v.string(),
+  schedule: v.string(),
+  when: v.string(),
+});
+
+/**
+ * A pasted online-course link's content: undefined for other jobs, null when
+ * the link is gone. It always carries the current link, so an edit made
+ * before the send goes out is the one the student gets.
+ */
+async function onlineAccessMail(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">,
+  entitlement: Doc<"registrationEntitlements"> | null,
+  seat: Doc<"registrationSeats"> | null,
+  session: Doc<"registrationSessions"> | null
+) {
+  if (!job.key.startsWith(`${ONLINE_ACCESS_JOB}:`)) {
+    return;
+  }
+  if (
+    !(
+      seat &&
+      entitlement?.manualProvider &&
+      entitlement.state === "ready" &&
+      entitlement.url
+    )
+  ) {
+    return null;
+  }
+  const course = session ? null : await ctx.db.get(seat.courseId);
+  return {
+    name: seat.name,
+    provider: entitlement.manualProvider,
+    course: session?.title ?? course?.title ?? "your course",
+    url: entitlement.url,
+    schedule: session ? publicSchedule(session) : "",
+    when: session ? sessionWhen(session) : "",
+  };
+}
+
 export const recoveryMailValidator = v.object({
   firstName: v.string(),
   email: v.string(),
@@ -804,6 +850,7 @@ export const claim = internalMutation({
       certificate: v.optional(certificateMailValidator),
       waitlist: v.optional(waitlistMailValidator),
       recovery: v.optional(recoveryMailValidator),
+      onlineAccess: v.optional(onlineAccessMailValidator),
       campaign: v.string(),
       analytics: v.optional(analyticsContext),
       policy: v.optional(
@@ -843,6 +890,13 @@ export const claim = internalMutation({
     const { certificate, afterClass, replaced, reviewAsked } =
       await certificateRouting(ctx, job, seat, session);
     const recovery = await recoveryMail(ctx, job, session);
+    const onlineAccess = await onlineAccessMail(
+      ctx,
+      job,
+      entitlement,
+      seat,
+      session
+    );
     if (
       !(
         invoiceOpen &&
@@ -852,6 +906,7 @@ export const claim = internalMutation({
         !replaced
       ) ||
       recovery === null ||
+      onlineAccess === null ||
       (seat && seat.state !== "active" && !explicit) ||
       (session &&
         ((session.state === "canceled" && !explicit) ||
@@ -905,6 +960,7 @@ export const claim = internalMutation({
       certificate,
       waitlist: await waitlistMail(ctx, job, session),
       recovery,
+      onlineAccess,
       ...(await emailAnalytics(ctx, job, seat, session, certificate?.agency)),
     };
   },

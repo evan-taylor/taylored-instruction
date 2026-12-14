@@ -5,6 +5,7 @@ import { registerResources } from "./resources";
 import { registerCatalogTools } from "./tools/catalog";
 import { registerFulfillmentTools } from "./tools/fulfillment";
 import { registerInventoryTools } from "./tools/inventory";
+import { registerOnlineAccessTools } from "./tools/online-access";
 import { registerOrderMaterialTools } from "./tools/order-materials";
 import { registerOverviewTools } from "./tools/overview";
 import { registerPeopleTools } from "./tools/people";
@@ -31,6 +32,7 @@ export function createMcpServer(ctx: McpContext) {
   registerOrderMaterialTools(server, ctx);
   registerSalesTools(server, ctx);
   registerFulfillmentTools(server, ctx);
+  registerOnlineAccessTools(server, ctx);
   registerPeopleTools(server, ctx);
   registerShopTools(server, ctx);
   registerInventoryTools(server, ctx);

@@ -25,6 +25,7 @@ type MaterialArgs = {
   archived?: boolean;
   taxCode?: string;
   perSession?: boolean;
+  manualProvider?: string;
 };
 
 /** Validates a create-or-update request before any file is uploaded. */
@@ -39,6 +40,7 @@ function materialInput(previous: MaterialDoc | null, args: MaterialArgs) {
       archived: false,
       taxCode: undefined as string | undefined,
       perSession: undefined as boolean | undefined,
+      manualProvider: undefined as string | undefined,
     },
     previous,
     args
@@ -101,7 +103,7 @@ export function registerFulfillmentTools(server: McpServer, ctx: McpContext) {
     {
       title: "Create or update material",
       description:
-        "Creates a material or merges fields into an existing one. kind: pdf (provide pdfBase64 to upload a new version), link (url), keycode (stock added with add_keycodes), physical (shipped by hand). perSession=true makes a keycode material keep a separate bank of links for every session (set at creation; cannot change later). Saving a changed PDF creates a new version; earlier recipients keep theirs.",
+        "Creates a material or merges fields into an existing one. kind: pdf (provide pdfBase64 to upload a new version), link (url), keycode (stock added with add_keycodes), physical (shipped by hand). perSession=true makes a keycode material keep a separate bank of links for every session (set at creation; cannot change later). manualProvider (for example HSI) makes a keycode material whose links staff paste per student with set_online_access instead of loading a bank; students see that we'll email their link once they're enrolled with that provider until then (set at creation; not with perSession). Saving a changed PDF creates a new version; earlier recipients keep theirs.",
       inputSchema: {
         id: id.optional(),
         title: z.string().min(1).optional(),
@@ -113,6 +115,7 @@ export function registerFulfillmentTools(server: McpServer, ctx: McpContext) {
         archived: z.boolean().optional(),
         taxCode: z.string().optional(),
         perSession: z.boolean().optional(),
+        manualProvider: z.string().min(1).max(40).optional(),
       },
       annotations: UPSERT,
     },

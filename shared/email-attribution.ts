@@ -119,6 +119,7 @@ const JOB_CAMPAIGNS: Record<string, string> = {
   "class-open": "class_now_open",
   material: "course_materials",
   assigned: "course_materials",
+  "online-access": "course_materials",
   shortage: "staff_notice",
   "admin-shortage": "staff_notice",
   cancel: "registration_canceled",

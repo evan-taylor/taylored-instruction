@@ -18,6 +18,8 @@ const portalMaterial = v.object({
   state: v.string(),
   kind: v.optional(v.string()),
   instructions: v.optional(v.string()),
+  /** Staff paste this link by hand after enrolling the student with them. */
+  manualProvider: v.optional(v.string()),
 });
 
 export const certificate = query({
@@ -125,6 +127,7 @@ export const registrations = query({
             state: e.state,
             kind: e.kind,
             instructions: e.instructions,
+            manualProvider: e.manualProvider,
           })),
           meetings: (session?.meetings ?? []).map(
             ({ id, start, end, location, onlineUrl, instructions }) => ({
@@ -355,6 +358,7 @@ export const materials = query({
         state: e.state,
         kind: e.kind,
         instructions: e.instructions,
+        manualProvider: e.manualProvider,
       })),
     };
   },

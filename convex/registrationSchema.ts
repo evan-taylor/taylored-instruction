@@ -107,6 +107,12 @@ export const registrationTables = {
     taxCode: v.optional(v.string()),
     /** Keycode materials only: every session loads its own bank of links. */
     perSession: v.optional(v.boolean()),
+    /**
+     * Keycode materials only: staff paste each student's link by hand after
+     * enrolling them with this provider (for example "HSI"), instead of
+     * drawing links from a bank.
+     */
+    manualProvider: v.optional(v.string()),
     /** Physical materials: the shop variant whose stock is this item's count. */
     inventory: v.optional(
       v.object({ productId: v.id("shopProducts"), variantId: v.string() })
@@ -413,6 +419,10 @@ export const registrationTables = {
     codeId: v.optional(v.id("registrationCodes")),
     /** The session bank a per-session keycode is drawn from. */
     sessionId: v.optional(v.id("registrationSessions")),
+    /** Set when staff paste this student's link by hand; see the material. */
+    manualProvider: v.optional(v.string()),
+    /** When the student was last emailed their pasted link. */
+    accessNotifiedAt: v.optional(v.number()),
   })
     .index("by_seatId", ["seatId"])
     .index("by_seatId_and_state", ["seatId", "state"])
@@ -710,4 +720,15 @@ export const registrationTables = {
     .index("by_key", ["key"])
     .index("by_orderId", ["orderId"])
     .index("by_state", ["state"]),
+  /**
+   * An agency's own roster upload workbook, uploaded by staff and filled in
+   * on export. Kept out of the repository because the agency owns it.
+   */
+  registrationRosterTemplates: defineTable({
+    agency: v.literal("hsi"),
+    storageId: v.id("_storage"),
+    fileName: v.string(),
+    uploadedBy: v.string(),
+    uploadedAt: v.number(),
+  }).index("by_agency", ["agency"]),
 };

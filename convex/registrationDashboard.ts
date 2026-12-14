@@ -175,7 +175,7 @@ export const summary = query({
         .filter(
           (m) =>
             m.kind === "keycode" &&
-            !m.perSession &&
+            !(m.perSession || m.manualProvider) &&
             !m.archived &&
             (m.availableCount ?? 0) <= LOW_STOCK
         )

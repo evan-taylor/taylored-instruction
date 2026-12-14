@@ -341,13 +341,15 @@ export async function release(
 }
 /**
  * The code bank a seat draws from: one session's links for a per-session
- * material, otherwise the material's shared pool (no session).
+ * material, otherwise the material's shared pool (no session). Links pasted
+ * by hand have no bank but still belong to the student's session.
  */
 function bankSession(
   material: Doc<"registrationMaterials">,
   sessionId: Id<"registrationSessions"> | undefined
 ) {
-  return material.kind === "keycode" && material.perSession
+  return material.kind === "keycode" &&
+    (material.perSession || material.manualProvider)
     ? sessionId
     : undefined;
 }
@@ -450,6 +452,8 @@ export async function grantMaterial(
         ? "pending"
         : "ready",
     sessionId,
+    manualProvider:
+      material.kind === "keycode" ? material.manualProvider : undefined,
   });
   if (
     notify &&
@@ -468,7 +472,7 @@ export async function grantMaterial(
       entitlementId: id,
     });
   }
-  if (material.kind === "keycode") {
+  if (material.kind === "keycode" && !material.manualProvider) {
     await fulfillKeycode(
       ctx,
       seat,

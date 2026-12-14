@@ -10,6 +10,7 @@ import { registrationProperties } from "../shared/registration/analytics";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import { certificateEmail } from "../shared/registration/certificate-email";
 import {
+  onlineAccessEmail,
   recoveryEmail,
   registrationEmail,
   waitlistEmail,
@@ -209,6 +210,16 @@ function renderJob(job: ClaimedJob, send: string) {
         job.recovery.unsubscribeToken,
         rendered.unsubscribeUrl
       ),
+    };
+  }
+  if (job.onlineAccess) {
+    return {
+      rendered: attributeEmail(
+        onlineAccessEmail(job.onlineAccess, job.subject),
+        attribution,
+        baseUrl()
+      ),
+      headers: undefined,
     };
   }
   if (job.waitlist) {
