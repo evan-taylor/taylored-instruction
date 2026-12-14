@@ -9,6 +9,7 @@ import { Field, TextInput } from "@/components/ui/field";
 import { Notice } from "@/components/ui/page-header";
 import { api } from "@/convex/_generated/api";
 import { markOtpVerification } from "@/lib/posthog-auth";
+import { safeRedirectPath } from "@/shared/authRedirect";
 
 type Step = "email" | "code";
 type Message = { text: string; tone: "success" | "danger" } | null;
@@ -55,11 +56,14 @@ function GoogleLogo() {
  * The one sign-in flow for everyone: a six-digit code emailed to the address
  * they give, or Google when configured. Students, instructors, and staff all
  * come through here; what they can see afterwards is decided by the backend.
+ * Google returns to `redirectTo`, or to the page the form is on.
  */
 export function SignInForm({
   submitLabel = "Sign in",
+  redirectTo,
 }: {
   submitLabel?: string;
+  redirectTo?: string;
 }) {
   const { signIn } = useAuthActions();
   const providers = useQuery(api.auth.availableProviders);
@@ -153,7 +157,11 @@ export function SignInForm({
   const signInWithGoogle = async () => {
     setIsLoading(true);
     try {
-      await signIn("google");
+      const { pathname, search } = window.location;
+      await signIn("google", {
+        redirectTo:
+          redirectTo ?? safeRedirectPath(`${pathname}${search}`) ?? "/",
+      });
       posthog.capture("google_signin_initiated");
     } catch {
       setMessage({

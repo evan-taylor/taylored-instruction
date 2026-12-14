@@ -1,7 +1,7 @@
 "use client";
 
 import { useConvexAuth } from "convex/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import {
@@ -10,17 +10,21 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import { REDIRECT_PARAM, signedInDestination } from "@/shared/authRedirect";
 
 export default function LoginPage() {
   const { isAuthenticated } = useConvexAuth();
   const router = useRouter();
+  const destination = signedInDestination(
+    useSearchParams().get(REDIRECT_PARAM)
+  );
 
   useEffect(() => {
     if (isAuthenticated) {
-      router.push("/my-account");
+      router.replace(destination);
       router.refresh();
     }
-  }, [isAuthenticated, router]);
+  }, [destination, isAuthenticated, router]);
 
   return (
     <div className="bg-slate-50">
@@ -39,7 +43,7 @@ export default function LoginPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
-            <SignInForm />
+            <SignInForm redirectTo={destination} />
             <p className="text-center text-slate-500 text-xs">
               Registered for a class? Your registrations, materials, and joining
               details are waiting after you sign in. Invited instructors accept

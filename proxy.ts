@@ -5,9 +5,15 @@ import {
 } from "@convex-dev/auth/nextjs/server";
 import { NextResponse } from "next/server";
 import { getBlogPathStatus } from "@/lib/blogPathIndex";
+import {
+  LOGIN_PATH,
+  loginHref,
+  REDIRECT_PARAM,
+  signedInDestination,
+} from "@/shared/authRedirect";
 import { AUTH_SESSION_SECONDS } from "@/shared/authSession";
 
-const isLoginPage = createRouteMatcher(["/login"]);
+const isLoginPage = createRouteMatcher([LOGIN_PATH]);
 const isDebugRoute = createRouteMatcher(["/debug-auth"]);
 const isProtectedRoute = createRouteMatcher([
   "/my-account(.*)",
@@ -130,10 +136,16 @@ export default convexAuthNextjsMiddleware(
     }
 
     if (isLoginPage(request) && (await convexAuth.isAuthenticated())) {
-      return nextjsMiddlewareRedirect(request, "/my-account");
+      return nextjsMiddlewareRedirect(
+        request,
+        signedInDestination(url.searchParams.get(REDIRECT_PARAM))
+      );
     }
     if (isProtectedRoute(request) && !(await convexAuth.isAuthenticated())) {
-      return nextjsMiddlewareRedirect(request, "/login");
+      return nextjsMiddlewareRedirect(
+        request,
+        loginHref(`${url.pathname}${url.search}`)
+      );
     }
   },
   { cookieConfig: { maxAge: AUTH_SESSION_SECONDS } }

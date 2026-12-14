@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/page-header";
+import { useLoginHref } from "@/hooks/useLoginHref";
 import { useProfile } from "@/hooks/useProfile";
 import { isAdminEmail } from "@/lib/admin";
 
@@ -18,6 +19,7 @@ export function StaffGate({
   aligned?: boolean;
 }) {
   const { loading, session, isInstructor, isAligned, email } = useProfile();
+  const loginUrl = useLoginHref();
   if (loading) {
     return (
       <div
@@ -43,7 +45,7 @@ export function StaffGate({
           outcomes.
         </p>
         <div className="mt-6">
-          <Button href="/login">Sign in</Button>
+          <Button href={loginUrl}>Sign in</Button>
         </div>
       </div>
     );
