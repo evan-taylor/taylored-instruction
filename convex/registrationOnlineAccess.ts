@@ -40,7 +40,7 @@ function accessFor(entitlement: Doc<"registrationEntitlements">) {
   };
 }
 
-/** The link staff paste by hand for this seat, when its course works that way. */
+/** Every link staff paste by hand for this seat, one per material that works that way. */
 export async function seatOnlineAccess(
   ctx: QueryCtx,
   seatId: Id<"registrationSeats">
@@ -49,12 +49,10 @@ export async function seatOnlineAccess(
     .query("registrationEntitlements")
     .withIndex("by_seatId", (q) => q.eq("seatId", seatId))
     .take(BATCH);
-  for (const entitlement of entitlements) {
+  return entitlements.flatMap((entitlement) => {
     const access = accessFor(entitlement);
-    if (access) {
-      return access;
-    }
-  }
+    return access ? [access] : [];
+  });
 }
 
 /**
@@ -144,7 +142,13 @@ export const findOnlineAccess = query({
     if (!seat) {
       return null;
     }
-    const access = await seatOnlineAccess(ctx, seat._id);
+    const links = await seatOnlineAccess(ctx, seat._id);
+    if (links.length > 1) {
+      throw new ConvexError(
+        "This student has more than one hand-pasted link. Pass the entitlement id from list_online_access."
+      );
+    }
+    const [access] = links;
     return access
       ? {
           ...access,

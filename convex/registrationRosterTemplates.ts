@@ -28,9 +28,11 @@ export const hsiExport = query({
       })
     ),
     instructors: v.array(v.string()),
+    /** Only administrators may upload or replace the form. */
+    canUpload: v.boolean(),
   }),
   handler: async (ctx, args) => {
-    await staff(ctx, args.sessionId);
+    const actor = await staff(ctx, args.sessionId);
     const [template, session] = await Promise.all([
       current(ctx),
       ctx.db.get(args.sessionId),
@@ -55,6 +57,7 @@ export const hsiExport = query({
             }
           : null,
       instructors,
+      canUpload: actor.admin,
     };
   },
 });

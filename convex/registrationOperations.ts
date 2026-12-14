@@ -669,8 +669,8 @@ export const roster = query({
         attendance: v.array(
           v.object({ meetingId: v.string(), status: attendanceStatus })
         ),
-        /** The link staff paste by hand, when the course delivers it that way. */
-        onlineAccess: v.optional(onlineAccessValidator),
+        /** The links staff paste by hand, one per material delivered that way. */
+        onlineAccess: v.array(onlineAccessValidator),
       })
     ),
     continueCursor: v.string(),
@@ -695,7 +695,7 @@ export const roster = query({
         const onlineAccess = await seatOnlineAccess(ctx, seat._id);
         return {
           ...seat,
-          ...(onlineAccess ? { onlineAccess } : {}),
+          onlineAccess,
           ...(order?.billedTo ? { billedTo: order.billedTo } : {}),
           ...(actor.admin && order ? { payment: order.status } : {}),
           completion: seatCompletion,

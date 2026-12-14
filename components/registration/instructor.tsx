@@ -72,7 +72,7 @@ type Seat = Doc<"registrationSeats"> & {
   certificate?: StaffCertificate;
   billedTo?: string;
   payment?: Doc<"registrationOrders">["status"];
-  onlineAccess?: OnlineAccess;
+  onlineAccess: OnlineAccess[];
 };
 const EMAIL_BATCH = 50;
 const ATTENDANCE_CHOICES = [
@@ -558,13 +558,15 @@ function RosterRow({
               <CertificateBadge certificate={seat.certificate} />
             </div>
           ) : null}
-          {seat.onlineAccess ? (
+          {seat.onlineAccess.map((access) => (
             <OnlineAccessCell
-              access={seat.onlineAccess}
+              access={access}
               email={seat.email}
+              key={access.entitlementId}
               name={seat.name}
+              showTitle={seat.onlineAccess.length > 1}
             />
-          ) : null}
+          ))}
         </TD>
         <TD>
           <StatusBadge status={seat.state} />
@@ -881,7 +883,8 @@ function rosterMatches(
 ) {
   return (
     (!missingOnly || seat.certificate?.uploaded === false) &&
-    (!accessPendingOnly || seat.onlineAccess?.state === "pending") &&
+    (!accessPendingOnly ||
+      seat.onlineAccess.some((access) => access.state === "pending")) &&
     `${seat.name} ${seat.email}`.toLowerCase().includes(needle)
   );
 }

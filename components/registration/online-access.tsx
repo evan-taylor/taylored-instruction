@@ -23,12 +23,24 @@ export type OnlineAccess = {
 
 const HTTPS = /^https:\/\//iu;
 
-/** "Online access: pending" until staff paste the student's link. */
-export function OnlineAccessBadge({ access }: { access: OnlineAccess }) {
-  return access.state === "ready" ? (
-    <Badge tone="success">Online access: sent</Badge>
+/**
+ * "Online access: pending" until staff paste the student's link, then "sent"
+ * once it's emailed or "link saved" when staff chose not to email it.
+ */
+export function OnlineAccessBadge({
+  access,
+  label = "Online access",
+}: {
+  access: OnlineAccess;
+  label?: string;
+}) {
+  if (access.state === "pending") {
+    return <Badge tone="warning">{label}: pending</Badge>;
+  }
+  return access.notifiedAt ? (
+    <Badge tone="success">{label}: sent</Badge>
   ) : (
-    <Badge tone="warning">Online access: pending</Badge>
+    <Badge tone="info">{label}: link saved</Badge>
   );
 }
 
@@ -37,17 +49,21 @@ export function OnlineAccessCell({
   access,
   name,
   email,
+  showTitle = false,
 }: {
   access: OnlineAccess;
   name: string;
   email: string;
+  /** Names the material when a student has more than one link to paste. */
+  showTitle?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const label = showTitle ? access.title : "Online access";
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-      <OnlineAccessBadge access={access} />
+      <OnlineAccessBadge access={access} label={label} />
       <Button
-        aria-label={`${access.state === "ready" ? "Edit" : "Add"} online access link for ${name}`}
+        aria-label={`${access.state === "ready" ? "Edit" : "Add"} ${showTitle ? access.title : "online access"} link for ${name}`}
         onClick={() => setOpen(true)}
         size="xs"
         type="button"
@@ -223,6 +239,9 @@ export function OnlineAccessSummary({
     return null;
   }
   const provider = summary.attendees.at(0)?.provider ?? "Online";
+  const emailed = summary.attendees.filter(
+    (row) => row.state === "ready" && row.notifiedAt
+  ).length;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm">
       <p className="font-medium text-slate-900">{provider} online access</p>
@@ -232,7 +251,7 @@ export function OnlineAccessSummary({
         <Badge tone="success">Everyone has a link</Badge>
       )}
       <span className="text-slate-500">
-        {pluralize(summary.ready, "link")} sent
+        {pluralize(summary.ready, "link")} saved, {emailed} emailed
       </span>
       <label className="ml-auto flex items-center gap-2 text-slate-700">
         <input

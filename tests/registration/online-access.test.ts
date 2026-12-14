@@ -14,7 +14,7 @@ import { agreement } from "./fixtures/policy";
 const modules = import.meta.glob("../../convex/**/*.ts");
 const LINK = "https://otis.hsi.com/student/abc123";
 
-async function fixture() {
+async function fixture({ second = false } = {}) {
   const t = convexTest(schema, modules);
   const start = Date.now() + 3 * 86_400_000;
   const ids = await t.run(async (ctx) => {
@@ -29,6 +29,15 @@ async function fixture() {
       version: 1,
       archived: false,
     });
+    const extra = second
+      ? await ctx.db.insert("registrationMaterials", {
+          title: "HSI bloodborne pathogens",
+          kind: "keycode",
+          manualProvider: "HSI",
+          version: 1,
+          archived: false,
+        })
+      : null;
     const course = await ctx.db.insert("registrationCourses", {
       slug: "hsi-first-aid-cpr-aed-blended",
       title: "HSI First Aid, CPR and AED (All Ages) - Blended",
@@ -45,6 +54,17 @@ async function fixture() {
             policy: "included",
             cents: 0,
           },
+          ...(extra
+            ? [
+                {
+                  id: "hsi-bbp",
+                  materialId: extra,
+                  title: "HSI bloodborne pathogens",
+                  policy: "included" as const,
+                  cents: 0,
+                },
+              ]
+            : []),
         ],
         questions: [],
         outcomes: [],
@@ -148,7 +168,37 @@ describe("online access pasted by hand", () => {
       sessionId: f.session,
       paginationOpts: { numItems: 10, cursor: null },
     });
-    expect(roster.page[0]?.onlineAccess).toMatchObject({ state: "pending" });
+    expect(roster.page[0]?.onlineAccess).toMatchObject([{ state: "pending" }]);
+  });
+
+  it("keeps a second hand-pasted link pending after the first is saved", async () => {
+    const f = await fixture({ second: true });
+    const roster = () =>
+      f.staff.query(api.registrationOperations.roster, {
+        sessionId: f.session,
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+    const before = await roster();
+    expect(before.page[0]?.onlineAccess).toHaveLength(2);
+    await f.staff.mutation(api.registrationOnlineAccess.setOnlineAccess, {
+      entitlementId: f.entitlement._id,
+      url: LINK,
+      notify: false,
+    });
+    const after = await roster();
+    const states = after.page[0]?.onlineAccess.map((access) => access.state);
+    expect(states?.sort()).toEqual(["pending", "ready"]);
+    const summary = await f.staff.query(
+      api.registrationOnlineAccess.sessionOnlineAccess,
+      { session: "hsi-skills" }
+    );
+    expect(summary).toMatchObject({ pending: 1, ready: 1 });
+    await expect(
+      f.staff.query(api.registrationOnlineAccess.findOnlineAccess, {
+        session: "hsi-skills",
+        email: "ada@example.test",
+      })
+    ).rejects.toThrow("more than one hand-pasted link");
   });
 
   it("rejects links that aren't https", async () => {

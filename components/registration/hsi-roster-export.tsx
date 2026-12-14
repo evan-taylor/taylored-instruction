@@ -150,6 +150,61 @@ function TemplateUpload({
   );
 }
 
+function MissingTemplate({
+  canUpload,
+  onSaved,
+}: {
+  canUpload: boolean;
+  onSaved: () => void;
+}) {
+  return canUpload ? (
+    <TemplateUpload onSaved={onSaved} replacing={false} />
+  ) : (
+    <p className="text-slate-700 text-sm">
+      HSI’s Student Upload Form hasn’t been uploaded yet. Ask an administrator
+      to upload it from this dialog, then try again.
+    </p>
+  );
+}
+
+function TemplateFooter({
+  canUpload,
+  fileName,
+  uploadedAt,
+  replacing,
+  onReplacing,
+}: {
+  canUpload: boolean;
+  fileName: string;
+  uploadedAt: number;
+  replacing: boolean;
+  onReplacing: (replacing: boolean) => void;
+}) {
+  return (
+    <div className="border-slate-100 border-t pt-4 text-slate-500 text-sm">
+      {replacing && canUpload ? (
+        <TemplateUpload onSaved={() => onReplacing(false)} replacing />
+      ) : (
+        <p>
+          Using {fileName}, uploaded {formatDateTime(uploadedAt)}.
+          {canUpload ? (
+            <>
+              {" "}
+              <button
+                className="font-medium text-primary underline-offset-2 hover:underline"
+                onClick={() => onReplacing(true)}
+                type="button"
+              >
+                Replace
+              </button>
+            </>
+          ) : null}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function HsiExportDialog({
   session,
   onClose,
@@ -282,9 +337,9 @@ function HsiExportDialog({
           <p role="status">Preparing export…</p>
         ) : null}
         {data && !template ? (
-          <TemplateUpload
+          <MissingTemplate
+            canUpload={data.canUpload}
             onSaved={() => setReplacing(false)}
-            replacing={false}
           />
         ) : null}
         {ready && attendees ? (
@@ -417,23 +472,13 @@ function HsiExportDialog({
           tone={succeeded ? "success" : "danger"}
         />
         {template ? (
-          <div className="border-slate-100 border-t pt-4 text-slate-500 text-sm">
-            {replacing ? (
-              <TemplateUpload onSaved={() => setReplacing(false)} replacing />
-            ) : (
-              <p>
-                Using {template.fileName}, uploaded{" "}
-                {formatDateTime(template.uploadedAt)}.{" "}
-                <button
-                  className="font-medium text-primary underline-offset-2 hover:underline"
-                  onClick={() => setReplacing(true)}
-                  type="button"
-                >
-                  Replace
-                </button>
-              </p>
-            )}
-          </div>
+          <TemplateFooter
+            canUpload={data?.canUpload ?? false}
+            fileName={template.fileName}
+            onReplacing={setReplacing}
+            replacing={replacing}
+            uploadedAt={template.uploadedAt}
+          />
         ) : null}
       </div>
     </Modal>
