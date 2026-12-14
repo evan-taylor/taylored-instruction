@@ -14,7 +14,7 @@ const SERVICES: Service[] = [
   {
     title: "CPR training",
     description:
-      "American Heart Association and American Red Cross CPR for laypersons and professional rescuers. Need to train your staff? We come to you.",
+      "American Heart Association, American Red Cross and HSI CPR for laypersons and professional rescuers. Need to train your staff? We come to you.",
     link: "/classes",
     cta: "Find a class",
     pages: [
@@ -22,6 +22,7 @@ const SERVICES: Service[] = [
       { label: "AHA Heartsaver", href: "/heartsaver" },
       { label: "Red Cross BLS", href: "/bls#red-cross-bls" },
       { label: "Red Cross First Aid/CPR/AED", href: "/first-aid-cpr-aed" },
+      { label: "HSI First Aid, CPR and AED", href: "/hsi-first-aid-cpr-aed" },
       { label: "Corporate training", href: "/corporate-training" },
       { label: "AED sales", href: "/aeds" },
     ],

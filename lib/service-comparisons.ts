@@ -103,7 +103,7 @@ export const BLS_VS_CPR: Comparison = {
       label: "Our courses",
       values: {
         bls: "AHA BLS and Red Cross BLS",
-        cpr: "AHA Heartsaver and Red Cross First Aid/CPR/AED",
+        cpr: "AHA Heartsaver, Red Cross First Aid/CPR/AED and HSI First Aid, CPR and AED",
       },
     },
     {

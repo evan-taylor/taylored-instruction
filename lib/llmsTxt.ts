@@ -40,6 +40,12 @@ const servicePages = [
       "American Red Cross First Aid, CPR, and AED certification classes with blended and in-person options.",
   },
   {
+    path: "/hsi-first-aid-cpr-aed",
+    name: "HSI First Aid, CPR and AED",
+    description:
+      "HSI First Aid | CPR AED (2025 Guidelines), blended: adult first aid plus CPR and AED for adults, children and infants.",
+  },
+  {
     path: "/lifeguarding",
     name: "Red Cross Lifeguarding",
     description: "American Red Cross Lifeguarding certification training.",

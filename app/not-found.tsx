@@ -11,6 +11,7 @@ const services = [
   { href: "/bls", label: "BLS certification (AHA and Red Cross)" },
   { href: "/first-aid-cpr-aed", label: "First Aid/CPR/AED certification" },
   { href: "/heartsaver", label: "AHA Heartsaver First Aid CPR AED" },
+  { href: "/hsi-first-aid-cpr-aed", label: "HSI First Aid, CPR and AED" },
   { href: "/lifeguarding", label: "Red Cross Lifeguarding" },
   { href: "/corporate-training", label: "Corporate CPR training" },
 ];

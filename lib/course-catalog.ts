@@ -33,7 +33,12 @@ const catalog = {
       "first aid, cpr",
       "adult and pediatric",
     ],
-    exclude: ["instructor", "heartsaver", "lifeguard"],
+    exclude: ["instructor", "heartsaver", "lifeguard", "hsi"],
+  },
+  "hsi-first-aid-cpr-aed": {
+    slugs: ["hsi-first-aid-cpr-aed-blended"],
+    keywords: ["hsi first aid", "hsi cpr"],
+    exclude: ["instructor", "pediatric"],
   },
   lifeguarding: {
     slugs: [

@@ -7,6 +7,7 @@ import { BUSINESS } from "@/lib/business";
 import { LOCATIONS, locationPath } from "@/lib/locations";
 import {
   AHA_COURSE_LINKS,
+  HSI_COURSE_LINKS,
   RED_CROSS_COURSE_LINKS,
   SHOP_LINKS,
   type SiteLink,
@@ -21,6 +22,7 @@ const LOCATION_LINKS = LOCATIONS.map((location) => ({
 const COURSE_GROUPS = [
   { label: "American Heart Association", links: AHA_COURSE_LINKS },
   { label: "American Red Cross", links: RED_CROSS_COURSE_LINKS },
+  { label: "HSI", links: HSI_COURSE_LINKS },
 ];
 
 const FooterLinkList = ({ links }: { links: SiteLink[] }) => (

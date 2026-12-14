@@ -31,6 +31,12 @@ const COURSES = {
     summary:
       "The AHA course for workplaces, coaches and anyone outside healthcare who needs CPR and first aid.",
   },
+  "hsi-first-aid-cpr-aed": {
+    href: "/hsi-first-aid-cpr-aed",
+    name: "HSI First Aid, CPR and AED",
+    summary:
+      "Adult first aid plus CPR and AED for all ages, as a blended course, for workplaces and anyone outside healthcare.",
+  },
   "first-aid-cpr-aed": {
     href: "/first-aid-cpr-aed",
     name: "Red Cross First Aid/CPR/AED",
@@ -149,6 +155,7 @@ export const LOCATIONS: CityPage[] = [
       COURSES["basic-life-support"],
       COURSES.heartsaver,
       COURSES["first-aid-cpr-aed"],
+      COURSES["hsi-first-aid-cpr-aed"],
       COURSES.lifeguarding,
       COURSES["water-safety-instructor"],
       COURSES["lifeguarding-instructor"],
@@ -325,6 +332,7 @@ export const LOCATIONS: CityPage[] = [
       COURSES["basic-life-support"],
       COURSES.heartsaver,
       COURSES["first-aid-cpr-aed"],
+      COURSES["hsi-first-aid-cpr-aed"],
       COURSES.lifeguarding,
       COURSES["corporate-training"],
     ],
@@ -381,6 +389,7 @@ export const LOCATIONS: CityPage[] = [
       COURSES.lifeguarding,
       COURSES["water-safety-instructor"],
       COURSES["first-aid-cpr-aed"],
+      COURSES["hsi-first-aid-cpr-aed"],
       COURSES.heartsaver,
       COURSES.bls,
       COURSES["corporate-training"],
@@ -452,6 +461,7 @@ export const LOCATIONS: CityPage[] = [
     courses: [
       COURSES.bls,
       COURSES["first-aid-cpr-aed"],
+      COURSES["hsi-first-aid-cpr-aed"],
       COURSES.heartsaver,
       COURSES.lifeguarding,
       COURSES["water-safety-instructor"],

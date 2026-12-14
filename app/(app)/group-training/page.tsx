@@ -144,6 +144,10 @@ export default function Page() {
               <Link className={linkClassName} href="/first-aid-cpr-aed">
                 Red Cross First Aid/CPR/AED
               </Link>
+              . Offices and job sites can also take{" "}
+              <Link className={linkClassName} href="/hsi-first-aid-cpr-aed">
+                HSI First Aid, CPR and AED
+              </Link>
               .
             </li>
             <li>

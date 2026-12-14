@@ -9,6 +9,10 @@ export const AHA_COURSE_LINKS: SiteLink[] = [
   { label: "Instructor training", href: "/aha-instructor-training" },
 ];
 
+export const HSI_COURSE_LINKS: SiteLink[] = [
+  { label: "First Aid, CPR and AED", href: "/hsi-first-aid-cpr-aed" },
+];
+
 export const RED_CROSS_COURSE_LINKS: SiteLink[] = [
   { label: "Basic Life Support (BLS)", href: "/bls#red-cross-bls" },
   {

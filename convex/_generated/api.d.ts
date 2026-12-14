@@ -72,6 +72,7 @@ import type * as siteDocuments from "../siteDocuments.js";
 import type * as studentCertificateFiles from "../studentCertificateFiles.js";
 import type * as studentCertificateSchema from "../studentCertificateSchema.js";
 import type * as studentCertificates from "../studentCertificates.js";
+import type * as zzQaSeed from "../zzQaSeed.js";
 
 import type {
   ApiFromModules,
@@ -144,6 +145,7 @@ declare const fullApi: ApiFromModules<{
   studentCertificateFiles: typeof studentCertificateFiles;
   studentCertificateSchema: typeof studentCertificateSchema;
   studentCertificates: typeof studentCertificates;
+  zzQaSeed: typeof zzQaSeed;
 }>;
 
 /**

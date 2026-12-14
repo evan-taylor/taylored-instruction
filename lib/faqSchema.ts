@@ -193,6 +193,53 @@ export const firstAidFAQs: FAQItem[] = [
   },
 ];
 
+export const hsiFirstAidFAQs: FAQItem[] = [
+  {
+    question: "What does HSI First Aid, CPR and AED cover?",
+    answer:
+      "First aid for adults, plus CPR, AED use and choking care for adults, children and infants. The first aid part covers checking an ill or injured person, severe bleeding and tourniquets, shock, burns, head and spine injuries, stroke, seizures, diabetic emergencies, allergic reactions, suspected opioid overdose, poisoning, and heat and cold emergencies.",
+  },
+  {
+    question: "Does the all-ages version include pediatric first aid?",
+    answer:
+      "No. All ages refers to the CPR and AED part. The first aid part is for adults, and HSI says this course is not meant to meet pediatric first aid requirements for child care licensing. Child care staff should take Red Cross Adult and Pediatric First Aid/CPR/AED instead.",
+  },
+  {
+    question: "How does the blended course work?",
+    answer:
+      "You do HSI's online course at your own pace, then come to an in-person skills session where you practice and an instructor checks each skill. Finish the online part before your session. HSI expects the skills session within 60 days of finishing the online part.",
+  },
+  {
+    question: "Is it built on the 2025 CPR guidelines?",
+    answer:
+      "Yes. HSI First Aid | CPR AED conforms with the 2025 American Heart Association Guidelines Update for CPR and ECC and reflects the latest ILCOR treatment recommendations.",
+  },
+  {
+    question: "How long is HSI certification valid?",
+    answer: "HSI First Aid, CPR and AED certification is valid for 2 years.",
+  },
+  {
+    question: "Will my employer accept an HSI card?",
+    answer:
+      "HSI says its programs are accepted by thousands of employers, state agencies and licensing boards, and that they meet the recommendations in OSHA's Best Practices Guide for workplace first aid programs. OSHA itself doesn't approve any course, and no card is accepted everywhere, so check with your employer or licensor if they name a provider.",
+  },
+  {
+    question: "Should I take HSI, Red Cross or AHA Heartsaver?",
+    answer:
+      "They cover similar skills. Take the one your employer or licensor names, or any of them if they don't specify. If you need pediatric first aid for child care, take Red Cross Adult and Pediatric First Aid/CPR/AED.",
+  },
+  {
+    question: "Are there prerequisites or a minimum age?",
+    answer:
+      "There are no prerequisites, and HSI doesn't set a minimum age. To pass, each student has to perform the required skills without help.",
+  },
+  {
+    question: "When do I get my card?",
+    answer:
+      "HSI cards are digital. Once you pass the skills session, your card is emailed to you.",
+  },
+];
+
 export const lifeguardFAQs: FAQItem[] = [
   {
     question: "What are the prerequisites for Red Cross Lifeguarding?",

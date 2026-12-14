@@ -474,6 +474,33 @@ export const getFirstAidCPRAEDCourseSchema = (): CourseSchema => ({
   },
 });
 
+export const getHsiFirstAidCPRAEDCourseSchema = (): CourseSchema => ({
+  "@context": "https://schema.org",
+  "@type": "Course",
+  name: "HSI First Aid, CPR and AED (All Ages CPR)",
+  description:
+    "HSI First Aid | CPR AED blended course: adult first aid plus CPR and AED for adults, children and infants, built on the 2025 guidelines, in Vancouver, WA and San Luis Obispo, CA.",
+  provider: {
+    "@type": "Organization",
+    name: "Taylored Instruction",
+    url: BASE_URL,
+  },
+  url: `${BASE_URL}/hsi-first-aid-cpr-aed`,
+  courseCode: "HSI-FACPRAED",
+  educationalCredentialAwarded:
+    "HSI First Aid | Adult, Child, and Infant CPR AED Certification (Valid 2 Years)",
+  hasCourseInstance: {
+    "@type": "CourseInstance",
+    courseMode: "Blended",
+    inLanguage: "en-US",
+  },
+  offers: {
+    "@type": "Offer",
+    category: "Safety Training",
+    priceCurrency: "USD",
+  },
+});
+
 export const getHeartsaverCourseSchema = (): CourseSchema => ({
   "@context": "https://schema.org",
   "@type": "Course",
