@@ -38,7 +38,7 @@ const previews: Record<string, unknown> = {
   },
 };
 const checked: string[] = [];
-const reserve = vi.fn(() =>
+const reserve = vi.fn((_args: Record<string, unknown>) =>
   Promise.resolve({ orderId: "o1", total: 9000, status: "hold", expires: 0 })
 );
 
