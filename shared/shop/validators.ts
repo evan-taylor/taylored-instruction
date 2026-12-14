@@ -13,7 +13,7 @@ export type ProductKind = Infer<typeof productKind>;
 export const productImage = v.object({
   storageId: v.id("_storage"),
   alt: v.string(),
-  /** The Shopify image this was downloaded from, so a re-import skips it. */
+  /** The Shopify image this was imported from. */
   source: v.optional(v.string()),
 });
 
