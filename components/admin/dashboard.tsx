@@ -10,6 +10,11 @@ import {
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useQuery } from "convex/react";
 import Link from "next/link";
+import { useState } from "react";
+import {
+  CouponLinkDialog,
+  type CouponLinkTarget,
+} from "@/components/admin/coupon-link";
 import { useCertificationToday } from "@/components/certifications/certifications";
 import {
   formatDateTime,
@@ -131,6 +136,7 @@ function CertificationsCard() {
 export function AdminDashboard() {
   const summary = useQuery(api.registrationDashboard.summary);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const [linking, setLinking] = useState<CouponLinkTarget>();
   if (!summary) {
     return (
       <div className="space-y-6">
@@ -276,7 +282,24 @@ export function AdminDashboard() {
                         <StatusBadge status={s.visibility} />
                       </TD>
                       <TD className="text-right">
-                        <CopyButton value={`${origin}/s/${s.code}`} />
+                        <div className="flex items-center justify-end gap-1.5">
+                          <CopyButton value={`${origin}/s/${s.code}`} />
+                          <Button
+                            onClick={() =>
+                              setLinking({
+                                kind: "session",
+                                code: s.code,
+                                courseId: s.courseId,
+                                title: s.title,
+                              })
+                            }
+                            size="xs"
+                            type="button"
+                            variant="secondary"
+                          >
+                            With coupon
+                          </Button>
+                        </div>
                       </TD>
                     </TR>
                   ))}
@@ -500,6 +523,10 @@ export function AdminDashboard() {
           </CardContent>
         </Card>
       </div>
+      <CouponLinkDialog
+        onClose={() => setLinking(undefined)}
+        target={linking}
+      />
     </div>
   );
 }

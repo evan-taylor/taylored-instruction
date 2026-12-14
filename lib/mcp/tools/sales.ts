@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { withCoupon } from "@/shared/registration/coupon-link";
 import {
   DESTRUCTIVE_EXTERNAL,
   EXTERNAL,
@@ -129,6 +130,56 @@ export function registerSalesTools(server: McpServer, ctx: McpContext) {
           { id: saved, code },
           previous ? "Coupon updated" : "Coupon created"
         );
+      })
+  );
+
+  server.registerTool(
+    "coupon_link",
+    {
+      title: "Coupon link",
+      description:
+        "Builds a registration link that opens with a coupon already applied: /s/<sessionCode>?coupon=CODE for a class, or /courses/<courseSlug>?coupon=CODE for a course page (self-paced checkout, or a scheduled course's date list, whose class links keep the coupon). Checks the coupon with the same rules checkout uses (enabled, not expired, course scope, uses left) and fails if it would not apply. Pass exactly one of sessionCode or courseSlug.",
+      inputSchema: {
+        sessionCode: z.string().min(1).optional(),
+        courseSlug: z.string().min(1).optional(),
+        couponCode: z.string().min(1),
+      },
+      annotations: READ,
+    },
+    (args) =>
+      run(async () => {
+        if (Boolean(args.sessionCode) === Boolean(args.courseSlug)) {
+          throw new Error("Pass exactly one of sessionCode or courseSlug");
+        }
+        const offering = await ctx.convex.query(
+          api.registration.detail,
+          args.sessionCode
+            ? { code: args.sessionCode }
+            : { slug: args.courseSlug }
+        );
+        if (!offering) {
+          throw new Error(
+            args.sessionCode
+              ? "No published session has that code"
+              : "No published course has that slug"
+          );
+        }
+        const check = await ctx.convex.query(api.registration.couponPreview, {
+          courseId: offering.courseId,
+          code: args.couponCode,
+        });
+        if (check.kind === "invalid") {
+          throw new Error(`${check.code}: ${check.message}`);
+        }
+        const path = args.sessionCode
+          ? `/s/${encodeURIComponent(args.sessionCode)}`
+          : `/courses/${encodeURIComponent(args.courseSlug ?? "")}`;
+        return ok({
+          url: withCoupon(`${ctx.siteUrl}${path}`, check.code),
+          title: offering.title,
+          enrollment: offering.state,
+          coupon: check,
+        });
       })
   );
 

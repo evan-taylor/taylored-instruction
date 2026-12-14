@@ -1,5 +1,6 @@
 "use client";
 import {
+  IconChainLink2,
   IconCircleBanSign,
   IconCircleCheck,
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
@@ -27,6 +28,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { formatMoney } from "@/shared/registration/domain";
+import { CouponLinkDialog } from "./coupon-link";
 
 type Coupon = Doc<"registrationCoupons">;
 type Course = Doc<"registrationCourses">;
@@ -125,11 +127,13 @@ function CouponRow({
   courses,
   onEdit,
   onToggle,
+  onCopyLink,
 }: {
   coupon: Coupon;
   courses: Course[] | undefined;
   onEdit: () => void;
   onToggle: () => void;
+  onCopyLink: () => void;
 }) {
   return (
     <TR>
@@ -178,6 +182,13 @@ function CouponRow({
           </Button>
           <RowMenu label={`More actions for ${coupon.code}`}>
             <MenuItem
+              disabled={coupon.disabled}
+              icon={IconChainLink2}
+              onSelect={onCopyLink}
+            >
+              Copy link with coupon
+            </MenuItem>
+            <MenuItem
               icon={coupon.disabled ? IconCircleCheck : IconCircleBanSign}
               onSelect={onToggle}
             >
@@ -196,12 +207,14 @@ function CouponsTable({
   onNew,
   onEdit,
   onToggle,
+  onCopyLink,
 }: {
   coupons: Coupon[] | undefined;
   courses: Course[] | undefined;
   onNew: () => void;
   onEdit: (c: Coupon) => void;
   onToggle: (c: Coupon) => void;
+  onCopyLink: (c: Coupon) => void;
 }) {
   if (coupons === undefined) {
     return (
@@ -249,6 +262,7 @@ function CouponsTable({
             coupon={c}
             courses={courses}
             key={c._id}
+            onCopyLink={() => onCopyLink(c)}
             onEdit={() => onEdit(c)}
             onToggle={() => onToggle(c)}
           />
@@ -771,6 +785,7 @@ export function CouponAdmin() {
   );
   const [editor, setEditor] = useState<EditorState>({ open: false });
   const [toggling, setToggling] = useState<Coupon>();
+  const [linking, setLinking] = useState<Coupon>();
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -800,6 +815,7 @@ export function CouponAdmin() {
           <CouponsTable
             coupons={coupons}
             courses={courses}
+            onCopyLink={setLinking}
             onEdit={(c) => {
               setMessage("");
               setEditor({ open: true, coupon: c });
@@ -821,6 +837,10 @@ export function CouponAdmin() {
           onClose={() => setEditor({ open: false })}
         />
       ) : null}
+      <CouponLinkDialog
+        onClose={() => setLinking(undefined)}
+        target={linking ? { kind: "coupon", coupon: linking } : undefined}
+      />
       <ToggleDialog
         coupon={toggling}
         onClose={() => setToggling(undefined)}
