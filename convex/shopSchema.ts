@@ -26,7 +26,6 @@ export const shopTables = {
   shopProducts: defineTable(productFields)
     .index("by_slug", ["slug"])
     .index("by_archived_and_sortOrder", ["archived", "sortOrder"])
-    .index("by_shopifyId", ["shopify.id"])
     .index("by_materialId", ["materialId"]),
   shopOrders: defineTable({
     number: v.string(),

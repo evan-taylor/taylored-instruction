@@ -63,7 +63,6 @@ import type * as shopAdmin from "../shopAdmin.js";
 import type * as shopCheckout from "../shopCheckout.js";
 import type * as shopFulfillment from "../shopFulfillment.js";
 import type * as shopHelpers from "../shopHelpers.js";
-import type * as shopImport from "../shopImport.js";
 import type * as shopLegacy from "../shopLegacy.js";
 import type * as shopReports from "../shopReports.js";
 import type * as shopSchema from "../shopSchema.js";
@@ -135,7 +134,6 @@ declare const fullApi: ApiFromModules<{
   shopCheckout: typeof shopCheckout;
   shopFulfillment: typeof shopFulfillment;
   shopHelpers: typeof shopHelpers;
-  shopImport: typeof shopImport;
   shopLegacy: typeof shopLegacy;
   shopReports: typeof shopReports;
   shopSchema: typeof shopSchema;

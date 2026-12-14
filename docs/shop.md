@@ -208,16 +208,6 @@ site URL). Besides the events registration already needs
 `invoice.payment_failed`, `invoice.payment_action_required`, `invoice.voided`
 and `invoice.marked_uncollectible` on that endpoint.
 
-## Importing from Shopify
-
-`convex/shopImport.ts` reads the store's public `products.json` and
-`collections.json` from taylored-instruction.myshopify.com, downloads the images
-into Convex storage and creates or refreshes products by Shopify id. Re-running
-it refreshes titles, descriptions, options, variants and prices, skips images it
-already stored, and keeps shop-only settings (visibility, order, stock,
-instructor-only, tax code). Run it from Admin → Shop → Import from Shopify, or
-with `bunx convex run shopImport:run`.
-
 ## Old shop URLs
 
 `next.config.js` sends every URL on the `shop.tayloredinstruction.com` host to
