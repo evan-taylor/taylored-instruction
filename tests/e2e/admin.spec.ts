@@ -67,6 +67,7 @@ test("admin dashboard and every admin page render for an administrator", async (
     ["/admin/sessions", "Sessions"],
     ["/admin/materials", "Materials & keycodes"],
     ["/admin/coupons", "Coupons"],
+    ["/admin/site-documents", "Site documents"],
     ["/admin/registrations", "Registrations"],
     ["/admin/registration-activity", "Activity & attention"],
     ["/admin/groups", "Groups & invoices"],

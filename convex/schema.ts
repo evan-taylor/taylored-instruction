@@ -175,6 +175,24 @@ const instructorCertificationDigests = defineTable({
   error: v.optional(v.string()),
 }).index("by_week", ["week"]);
 
+/** PDFs served publicly at /docs/<slug>.pdf and linked from class pages. */
+const siteDocuments = defineTable({
+  slug: v.string(),
+  title: v.string(),
+  page: v.string(),
+  storageId: v.id("_storage"),
+  size: v.number(),
+  /** Changes whenever the file is replaced, so versioned links can cache for a year. */
+  version: v.string(),
+  published: v.boolean(),
+  position: v.number(),
+  updatedAt: v.number(),
+  updatedBy: v.id("users"),
+})
+  .index("by_slug", ["slug"])
+  .index("by_page", ["page", "position"])
+  .index("by_storage", ["storageId"]);
+
 const schema = defineSchema({
   ...authTables,
   ...registrationTables,
@@ -220,6 +238,7 @@ const schema = defineSchema({
     kind: v.optional(v.literal("aligned")),
   }).index("by_email", ["email"]),
 
+  siteDocuments,
   ...alignedTables,
   ...studentCertificateTables,
   ...shopTables,

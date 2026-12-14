@@ -11,6 +11,7 @@ import { registerPeopleTools } from "./tools/people";
 import { registerRegistrationTools } from "./tools/registrations";
 import { registerSalesTools } from "./tools/sales";
 import { registerShopTools } from "./tools/shop";
+import { registerSiteDocumentTools } from "./tools/site-documents";
 
 export const SERVER_INFO = {
   name: "taylored-instruction-admin",
@@ -33,6 +34,7 @@ export function createMcpServer(ctx: McpContext) {
   registerPeopleTools(server, ctx);
   registerShopTools(server, ctx);
   registerInventoryTools(server, ctx);
+  registerSiteDocumentTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server);
   return server;

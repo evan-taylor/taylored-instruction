@@ -8,6 +8,7 @@ import {
   IconCalendarDays,
   IconChart3,
   IconCrossMedium,
+  IconFilePdf,
   IconGraduateCap,
   IconKey2,
   IconLayoutDashboard,
@@ -102,6 +103,11 @@ const NAV: { group?: string; items: NavItem[] }[] = [
       },
       { label: "Coupons", href: "/admin/coupons", icon: IconTicket },
       { label: "Course templates", href: "/admin/courses", icon: IconBook },
+      {
+        label: "Site documents",
+        href: "/admin/site-documents",
+        icon: IconFilePdf,
+      },
     ],
   },
   {
