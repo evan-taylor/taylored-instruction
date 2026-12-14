@@ -81,6 +81,7 @@ import {
 import { InvitationActions } from "./invitation";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
+import { useRegistrationRecovery } from "./use-registration-recovery";
 
 type Offering = NonNullable<FunctionReturnType<typeof api.registration.detail>>;
 type Material = Offering["config"]["materials"][number];
@@ -685,6 +686,7 @@ function useRegistrationForm(
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
+  const noteStarted = useRegistrationRecovery(sessionId, setPurchaser);
   const name = fullName(firstName, lastName);
   const attendees = (
     registeringSelf
@@ -897,6 +899,7 @@ function useRegistrationForm(
     change,
     purchaser,
     setPurchaser,
+    notePurchaser: () => noteStarted(purchaser, firstName),
     name,
     firstName,
     setFirstName: (value: string) => {
@@ -1505,6 +1508,7 @@ function PurchaserCard({
               <TextInput
                 {...props}
                 autoComplete="email"
+                onBlur={form.notePurchaser}
                 onChange={(e) => form.setPurchaser(e.target.value)}
                 required
                 type="email"

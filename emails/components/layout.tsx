@@ -33,6 +33,8 @@ type EmailLayoutProps = {
   footer?: ReactNode;
   /** Opt-out link for reminder and marketing mail. */
   unsubscribeUrl?: string;
+  /** Why this address gets the mail, shown before the opt-out link. */
+  unsubscribeReason?: string;
 };
 
 /** Logo, one content column, and a quiet footer shared by every email. */
@@ -41,6 +43,7 @@ export function EmailLayout({
   children,
   footer,
   unsubscribeUrl,
+  unsubscribeReason = "You’re receiving this because we issued your certificate.",
   policy,
 }: EmailLayoutProps) {
   const policyWords = policy ? policyNoticeWords(policy) : null;
@@ -94,7 +97,7 @@ export function EmailLayout({
           </FooterText>
           {unsubscribeUrl ? (
             <FooterText>
-              You’re receiving this because we issued your certificate.{" "}
+              {unsubscribeReason}{" "}
               <Link href={unsubscribeUrl} style={styles.footerLink}>
                 Unsubscribe from reminder and marketing emails
               </Link>

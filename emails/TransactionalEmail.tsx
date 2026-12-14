@@ -26,6 +26,8 @@ export type TransactionalEmailProps = {
   details?: DetailRow[];
   note?: string;
   policy?: PolicyNotice;
+  /** Opt-out link for reminder and marketing mail, and why they get it. */
+  unsubscribe?: { url: string; reason: string };
 };
 
 export const REVIEW_PROMPT =
@@ -48,9 +50,15 @@ export default function TransactionalEmail({
   details,
   note,
   policy,
+  unsubscribe,
 }: TransactionalEmailProps) {
   return (
-    <EmailLayout policy={policy} preview={preview}>
+    <EmailLayout
+      policy={policy}
+      preview={preview}
+      unsubscribeReason={unsubscribe?.reason}
+      unsubscribeUrl={unsubscribe?.url}
+    >
       <Title>{title}</Title>
       {body}
       {paragraphs.map((paragraph) => (
