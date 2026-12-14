@@ -20,7 +20,7 @@ const SERVICES: Service[] = [
     pages: [
       { label: "AHA BLS", href: "/bls" },
       { label: "AHA Heartsaver", href: "/heartsaver" },
-      { label: "Red Cross BLS", href: "/basic-life-support" },
+      { label: "Red Cross BLS", href: "/bls#red-cross-bls" },
       { label: "Red Cross First Aid/CPR/AED", href: "/first-aid-cpr-aed" },
       { label: "Corporate training", href: "/corporate-training" },
       { label: "AED sales", href: "/aeds" },

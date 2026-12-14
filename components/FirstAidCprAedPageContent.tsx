@@ -131,7 +131,7 @@ export default function FirstAidCprAedPageContent() {
           </Link>{" "}
           do the same job. Take the one your employer or licensing agency names,
           or either one if they don't specify. Healthcare workers need{" "}
-          <Link className={linkClassName} href="/basic-life-support">
+          <Link className={linkClassName} href="/bls">
             BLS
           </Link>{" "}
           instead. For more help choosing, read{" "}

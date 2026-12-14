@@ -207,6 +207,13 @@ const nextConfig = {
         permanent: true,
       },
 
+      // Red Cross BLS merged into the single BLS page.
+      {
+        source: "/basic-life-support/:path*",
+        destination: "/bls#red-cross-bls",
+        permanent: true,
+      },
+
       // Near-duplicate blog posts consolidated into the post we keep.
       ...Object.entries(blogRedirects).map(([from, to]) => ({
         source: `/blog${from}`,

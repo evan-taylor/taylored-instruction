@@ -130,7 +130,7 @@ export default function Page() {
                 AHA BLS
               </Link>{" "}
               or{" "}
-              <Link className={linkClassName} href="/basic-life-support">
+              <Link className={linkClassName} href="/bls#red-cross-bls">
                 Red Cross BLS
               </Link>
               .

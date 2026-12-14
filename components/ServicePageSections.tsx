@@ -28,14 +28,22 @@ export const CERTIFICATION_FACTS: QuickFact[] = [
   },
 ];
 
-export function QuickFacts({ facts }: { facts: QuickFact[] }) {
+export function QuickFacts({
+  facts,
+  id = "quick-facts",
+  title = "Quick facts",
+}: {
+  facts: QuickFact[];
+  id?: string;
+  title?: string;
+}) {
   return (
     <section
-      aria-labelledby="quick-facts"
+      aria-labelledby={id}
       className="rounded-lg border border-slate-200 bg-slate-50 p-6 md:p-8"
     >
-      <h2 className="mb-5 font-bold text-2xl text-slate-950" id="quick-facts">
-        Quick facts
+      <h2 className="mb-5 font-bold text-2xl text-slate-950" id={id}>
+        {title}
       </h2>
       <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
         {facts.map((fact) => (

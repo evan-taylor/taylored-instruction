@@ -20,7 +20,7 @@ const COURSES = {
       "American Heart Association BLS for nurses, EMTs, dental teams and other healthcare workers, in person or as a HeartCode skills session.",
   },
   "basic-life-support": {
-    href: "/basic-life-support",
+    href: "/bls#red-cross-bls",
     name: "Red Cross Basic Life Support",
     summary:
       "The American Red Cross BLS course, for employers and programs that ask for a Red Cross card.",

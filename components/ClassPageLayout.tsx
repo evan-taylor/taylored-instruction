@@ -37,12 +37,20 @@ type ClassPageLayoutProps = {
 
 type ClassPageSectionProps = {
   children: ReactNode;
+  id?: string;
   title: string;
 };
 
-export function ClassPageSection({ children, title }: ClassPageSectionProps) {
+export function ClassPageSection({
+  children,
+  id,
+  title,
+}: ClassPageSectionProps) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-xs md:p-8">
+    <section
+      className="scroll-mt-24 rounded-lg border border-slate-200 bg-white p-6 shadow-xs md:p-8"
+      id={id}
+    >
       <h2 className="mb-4 font-bold text-2xl text-slate-950">{title}</h2>
       <div className="space-y-4 text-slate-700 leading-relaxed">{children}</div>
     </section>

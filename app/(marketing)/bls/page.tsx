@@ -2,19 +2,20 @@
 
 import { cacheLife } from "next/cache";
 import BlsPageContent from "@/components/BlsPageContent";
-import { ahaBlsFAQs, getFAQSchema } from "@/lib/faqSchema";
+import { blsFAQs, getFAQSchema } from "@/lib/faqSchema";
 import { withLiveInstances } from "@/lib/registration-seo";
 import { buildPageMetadata } from "@/lib/seo";
 import {
   generateJSONLD,
   getBLSCourseSchema,
   getBreadcrumbSchema,
+  getRedCrossBLSCourseSchema,
   getWebPageSchema,
 } from "@/lib/structuredData";
 
 const pageTitle = "AHA BLS Classes for Healthcare Providers, Vancouver WA";
 const pageDescription =
-  "American Heart Association BLS Provider certification for nurses, dental teams, EMTs and clinical students, in person or as HeartCode BLS.";
+  "American Heart Association BLS Provider certification for nurses, dental teams, EMTs and students, in person or as HeartCode BLS. Red Cross BLS too.";
 
 export const metadata = buildPageMetadata({
   title: pageTitle,
@@ -33,6 +34,8 @@ export const metadata = buildPageMetadata({
     "BLS certification San Luis Obispo CA",
     "BLS course for nurses EMTs",
     "same-day AHA BLS eCard",
+    "Red Cross BLS class Vancouver WA",
+    "Red Cross basic life support certification",
   ],
 });
 
@@ -45,8 +48,10 @@ export default async function BlsPage() {
     path: "/bls",
   });
 
-  // Generate structured data
-  const courseSchema = await withLiveInstances(getBLSCourseSchema(), "bls");
+  const [courseSchema, redCrossCourseSchema] = await Promise.all([
+    withLiveInstances(getBLSCourseSchema(), "bls"),
+    withLiveInstances(getRedCrossBLSCourseSchema(), "basic-life-support"),
+  ]);
   const breadcrumbSchema = getBreadcrumbSchema([
     { name: "Home", url: "https://tayloredinstruction.com" },
     { name: "BLS Certification", url: "https://tayloredinstruction.com/bls" },
@@ -63,11 +68,15 @@ export default async function BlsPage() {
         type="application/ld+json"
       />
       <script
+        dangerouslySetInnerHTML={generateJSONLD(redCrossCourseSchema)}
+        type="application/ld+json"
+      />
+      <script
         dangerouslySetInnerHTML={generateJSONLD(breadcrumbSchema)}
         type="application/ld+json"
       />
       <script
-        dangerouslySetInnerHTML={generateJSONLD(getFAQSchema(ahaBlsFAQs))}
+        dangerouslySetInnerHTML={generateJSONLD(getFAQSchema(blsFAQs))}
         type="application/ld+json"
       />
       <BlsPageContent />
