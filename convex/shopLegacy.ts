@@ -1,8 +1,9 @@
-import { type Infer, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import Stripe from "stripe";
 import { registrationStripeKey } from "../shared/registration/environment";
 import { internal } from "./_generated/api";
 import { action, internalQuery } from "./_generated/server";
+import { staff } from "./registrationHelpers";
 
 /**
  * The retired eCard catalog. #156 removed its pages and queries but kept the
@@ -22,6 +23,18 @@ const legacyRow = v.object({
   categories: v.optional(v.array(v.string())),
   imageUrls: v.array(v.string()),
   stripePriceId: v.optional(v.string()),
+});
+
+export const requireAdmin = internalQuery({
+  args: {},
+  returns: v.id("users"),
+  handler: async (ctx) => {
+    const actor = await staff(ctx);
+    if (!actor.admin) {
+      throw new ConvexError("Forbidden");
+    }
+    return actor.userId;
+  },
 });
 
 export const rows = internalQuery({
@@ -89,7 +102,7 @@ export const ecardProducts = action({
     ),
   }),
   handler: async (ctx) => {
-    await ctx.runQuery(internal.shopImport.requireAdmin, {});
+    await ctx.runQuery(internal.shopLegacy.requireAdmin, {});
     const products: Infer<typeof legacyRow>[] = await ctx.runQuery(
       internal.shopLegacy.rows,
       {}

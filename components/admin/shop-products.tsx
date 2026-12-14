@@ -4,7 +4,6 @@ import {
   IconArrowDown,
   IconArrowRotateCounterClockwise,
   IconArrowUp,
-  IconCloudDownload,
   IconDotGrid2x3,
   IconImages1,
   IconPackage,
@@ -13,7 +12,7 @@ import {
   IconTag,
   IconTrashCan,
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Image from "next/image";
 import Link from "next/link";
@@ -653,7 +652,7 @@ function Categories({
         </Table>
       ) : (
         <EmptyState
-          description="Create one, or import Shopify's collections with Import from Shopify."
+          description="Create one to group products in the shop."
           icon={<IconTag aria-hidden="true" className="h-6 w-6" />}
           title="No categories yet"
         />
@@ -689,65 +688,6 @@ function Categories({
   );
 }
 
-function ImportButton({ report }: { report: Report }) {
-  const run = useAction(api.shopImport.importShopify);
-  const [open, setOpen] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [catalog, setCatalog] = useState<File | null>(null);
-  return (
-    <>
-      <Button onClick={() => setOpen(true)} size="sm" variant="secondary">
-        <IconCloudDownload aria-hidden="true" className="h-4 w-4" />
-        Import from Shopify
-      </Button>
-      <ConfirmDialog
-        busy={running}
-        confirmLabel={running ? "Importing…" : "Import"}
-        description="Copies every product, image, and collection from the Shopify store. Products imported before are updated in place, so running it again is safe."
-        onClose={() => {
-          if (!running) {
-            setOpen(false);
-          }
-        }}
-        onConfirm={async () => {
-          setRunning(true);
-          try {
-            const result = await run(
-              catalog ? { catalog: await catalog.text() } : {}
-            );
-            report(
-              `Importing ${pluralize(result.products, "product")} and ${pluralize(result.categories, "category", "categories")} from Shopify. Products and images appear here over the next minute.`,
-              "success"
-            );
-            setOpen(false);
-          } catch (error) {
-            report(errorText(error), "danger");
-          } finally {
-            setRunning(false);
-          }
-        }}
-        open={open}
-        title="Import from Shopify?"
-      >
-        <label className="block text-slate-700 text-sm">
-          <span className="font-medium">products.json (optional)</span>
-          <span className="mt-1 block text-slate-500">
-            If Shopify refuses our servers, open
-            taylored-instruction.myshopify.com/products.json in your browser,
-            save the page, and choose the file here.
-          </span>
-          <input
-            accept="application/json,.json"
-            className="mt-2 block w-full text-sm"
-            onChange={(event) => setCatalog(event.target.files?.[0] ?? null)}
-            type="file"
-          />
-        </label>
-      </ConfirmDialog>
-    </>
-  );
-}
-
 export function ShopProducts() {
   const [view, setView] = useState<View>("active");
   const active = useQuery(api.shopAdmin.products, { archived: false });
@@ -763,13 +703,10 @@ export function ShopProducts() {
     <div className="space-y-6">
       <PageHeader
         actions={
-          <>
-            <ImportButton report={report} />
-            <Button href="/admin/shop/new" size="sm">
-              <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
-              New product
-            </Button>
-          </>
+          <Button href="/admin/shop/new" size="sm">
+            <IconPlusLarge aria-hidden="true" className="h-4 w-4" />
+            New product
+          </Button>
         }
         description="What the shop sells, in the order customers see it."
         eyebrow="Shop"
@@ -801,7 +738,7 @@ export function ShopProducts() {
                     New product
                   </Button>
                 }
-                description="Add a product, or bring the current catalog over with Import from Shopify."
+                description="Add a product to start selling it in the shop."
                 icon={<IconPackage aria-hidden="true" className="h-6 w-6" />}
                 title="No products yet"
               />
