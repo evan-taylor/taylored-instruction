@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { isAdminEmail } from "@/lib/admin";
 import {
   AHA_COURSE_LINKS,
+  HSI_COURSE_LINKS,
   PRODUCT_LINKS,
   RED_CROSS_COURSE_LINKS,
   TRAINING_SERVICE_LINKS,
@@ -107,6 +108,11 @@ const generateNavLinks = (
         label: "American Red Cross courses",
       },
       ...RED_CROSS_COURSE_LINKS.map((link) => ({ ...link, indent: true })),
+      {
+        type: "divider",
+        label: "HSI courses",
+      },
+      ...HSI_COURSE_LINKS.map((link) => ({ ...link, indent: true })),
     ],
   },
   {

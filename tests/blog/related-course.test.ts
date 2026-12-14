@@ -128,6 +128,18 @@ describe("classForPost", () => {
     );
   });
 
+  it("sends HSI posts to the HSI course, not the Red Cross one", () => {
+    expect(classFor("hsi-cpr-certification-explained")).toBe(
+      "hsi-first-aid-cpr-aed"
+    );
+    expect(classFor("guide", "Health & Safety Institute first aid")).toBe(
+      "hsi-first-aid-cpr-aed"
+    );
+    expect(
+      classForPost({ slug: "what-is-hsi-first-aid", title: "" })?.href
+    ).toBe("/hsi-first-aid-cpr-aed");
+  });
+
   it("links each class to its course page", () => {
     expect(
       classForPost({ slug: "what-is-bls-certification", title: "" })

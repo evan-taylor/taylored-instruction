@@ -4,6 +4,7 @@ export const SITE_DOCUMENT_PAGES = [
   { key: "bls", label: "BLS (American Heart Association)" },
   { key: "heartsaver", label: "Heartsaver" },
   { key: "first-aid-cpr-aed", label: "First Aid/CPR/AED" },
+  { key: "hsi-first-aid-cpr-aed", label: "HSI First Aid, CPR and AED" },
   { key: "fa-cpr-aed-instructor", label: "First Aid/CPR/AED Instructor" },
   { key: "aha-instructor-training", label: "AHA Instructor training" },
   { key: "lifeguarding", label: "Lifeguarding" },

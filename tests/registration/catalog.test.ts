@@ -32,6 +32,33 @@ it("matches a course by slug, then by title keyword, never through an exclusion"
   ).toBe(true);
 });
 
+it("keeps the HSI course on its own page and off the Red Cross page", () => {
+  const hsi = COURSE_CATALOG["hsi-first-aid-cpr-aed"];
+  const redCross = COURSE_CATALOG["first-aid-cpr-aed"];
+  const course = {
+    slug: "hsi-first-aid-cpr-aed-blended",
+    title: "HSI First Aid, CPR and AED (All Ages) - Blended",
+  };
+  expect(matchesCourse(course, hsi)).toBe(true);
+  expect(matchesCourse({ ...course, slug: "renamed" }, hsi)).toBe(true);
+  expect(matchesCourse({ ...course, slug: "renamed" }, redCross)).toBe(false);
+  expect(
+    matchesCourse(
+      {
+        slug: "adult-pediatric-first-aid-cpr-aed-blended",
+        title: "Adult and Pediatric First Aid/CPR/AED - Blended",
+      },
+      hsi
+    )
+  ).toBe(false);
+  expect(
+    matchesCourse(
+      { slug: "other", title: "HSI Pediatric First Aid | CPR AED" },
+      hsi
+    )
+  ).toBe(false);
+});
+
 it("splits a venue string into a name and a street address", () => {
   expect(
     parsePlace(

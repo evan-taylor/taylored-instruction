@@ -6,6 +6,7 @@ import {
 } from "@central-icons-react/round-outlined-radius-2-stroke-2"; // Import icons
 import { cacheLife } from "next/cache";
 import Image from "next/image";
+import Link from "next/link";
 import { Button } from "@/components/ui/Button"; // Import the Button component
 import { ChamberBadge } from "@/components/ui/ChamberBadge";
 import { BUSINESS } from "@/lib/business";
@@ -216,7 +217,14 @@ export default async function AboutPage() {
                 <p className="text-text-light">
                   We are an authorized American Red Cross Licensed Training
                   Provider, American Heart Association Training Site (Aligned
-                  with Resuscitation Group), and HSI Training Center.
+                  with Resuscitation Group), and{" "}
+                  <Link
+                    className="font-medium text-primary hover:underline"
+                    href="/hsi-first-aid-cpr-aed"
+                  >
+                    HSI Training Center
+                  </Link>
+                  .
                 </p>
               </div>
             </div>

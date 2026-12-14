@@ -3,6 +3,7 @@ import {
   getBLSCourseSchema,
   getFirstAidCPRAEDCourseSchema,
   getHeartsaverCourseSchema,
+  getHsiFirstAidCPRAEDCourseSchema,
   getLifeguardingCourseSchema,
   getRedCrossBLSCourseSchema,
 } from "@/lib/structuredData";
@@ -15,6 +16,7 @@ describe("service page Course schemas", () => {
     ["Red Cross BLS", getRedCrossBLSCourseSchema],
     ["First Aid/CPR/AED", getFirstAidCPRAEDCourseSchema],
     ["Heartsaver", getHeartsaverCourseSchema],
+    ["HSI First Aid, CPR and AED", getHsiFirstAidCPRAEDCourseSchema],
     ["Lifeguarding", getLifeguardingCourseSchema],
   ])("%s states no fixed course length", (_name, build) => {
     expect(JSON.stringify(build())).not.toMatch(FIXED_LENGTH);

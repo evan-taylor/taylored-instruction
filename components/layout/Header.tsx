@@ -135,6 +135,15 @@ const generateNavLinks = (
         href: "/fa-cpr-aed-instructor",
         indent: true,
       },
+      {
+        type: "divider",
+        label: "HSI courses",
+      },
+      {
+        label: "First Aid, CPR and AED",
+        href: "/hsi-first-aid-cpr-aed",
+        indent: true,
+      },
     ],
   },
   {

@@ -40,6 +40,7 @@ const FOCUS_COURSE_LINKS = [
   { href: "/heartsaver", label: "AHA Heartsaver" },
   { href: "/first-aid-cpr-aed", label: "Red Cross First Aid/CPR/AED" },
   { href: "/bls#red-cross-bls", label: "Red Cross BLS" },
+  { href: "/hsi-first-aid-cpr-aed", label: "HSI First Aid, CPR and AED" },
 ];
 
 function DateTile({ start, timeZone }: { start: number; timeZone: string }) {

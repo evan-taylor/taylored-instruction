@@ -81,6 +81,10 @@ const CLASS_RULES: { pattern: RegExp; course: PostClass }[] = [
     course: classFor("bls", "AHA BLS"),
   },
   {
+    pattern: /\b(hsi|health (and )?safety institute)\b/,
+    course: classFor("hsi-first-aid-cpr-aed", "HSI First Aid, CPR and AED"),
+  },
+  {
     pattern:
       /\b(cpr|first aid|aeds?|defibrillators?|cardiac|choking|bleeding|breathing|collapsed|bloodborne|osha|emergenc\w*|safety|responders?|oxygen)\b/,
     course: classFor("first-aid-cpr-aed", "First Aid/CPR/AED"),
