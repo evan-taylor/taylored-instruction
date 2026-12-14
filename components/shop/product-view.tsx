@@ -10,6 +10,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/page-header";
+import { useLoginHref } from "@/hooks/useLoginHref";
 import { trackShop } from "@/lib/shop-analytics";
 import { cart } from "@/lib/shop-cart";
 import type { ShopProduct } from "@/lib/shop-seo";
@@ -252,6 +253,7 @@ export function ProductView({
   product: ShopProduct;
   description: ReactNode;
 }) {
+  const loginUrl = useLoginHref();
   const [picks, setPicks] = useState(() => initialPicks(product));
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState<"added" | "full" | null>(null);
@@ -325,7 +327,7 @@ export function ProductView({
             For instructors only.{" "}
             <Link
               className="font-medium underline underline-offset-2"
-              href="/login"
+              href={loginUrl}
             >
               Sign in with your instructor account
             </Link>{" "}

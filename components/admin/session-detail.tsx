@@ -34,6 +34,7 @@ import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ClassInterestPrompt } from "./class-interest";
+import { CouponLinkDialog } from "./coupon-link";
 import { staffLabel } from "./instructor-picker";
 import { SessionFiles } from "./session-files";
 import { SessionKeycodes } from "./session-keycodes";
@@ -68,6 +69,7 @@ export function SessionDetail({
 }) {
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [couponLinkOpen, setCouponLinkOpen] = useState(false);
   const session = useQuery(api.registrationOperations.sessionForStaff, {
     sessionId,
   });
@@ -133,6 +135,14 @@ export function SessionDetail({
               value={`${origin}/s/${session.code}`}
             />
             <Button
+              onClick={() => setCouponLinkOpen(true)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Link with coupon
+            </Button>
+            <Button
               onClick={() => setEditOpen(true)}
               size="sm"
               type="button"
@@ -164,6 +174,19 @@ export function SessionDetail({
       >
         {enrollOpen ? <ManualEnrollment initialSessionId={sessionId} /> : null}
       </Modal>
+      <CouponLinkDialog
+        onClose={() => setCouponLinkOpen(false)}
+        target={
+          couponLinkOpen
+            ? {
+                kind: "session",
+                code: session.code,
+                courseId: session.courseId,
+                title: session.title,
+              }
+            : undefined
+        }
+      />
       {editOpen ? (
         <SessionEditDialog
           onClose={() => setEditOpen(false)}

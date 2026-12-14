@@ -9,7 +9,11 @@ import { attributeEmail } from "../shared/email-attribution";
 import { registrationProperties } from "../shared/registration/analytics";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import { certificateEmail } from "../shared/registration/certificate-email";
-import { registrationEmail, waitlistEmail } from "../shared/registration/email";
+import {
+  recoveryEmail,
+  registrationEmail,
+  waitlistEmail,
+} from "../shared/registration/email";
 import {
   assertRegistrationPaymentMode,
   registrationRecipient,
@@ -173,12 +177,40 @@ type ClaimedJob = NonNullable<
   FunctionReturnType<typeof internal.registrationMail.claim>
 >;
 
+/** RFC 8058 one-click unsubscribe headers pointing at the Convex HTTP route. */
+function unsubscribeHeaders(
+  token: string | undefined,
+  page: string | undefined
+) {
+  const site = process.env.CONVEX_SITE_URL;
+  return token && site && page
+    ? {
+        "List-Unsubscribe": `<${site}/email/unsubscribe?token=${encodeURIComponent(token)}>, <${page}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      }
+    : undefined;
+}
+
 /**
- * Certificate mail has its own template; reminders also carry RFC 8058
- * one-click unsubscribe headers pointing at the Convex HTTP route.
+ * Certificate and finish-your-registration mail have their own templates;
+ * reminders and registration follow-ups carry unsubscribe headers.
  */
 function renderJob(job: ClaimedJob, send: string) {
   const attribution = { campaign: job.campaign, send };
+  if (job.recovery) {
+    const rendered = attributeEmail(
+      recoveryEmail(job.recovery, job.subject, baseUrl(), attribution),
+      attribution,
+      baseUrl()
+    );
+    return {
+      rendered,
+      headers: unsubscribeHeaders(
+        job.recovery.unsubscribeToken,
+        rendered.unsubscribeUrl
+      ),
+    };
+  }
   if (job.waitlist) {
     return {
       rendered: attributeEmail(
@@ -204,17 +236,12 @@ function renderJob(job: ClaimedJob, send: string) {
     attribution,
     baseUrl()
   );
-  const token = job.certificate.unsubscribeToken;
-  const site = process.env.CONVEX_SITE_URL;
   return {
     rendered,
-    headers:
-      token && site && rendered.unsubscribeUrl
-        ? {
-            "List-Unsubscribe": `<${site}/email/unsubscribe?token=${encodeURIComponent(token)}>, <${rendered.unsubscribeUrl}>`,
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          }
-        : undefined,
+    headers: unsubscribeHeaders(
+      job.certificate.unsubscribeToken,
+      rendered.unsubscribeUrl
+    ),
   };
 }
 

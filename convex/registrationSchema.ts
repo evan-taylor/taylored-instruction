@@ -653,6 +653,36 @@ export const registrationTables = {
   })
     .index("by_hash", ["hash"])
     .index("by_email", ["email"]),
+  /**
+   * Someone typed their email on a class's registration form. One row per
+   * address and session; the recovery sweep sends at most one follow-up.
+   */
+  registrationRecoveries: defineTable({
+    email: v.string(),
+    sessionId: v.id("registrationSessions"),
+    courseId: v.id("registrationCourses"),
+    firstName: v.optional(v.string()),
+    due: v.number(),
+    state: v.union(
+      v.literal("pending"),
+      v.literal("sent"),
+      v.literal("skipped")
+    ),
+    /** Why the sweep or the mailer decided not to send. */
+    reason: v.optional(v.string()),
+    sentAt: v.optional(v.number()),
+  })
+    .index("by_email_and_sessionId", ["email", "sessionId"])
+    .index("by_email_and_sentAt", ["email", "sentAt"])
+    .index("by_state_and_due", ["state", "due"])
+    .index("by_state_and_sentAt", ["state", "sentAt"]),
+  /** Staff settings for the finish-your-registration email; one row at most. */
+  registrationRecoverySettings: defineTable({
+    enabled: v.boolean(),
+    delayHours: v.number(),
+    updatedAt: v.number(),
+    updatedBy: v.string(),
+  }),
   registrationRates: defineTable({
     key: v.string(),
     count: v.number(),

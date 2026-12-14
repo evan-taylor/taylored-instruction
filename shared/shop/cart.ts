@@ -79,6 +79,20 @@ export function setLineQuantity(
   );
 }
 
+/** Moves a line's quantity by delta from the cart as stored, so rapid clicks all count. */
+export function changeLineQuantity(
+  lines: CartLine[],
+  target: Pick<CartLine, "productId" | "variantId">,
+  delta: number
+): CartLine[] {
+  const line = lines.find(
+    (candidate) =>
+      candidate.productId === target.productId &&
+      candidate.variantId === target.variantId
+  );
+  return line ? setLineQuantity(lines, target, line.quantity + delta) : lines;
+}
+
 export function removeLine(
   lines: CartLine[],
   target: Pick<CartLine, "productId" | "variantId">
@@ -90,6 +104,40 @@ export function removeLine(
         line.variantId === target.variantId
       )
   );
+}
+
+type QuotedLine = CartLine & { cents: number; problem?: string };
+
+/**
+ * The last server quote shown against the cart as it is now: quantities and the
+ * subtotal follow the cart at once, while prices and problems stay from the
+ * quote until a fresh one arrives. Lines the quote hasn't priced yet are left out.
+ */
+export function quoteForCart<Line extends QuotedLine>(
+  quote: { lines: Line[] },
+  lines: CartLine[]
+) {
+  const quantities = new Map(
+    lines.map((line) => [`${line.productId}:${line.variantId}`, line.quantity])
+  );
+  const shown = quote.lines.flatMap((line) => {
+    const quantity = quantities.get(`${line.productId}:${line.variantId}`);
+    return quantity === undefined ? [] : [{ ...line, quantity }];
+  });
+  const current =
+    shown.length === lines.length &&
+    shown.length === quote.lines.length &&
+    shown.every(
+      (line, index) => line.quantity === quote.lines[index]?.quantity
+    );
+  return {
+    lines: shown,
+    subtotal: shown.reduce(
+      (sum, line) => (line.problem ? sum : sum + line.cents * line.quantity),
+      0
+    ),
+    current,
+  };
 }
 
 export function itemCount(lines: Pick<CartLine, "quantity">[]) {

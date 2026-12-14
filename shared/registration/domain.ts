@@ -203,6 +203,83 @@ export function validateSettings(config: Settings) {
     }
   }
 }
+/** The coupon fields that decide a discount, as `couponPreview` returns them. */
+export type CouponTerms = Pick<
+  Coupon,
+  "type" | "amount" | "allMaterials" | "materialIds"
+>;
+
+/** The materials an attendee pays for: included ones, chosen add-ons, and unwaived requirements. */
+export function chargedMaterials(
+  config: Settings,
+  input: Pick<Attendee, "selected" | "waived">
+) {
+  return config.materials.filter(
+    (m) =>
+      m.policy === "included" ||
+      (m.policy === "optional"
+        ? input.selected.includes(m.id)
+        : !input.waived.includes(m.id))
+  );
+}
+
+/** Tuition always, plus the materials the coupon covers. */
+function couponEligible<
+  T extends { materialId?: Coupon["materialIds"][number] },
+>(lines: T[], coupon: CouponTerms | null) {
+  return lines.filter(
+    (l) =>
+      !l.materialId ||
+      coupon?.allMaterials ||
+      coupon?.materialIds.includes(l.materialId)
+  );
+}
+
+function couponDiscount(subtotal: number, coupon: CouponTerms) {
+  return Math.min(
+    subtotal,
+    coupon.type === "fixed"
+      ? coupon.amount
+      : Math.floor((subtotal * coupon.amount + 50) / 100)
+  );
+}
+
+/**
+ * The discount `quote` will give these attendees, for showing in the order
+ * summary before checkout. Seats past `availableUses` pay full price.
+ */
+export function couponEstimate(
+  config: Settings,
+  attendees: Pick<Attendee, "selected" | "waived">[],
+  coupon: CouponTerms,
+  availableUses: number
+) {
+  let uses = availableUses;
+  let total = 0;
+  for (const person of attendees) {
+    const lines: {
+      cents: number;
+      materialId?: Coupon["materialIds"][number];
+    }[] = [
+      { cents: config.tuition },
+      ...chargedMaterials(config, person).map((m) => ({
+        cents: m.cents,
+        materialId: m.materialId,
+      })),
+    ];
+    const subtotal = couponEligible(lines, coupon).reduce(
+      (sum, l) => sum + l.cents,
+      0
+    );
+    const discount = uses > 0 ? couponDiscount(subtotal, coupon) : 0;
+    if (discount > 0) {
+      uses -= 1;
+      total += discount;
+    }
+  }
+  return total;
+}
+
 export function quote(
   config: Settings,
   inputs: Attendee[],
@@ -224,17 +301,14 @@ export function quote(
     const phone = normalizePhone(input.phone);
     seen.add(normalized);
     validateAttendee(config, input);
-    const materials = config.materials.filter((m) => {
-      if (input.waived.includes(m.id) && m.policy !== "waivable") {
-        throw new Error("Only required-waivable materials can be waived");
-      }
-      return (
-        m.policy === "included" ||
-        (m.policy === "optional"
-          ? input.selected.includes(m.id)
-          : !input.waived.includes(m.id))
-      );
-    });
+    if (
+      config.materials.some(
+        (m) => input.waived.includes(m.id) && m.policy !== "waivable"
+      )
+    ) {
+      throw new Error("Only required-waivable materials can be waived");
+    }
+    const materials = chargedMaterials(config, input);
     const lines: Quote["lines"] = [
       { id: "tuition", title: "Tuition", cents: config.tuition, discount: 0 },
       ...materials.map((m) => ({
@@ -245,22 +319,9 @@ export function quote(
         materialId: m.materialId,
       })),
     ];
-    const eligible = lines.filter(
-      (l) =>
-        !l.materialId ||
-        coupon?.allMaterials ||
-        coupon?.materialIds.includes(l.materialId)
-    );
+    const eligible = couponEligible(lines, coupon);
     const subtotal = eligible.reduce((sum, l) => sum + l.cents, 0);
-    let discount = 0;
-    if (coupon && uses > 0) {
-      discount = Math.min(
-        subtotal,
-        coupon.type === "fixed"
-          ? coupon.amount
-          : Math.floor((subtotal * coupon.amount + 50) / 100)
-      );
-    }
+    const discount = coupon && uses > 0 ? couponDiscount(subtotal, coupon) : 0;
     const couponUsed = discount > 0;
     if (couponUsed) {
       uses -= 1;

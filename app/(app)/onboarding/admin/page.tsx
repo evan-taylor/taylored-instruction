@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/page-header";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { useLoginHref } from "@/hooks/useLoginHref";
 import { useProfile } from "@/hooks/useProfile";
 import { isAdminEmail } from "@/lib/admin";
 
@@ -117,6 +118,7 @@ function StepList({
 
 export default function OnboardingAdminPage() {
   const { loading: profileLoading, session, email } = useProfile();
+  const loginUrl = useLoginHref();
   const [editingStep, setEditingStep] = useState<EditingStep | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -157,7 +159,7 @@ export default function OnboardingAdminPage() {
           Sign in with an administrator account to edit onboarding.
         </p>
         <div className="mt-6">
-          <Button href="/login">Sign in</Button>
+          <Button href={loginUrl}>Sign in</Button>
         </div>
       </div>
     );

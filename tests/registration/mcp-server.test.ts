@@ -912,3 +912,65 @@ it("forwards notify=false for silent staff fixes and cancels queued email by id"
   const guide = await client.readResource({ uri: "taylored://guide" });
   expect(JSON.stringify(guide)).toContain("cancel_email");
 });
+
+it("builds coupon links only when the coupon applies", async () => {
+  const preview = (args: { code: string }) =>
+    args.code.trim().toUpperCase() === "SAVE25"
+      ? {
+          kind: "coupon",
+          code: "SAVE25",
+          type: "percent",
+          amount: 25,
+          allMaterials: false,
+          materialIds: [],
+          remaining: 4,
+        }
+      : {
+          kind: "invalid",
+          code: args.code.trim().toUpperCase(),
+          message: "Coupon is not valid for this course",
+        };
+  const { client, calls } = await connect({
+    "registration:detail": (args: { code?: string; slug?: string }) =>
+      args.code === "missing"
+        ? null
+        : { courseId: "course1", title: "BLS", state: "open" },
+    "registration:couponPreview": preview,
+  });
+  const linked = await client.callTool({
+    name: "coupon_link",
+    arguments: { sessionCode: "abc123", couponCode: " save25" },
+  });
+  expect(linked.structuredContent).toMatchObject({
+    url: "https://example.test/s/abc123?coupon=SAVE25",
+    title: "BLS",
+  });
+  expect(
+    calls.find((call) => call.name === "registration:couponPreview")?.args
+  ).toEqual({ courseId: "course1", code: " save25" });
+  const course = await client.callTool({
+    name: "coupon_link",
+    arguments: { courseSlug: "bls", couponCode: "SAVE25" },
+  });
+  expect(course.structuredContent).toMatchObject({
+    url: "https://example.test/courses/bls?coupon=SAVE25",
+  });
+  const wrongScope = await client.callTool({
+    name: "coupon_link",
+    arguments: { sessionCode: "abc123", couponCode: "firstaid" },
+  });
+  expect(wrongScope.isError).toBe(true);
+  expect(wrongScope.content).toEqual([
+    { type: "text", text: "FIRSTAID: Coupon is not valid for this course" },
+  ]);
+  const missing = await client.callTool({
+    name: "coupon_link",
+    arguments: { sessionCode: "missing", couponCode: "SAVE25" },
+  });
+  expect(missing.isError).toBe(true);
+  const both = await client.callTool({
+    name: "coupon_link",
+    arguments: { sessionCode: "a", courseSlug: "b", couponCode: "SAVE25" },
+  });
+  expect(both.isError).toBe(true);
+});

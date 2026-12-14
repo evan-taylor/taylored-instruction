@@ -2,6 +2,7 @@ import Google from "@auth/core/providers/google";
 import { Password } from "@convex-dev/auth/providers/Password";
 import { convexAuth } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import { oauthReturnUrl } from "../shared/authRedirect";
 import { AUTH_SESSION_MS } from "../shared/authSession";
 import { query } from "./_generated/server";
 import { ResendOTP } from "./ResendOTP";
@@ -34,7 +35,11 @@ const testPassword =
       ]
     : [];
 
+const redirect = ({ redirectTo }: { redirectTo: string }) =>
+  Promise.resolve(oauthReturnUrl(process.env.SITE_URL, redirectTo));
+
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
+  callbacks: { redirect },
   session: {
     totalDurationMs: AUTH_SESSION_MS,
     inactiveDurationMs: AUTH_SESSION_MS,

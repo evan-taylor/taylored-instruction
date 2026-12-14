@@ -6,6 +6,7 @@ import {
   IconPlusLarge,
   IconRepeat,
   IconSquarePlus,
+  IconTicket,
   IconTrashCan,
   IconUserDuo,
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
@@ -49,6 +50,7 @@ import type { Settings } from "@/shared/registration/domain";
 import { recurrenceFromMeetings } from "@/shared/registration/schedule";
 import { ClassInterestDialog } from "./class-interest";
 import { ConfigEditor } from "./config-editor";
+import { CouponLinkDialog, type CouponLinkTarget } from "./coupon-link";
 import {
   InstructorPicker,
   type StaffMember,
@@ -206,6 +208,7 @@ function SessionRow({
   onDuplicate,
   onRepeat,
   onCopyLink,
+  onCopyCouponLink,
   onCancel,
 }: {
   session: Session;
@@ -216,6 +219,7 @@ function SessionRow({
   onDuplicate: () => void;
   onRepeat: () => void;
   onCopyLink: () => void;
+  onCopyCouponLink: () => void;
   onCancel: () => void;
 }) {
   const zone = session.timeZone;
@@ -290,6 +294,9 @@ function SessionRow({
             <MenuItem icon={IconChainLink2} onSelect={onCopyLink}>
               Copy share link
             </MenuItem>
+            <MenuItem icon={IconTicket} onSelect={onCopyCouponLink}>
+              Copy link with coupon
+            </MenuItem>
             <MenuSeparator />
             <MenuItem icon={IconSquarePlus} onSelect={onDuplicate}>
               Duplicate
@@ -318,6 +325,7 @@ type RowHandlers = {
   onDuplicate: (session: Session) => void;
   onRepeat: (session: Session) => void;
   onCopyLink: (session: Session) => void;
+  onCopyCouponLink: (session: Session) => void;
   onCancel: (session: Session) => void;
 };
 
@@ -360,6 +368,7 @@ function SessionTable({
             }
             key={s._id}
             onCancel={() => handlers.onCancel(s)}
+            onCopyCouponLink={() => handlers.onCopyCouponLink(s)}
             onCopyLink={() => handlers.onCopyLink(s)}
             onDuplicate={() => handlers.onDuplicate(s)}
             onEdit={() => handlers.onEdit(s)}
@@ -1631,6 +1640,7 @@ export function SessionAdmin() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [repeating, setRepeating] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<Session | null>(null);
+  const [linking, setLinking] = useState<CouponLinkTarget>();
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1814,6 +1824,13 @@ export function SessionAdmin() {
                 setNotice(`Share link: ${origin}/s/${s.code}`);
               }
             },
+            onCopyCouponLink: (s) =>
+              setLinking({
+                kind: "session",
+                code: s.code,
+                courseId: s.courseId,
+                title: s.title,
+              }),
             onDuplicate: (s) => openEditor(draftFrom(s, courses ?? [], true)),
             onEdit: (s) => openEditor(draftFrom(s, courses ?? [], false)),
             onRepeat: (s) => {
@@ -1852,6 +1869,10 @@ export function SessionAdmin() {
           sessionId={announce}
         />
       ) : null}
+      <CouponLinkDialog
+        onClose={() => setLinking(undefined)}
+        target={linking}
+      />
       {canceling ? (
         <CancelSessionDialog
           busy={busy}

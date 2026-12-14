@@ -11,6 +11,7 @@ import {
 } from "../shared/registration/analytics-validator";
 import { billingCodeProblem } from "../shared/registration/billing";
 import { matchesCourse } from "../shared/registration/catalog";
+import { normalizeCouponCode } from "../shared/registration/coupon-link";
 import type { Attendee, Quote, Settings } from "../shared/registration/domain";
 import {
   ADMIN_MAX_SEATS,
@@ -66,6 +67,7 @@ import {
   policyAgreement,
   recordReservationAgreement,
 } from "./registrationPolicy";
+import { noteCheckoutStart } from "./registrationRecovery";
 import schema from "./schema";
 
 /** A course material as shown to the public: the attachment plus the catalog blurb. */
@@ -832,6 +834,12 @@ export const reserve = mutation({
       id,
       reservationDetail(args.admin)
     );
+    await noteCheckoutStart(ctx, {
+      staffBooking: Boolean(actor),
+      sessionId: session?._id,
+      address: purchaser,
+      name: args.purchaserName,
+    });
     return {
       orderId: id,
       total,
@@ -1074,34 +1082,112 @@ function applyBillingCode(
   return { seats: covered.map((item) => item.seat), covered };
 }
 
+const UNKNOWN_CODE =
+  "We don't recognize this code. Check the spelling or ask whoever gave it to you.";
+
+/** Why a typed or linked coupon can't be used for this course, or null when it can. */
+function couponProblem(
+  coupon: Doc<"registrationCoupons"> | null,
+  courseId: Doc<"registrationCourses">["_id"]
+) {
+  if (!coupon) {
+    return UNKNOWN_CODE;
+  }
+  if (
+    coupon.disabled ||
+    coupon.expires <= Date.now() ||
+    (coupon.courseIds.length && !coupon.courseIds.includes(courseId))
+  ) {
+    return "Coupon is not valid for this course";
+  }
+  return null;
+}
+
+async function couponByCode(ctx: QueryCtx, couponCode: string) {
+  return await ctx.db
+    .query("registrationCoupons")
+    .withIndex("by_code", (q) => q.eq("code", normalizeCouponCode(couponCode)))
+    .unique();
+}
+
 async function validCoupon(
   ctx: QueryCtx,
   couponCode: string | undefined,
   courseId: Doc<"registrationCourses">["_id"]
 ) {
-  const coupon = couponCode
-    ? await ctx.db
-        .query("registrationCoupons")
-        .withIndex("by_code", (q) =>
-          q.eq("code", couponCode?.trim().toUpperCase())
-        )
-        .unique()
-    : null;
-  if (couponCode && !coupon) {
-    throw new ConvexError(
-      "We don't recognize this code. Check the spelling or ask whoever gave it to you."
-    );
+  if (!couponCode) {
+    return null;
   }
-  if (
-    coupon &&
-    (coupon.disabled ||
-      coupon.expires <= Date.now() ||
-      (coupon.courseIds.length && !coupon.courseIds.includes(courseId)))
-  ) {
-    throw new ConvexError("Coupon is not valid for this course");
+  const coupon = await couponByCode(ctx, couponCode);
+  const problem = couponProblem(coupon, courseId);
+  if (problem) {
+    throw new ConvexError(problem);
   }
   return coupon;
 }
+
+const NO_USES_LEFT = "This coupon has no discounted seats left.";
+
+/**
+ * Checks the registration code field before checkout, with the same rules
+ * `reserve` applies, so the order summary can show the discount a typed or
+ * linked coupon will give. Organization billing codes share the field and
+ * are confirmed at checkout.
+ */
+export const couponPreview = query({
+  args: { courseId: v.id("registrationCourses"), code: v.string() },
+  returns: v.union(
+    v.object({
+      kind: v.literal("coupon"),
+      code: v.string(),
+      type: couponFields.type,
+      amount: v.number(),
+      allMaterials: v.boolean(),
+      materialIds: couponFields.materialIds,
+      remaining: v.number(),
+    }),
+    v.object({ kind: v.literal("billing"), code: v.string() }),
+    v.object({
+      kind: v.literal("invalid"),
+      code: v.string(),
+      message: v.string(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const code = normalizeCouponCode(args.code);
+    if (!code) {
+      return { kind: "invalid" as const, code, message: UNKNOWN_CODE };
+    }
+    if (await coveringCode(ctx, code, false)) {
+      return { kind: "billing" as const, code };
+    }
+    const coupon = await couponByCode(ctx, code);
+    const problem = couponProblem(coupon, args.courseId);
+    if (problem || !coupon) {
+      return {
+        kind: "invalid" as const,
+        code,
+        message: problem ?? UNKNOWN_CODE,
+      };
+    }
+    const remaining = Math.max(
+      0,
+      coupon.limit - coupon.reserved - coupon.consumed
+    );
+    if (!remaining) {
+      return { kind: "invalid" as const, code, message: NO_USES_LEFT };
+    }
+    return {
+      kind: "coupon" as const,
+      code,
+      type: coupon.type,
+      amount: coupon.amount,
+      allMaterials: coupon.allMaterials,
+      materialIds: coupon.materialIds,
+      remaining,
+    };
+  },
+});
 
 function validateMeetings(meetings: Doc<"registrationSessions">["meetings"]) {
   for (const m of meetings) {

@@ -8,6 +8,7 @@ import {
   IconCalendarDays,
   IconChart3,
   IconCrossMedium,
+  IconEmail1,
   IconFilePdf,
   IconGraduateCap,
   IconKey2,
@@ -35,6 +36,7 @@ import { SILK_LICENSE } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/page-header";
 import { usePressOrigin } from "@/components/ui/use-press-origin";
 import { api } from "@/convex/_generated/api";
+import { useLoginHref } from "@/hooks/useLoginHref";
 import { useProfile } from "@/hooks/useProfile";
 import { isAdminEmail } from "@/lib/admin";
 import { cn } from "@/lib/utils";
@@ -103,6 +105,11 @@ const NAV: { group?: string; items: NavItem[] }[] = [
       },
       { label: "Coupons", href: "/admin/coupons", icon: IconTicket },
       { label: "Course templates", href: "/admin/courses", icon: IconBook },
+      {
+        label: "Registration emails",
+        href: "/admin/registration-emails",
+        icon: IconEmail1,
+      },
       {
         label: "Site documents",
         href: "/admin/site-documents",
@@ -397,6 +404,7 @@ function GateMessage({
 
 function Gate({ children }: { children: React.ReactNode }): React.ReactNode {
   const { loading, session, email } = useProfile();
+  const loginUrl = useLoginHref();
   if (loading) {
     return (
       <div
@@ -429,7 +437,7 @@ function Gate({ children }: { children: React.ReactNode }): React.ReactNode {
   if (!session) {
     return (
       <GateMessage
-        actions={<Button href="/login">Sign in</Button>}
+        actions={<Button href={loginUrl}>Sign in</Button>}
         title="Staff sign-in required"
       >
         Sign in with an administrator account to manage classes, registrations,

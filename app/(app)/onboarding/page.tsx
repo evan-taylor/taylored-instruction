@@ -9,6 +9,7 @@ import {
   LoomEmbed,
 } from "@/components/mdx/EmbedComponents";
 import { api } from "@/convex/_generated/api";
+import { useLoginHref } from "@/hooks/useLoginHref";
 import { useProfile } from "@/hooks/useProfile";
 
 const BOLD_REGEX = /\*\*(.+?)\*\*/;
@@ -408,6 +409,7 @@ type OnboardingStep = {
 
 export default function OnboardingPage() {
   const { isInstructor, loading: profileLoading, session } = useProfile();
+  const loginUrl = useLoginHref();
   const [activeStep, setActiveStep] = useState(0);
 
   const shouldFetchSteps = !profileLoading && !!session && !!isInstructor;
@@ -440,7 +442,7 @@ export default function OnboardingPage() {
           </p>
           <a
             className="inline-flex items-center justify-center rounded-sm bg-primary px-6 py-3 font-medium text-white transition-colors hover:bg-primary-dark"
-            href="/login"
+            href={loginUrl}
           >
             Log In
           </a>
