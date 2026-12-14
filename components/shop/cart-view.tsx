@@ -22,7 +22,7 @@ import { trackShop } from "@/lib/shop-analytics";
 import { cart, useCart } from "@/lib/shop-cart";
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/shared/registration/domain";
-import { itemCount } from "@/shared/shop/cart";
+import { itemCount, quoteForCart } from "@/shared/shop/cart";
 import { MAX_LINE_QUANTITY, SHIPPING_CONSENT } from "@/shared/shop/domain";
 import { optimizable } from "./catalog";
 
@@ -82,7 +82,7 @@ function LineRow({ line }: { line: Line }) {
                 aria-label={`Decrease quantity of ${line.title}`}
                 className={step}
                 disabled={line.quantity <= 1}
-                onClick={() => cart.setQuantity(target, line.quantity - 1)}
+                onClick={() => cart.changeQuantity(target, -1)}
                 type="button"
               >
                 <IconMinusLarge aria-hidden="true" size={14} />
@@ -95,7 +95,7 @@ function LineRow({ line }: { line: Line }) {
                 aria-label={`Increase quantity of ${line.title}`}
                 className={step}
                 disabled={line.quantity >= MAX_LINE_QUANTITY}
-                onClick={() => cart.setQuantity(target, line.quantity + 1)}
+                onClick={() => cart.changeQuantity(target, 1)}
                 type="button"
               >
                 <IconPlusLarge aria-hidden="true" size={14} />
@@ -123,7 +123,14 @@ export function CartView() {
     variantId: line.variantId,
     quantity: line.quantity,
   }));
-  const quote = useQuery(api.shop.quote, items.length ? { items } : "skip");
+  const latestQuote = useQuery(
+    api.shop.quote,
+    items.length ? { items } : "skip"
+  );
+  const [lastQuote, setLastQuote] = useState(latestQuote);
+  if (latestQuote !== undefined && latestQuote !== lastQuote) {
+    setLastQuote(latestQuote);
+  }
   const profile = useQuery(api.profiles.getProfile);
   const checkout = useAction(api.shopCheckout.checkout);
   const cancelCheckout = useAction(api.shopCheckout.cancelCheckout);
@@ -162,7 +169,8 @@ export function CartView() {
       />
     );
   }
-  if (!quote) {
+  const priced = latestQuote ?? lastQuote;
+  if (!priced) {
     return (
       <div aria-busy="true" className="space-y-4" role="status">
         <span className="sr-only">Loading your cart…</span>
@@ -172,11 +180,15 @@ export function CartView() {
     );
   }
 
+  const quote = {
+    ...quoteForCart(priced, lines),
+    needsShipping: priced.needsShipping,
+  };
   const blocked = quote.lines.some((line) => line.problem);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!quote || blocked) {
+    if (blocked || !quote.current) {
       return;
     }
     setError(null);
@@ -308,7 +320,9 @@ export function CartView() {
         {error ? <Notice tone="danger">{error}</Notice> : null}
         <Button
           className={cn("w-full", submitting && "cursor-wait")}
-          disabled={blocked || submitting || !quote.lines.length}
+          disabled={
+            blocked || submitting || !quote.current || !quote.lines.length
+          }
           type="submit"
         >
           {submitting ? "Opening secure checkout…" : "Check out"}

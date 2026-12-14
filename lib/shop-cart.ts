@@ -3,9 +3,9 @@ import { useSyncExternalStore } from "react";
 import {
   addLine,
   type CartLine,
+  changeLineQuantity,
   parseCart,
   removeLine,
-  setLineQuantity,
 } from "@/shared/shop/cart";
 
 const STORAGE_KEY = "ti-shop-cart";
@@ -75,10 +75,10 @@ export const cart = {
     write(next);
     return true;
   },
-  setQuantity: (
+  changeQuantity: (
     target: Pick<CartLine, "productId" | "variantId">,
-    quantity: number
-  ) => write(setLineQuantity(snapshot(), target, quantity)),
+    delta: number
+  ) => write(changeLineQuantity(snapshot(), target, delta)),
   remove: (target: Pick<CartLine, "productId" | "variantId">) =>
     write(removeLine(snapshot(), target)),
   clear: () => write(EMPTY),
