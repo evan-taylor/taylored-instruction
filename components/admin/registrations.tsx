@@ -31,6 +31,7 @@ import {
   refundable,
   SeatOperations,
 } from "@/components/registration/operations";
+import { PhoneContact } from "@/components/registration/phone-contact";
 import { Button } from "@/components/ui/Button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import {
@@ -146,10 +147,12 @@ function AttendeesTable({ order }: { order: Order }) {
                     </p>
                     <p className="break-all text-slate-500 text-xs">
                       {seat.email}
-                      {seat.snapshot.attendee.phone
-                        ? ` · ${seat.snapshot.attendee.phone}`
-                        : ""}
                     </p>
+                    <PhoneContact
+                      className="mt-0.5"
+                      name={seat.name}
+                      phone={seat.snapshot.attendee.phone}
+                    />
                   </div>
                   <div className="flex items-center gap-1">
                     <StatusBadge status={seat.state} />
@@ -228,12 +231,12 @@ function AttendeesTable({ order }: { order: Order }) {
                     <div className="font-medium text-slate-900">
                       {seat.name}
                     </div>
-                    <div className="text-slate-500 text-xs">
-                      {seat.email}
-                      {seat.snapshot.attendee.phone
-                        ? ` · ${seat.snapshot.attendee.phone}`
-                        : ""}
-                    </div>
+                    <div className="text-slate-500 text-xs">{seat.email}</div>
+                    <PhoneContact
+                      className="mt-0.5"
+                      name={seat.name}
+                      phone={seat.snapshot.attendee.phone}
+                    />
                   </TD>
                   <TD>
                     <StatusBadge status={seat.state} />
@@ -334,6 +337,12 @@ function orderFacts(order: Order) {
           <span className="block text-slate-500 text-xs">
             {order.purchaser}
           </span>
+          {order.purchaserPhone ? (
+            <PhoneContact
+              name={order.purchaserName}
+              phone={order.purchaserPhone}
+            />
+          ) : null}
         </>
       ),
     },

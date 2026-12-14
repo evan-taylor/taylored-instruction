@@ -11,7 +11,7 @@ import {
 } from "../shared/registration/analytics-validator";
 import { billingCodeProblem } from "../shared/registration/billing";
 import { matchesCourse } from "../shared/registration/catalog";
-import type { Quote, Settings } from "../shared/registration/domain";
+import type { Attendee, Quote, Settings } from "../shared/registration/domain";
 import {
   ADMIN_MAX_SEATS,
   BATCH,
@@ -25,6 +25,7 @@ import {
   safeUrl,
   validateSettings,
 } from "../shared/registration/domain";
+import { requireUsPhone } from "../shared/registration/phone";
 import {
   attendee,
   couponFields,
@@ -605,6 +606,31 @@ export const coupons = query({
       .paginate(args.paginationOpts);
   },
 });
+/**
+ * Public checkout requires a US phone for the purchaser and every attendee.
+ * Staff may enroll people whose numbers they don't have.
+ */
+function checkoutPhones(
+  args: {
+    purchaserPhone?: string;
+    attendees: Attendee[];
+  },
+  byStaff: boolean
+) {
+  if (byStaff) {
+    return {
+      purchaserPhone: normalizePhone(args.purchaserPhone),
+      attendees: args.attendees,
+    };
+  }
+  return {
+    purchaserPhone: requireUsPhone(args.purchaserPhone, "the purchaser"),
+    attendees: args.attendees.map((person) => ({
+      ...person,
+      phone: requireUsPhone(person.phone, person.name.trim() || undefined),
+    })),
+  };
+}
 export const reserve = mutation({
   args: {
     analytics: v.optional(analyticsContext),
@@ -663,6 +689,7 @@ export const reserve = mutation({
     if (args.admin && !args.admin.reason.trim()) {
       throw new ConvexError("An admin reason is required");
     }
+    const { purchaserPhone, attendees } = checkoutPhones(args, Boolean(actor));
     await rate(ctx, `checkout:${purchaser}`);
     const { course, session, config } = await offering(
       ctx,
@@ -692,8 +719,8 @@ export const reserve = mutation({
       quote(
         pricing,
         args.admin?.materialIds === undefined
-          ? args.attendees
-          : args.attendees.map((person) => ({
+          ? attendees
+          : attendees.map((person) => ({
               ...person,
               selected: [],
               waived: [],
@@ -729,7 +756,7 @@ export const reserve = mutation({
       requestKey: args.requestKey,
       purchaser,
       purchaserName: args.purchaserName,
-      purchaserPhone: normalizePhone(args.purchaserPhone),
+      purchaserPhone,
       courseId: course._id,
       sessionId: session?._id,
       title: session?.title ?? course.title,

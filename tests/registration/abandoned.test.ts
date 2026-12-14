@@ -72,6 +72,7 @@ async function fixture() {
       requestKey,
       purchaser: `${name}-buyer@example.test`,
       purchaserName: name,
+      purchaserPhone: "503-555-0123",
       cancellationPolicy: agreement,
       attendees: [
         {
@@ -79,6 +80,7 @@ async function fixture() {
           email: `${name}@example.test`,
           selected: [],
           waived: [],
+          phone: "503-555-0123",
           answers: [],
         },
       ],
@@ -221,8 +223,8 @@ describe("Abandoned checkouts", () => {
       { sessionId: f.session, paginationOpts: PAGE }
     );
     expect(exported.csv.split("\r\n").slice(1).sort()).toEqual([
-      '"in-progress","in-progress@example.test","held"',
-      '"paid","paid@example.test","active"',
+      '"in-progress","in-progress@example.test","(503) 555-0123","held"',
+      '"paid","paid@example.test","(503) 555-0123","active"',
     ]);
 
     const overview = await f.adminClient.query(api.mcp.sessionOverview, {

@@ -75,6 +75,7 @@ async function fixture() {
       requestKey,
       purchaser: "buyer@example.test",
       purchaserName: "Buyer",
+      purchaserPhone: "503-555-0123",
       cancellationPolicy: agreement,
       attendees: [
         {
@@ -82,7 +83,7 @@ async function fixture() {
           firstName: first,
           lastName: last,
           email,
-          phone: "555-010-0100",
+          phone: "503-555-0100",
           selected: [],
           waived: [],
           answers: [],
@@ -166,7 +167,7 @@ describe("Staff attendee edits", () => {
       "first name": "Jane → Janet",
       name: "Jane Doe → Janet Doe",
       email: "jane@example.test → janet@example.test",
-      phone: "555-010-0100 → (555) 010-0199",
+      phone: "+15035550100 → (555) 010-0199",
       reason: "Typo at checkout",
     });
   });
@@ -376,7 +377,7 @@ describe("Staff attendee edits", () => {
       edit({
         firstName: "Jane",
         email: "jane@example.test",
-        phone: "555-010-0100",
+        phone: "503-555-0100",
       })
     ).rejects.toThrow("Nothing changed");
     const other = await f.registerPaid("Sam", "Lee", "sam@example.test");

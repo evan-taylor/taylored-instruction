@@ -661,8 +661,13 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
     {
       title: "Add to waitlist",
       description:
-        "Adds a person to a full session's waitlist. Offers go out automatically when seats open.",
-      inputSchema: { sessionId: id, name: z.string().min(1), email },
+        "Adds a person to a full session's waitlist. Offers go out automatically when seats open. Include their US phone number when you have it.",
+      inputSchema: {
+        sessionId: id,
+        name: z.string().min(1),
+        email,
+        phone: z.string().optional(),
+      },
       annotations: WRITE,
     },
     (args) =>
@@ -671,6 +676,7 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
           sessionId: args.sessionId as Id<"registrationSessions">,
           name: args.name,
           email: args.email,
+          phone: args.phone,
         });
         return ok({ waitlisted: args.email });
       })
@@ -681,7 +687,7 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
     {
       title: "List waitlist",
       description:
-        "A session's waitlist: open offers first, then waiting entries in offer order (rank 1 is offered next), then accepted, expired, and declined entries newest first. Each entry has its state, join time, and offer expiry.",
+        "A session's waitlist: open offers first, then waiting entries in offer order (rank 1 is offered next), then accepted, expired, and declined entries newest first. Each entry has its phone (E.164; older entries may lack one), state, join time, and offer expiry.",
       inputSchema: { sessionId: id },
       annotations: READ,
     },

@@ -464,6 +464,7 @@ async function fixture() {
     email,
     selected: [],
     waived: [],
+    phone: "503-555-0123",
     answers: [],
   });
   await adminClient.mutation(api.registration.reserve, {
@@ -472,6 +473,7 @@ async function fixture() {
     requestKey: crypto.randomUUID(),
     purchaser: "buyer@example.test",
     purchaserName: "Buyer",
+    purchaserPhone: "503-555-0123",
     attendees: [
       attendee("Ava Stone", "ava@example.test"),
       attendee("Ben Lee", "ben@example.test"),

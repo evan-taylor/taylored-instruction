@@ -16,6 +16,7 @@ import {
   pluralize,
   shortZone,
 } from "@/components/registration/format";
+import { PhoneContact } from "@/components/registration/phone-contact";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -219,6 +220,11 @@ export function SessionWaitlist({
                 <TD>
                   <div className="font-medium text-slate-900">{entry.name}</div>
                   <div className="text-slate-600 text-xs">{entry.email}</div>
+                  <PhoneContact
+                    className="mt-0.5"
+                    name={entry.name}
+                    phone={entry.phone}
+                  />
                 </TD>
                 <TD>
                   <StatusBadge status={entry.state} />

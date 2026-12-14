@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { BATCH, effective, email } from "../shared/registration/domain";
+import { requireUsPhone } from "../shared/registration/phone";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -86,11 +87,25 @@ async function offerSeat(
   });
 }
 
+/** Staff may waitlist someone whose phone number they don't have. */
+async function isStaff(ctx: QueryCtx, sessionId: Id<"registrationSessions">) {
+  try {
+    await staff(ctx, sessionId);
+    return true;
+  } catch (error) {
+    if (error instanceof ConvexError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 export const join = mutation({
   args: {
     sessionId: v.id("registrationSessions"),
     name: v.string(),
     email: v.string(),
+    phone: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -112,6 +127,10 @@ export const join = mutation({
     ) {
       throw new ConvexError("Waitlist is closed");
     }
+    const phone =
+      args.phone?.trim() || !(await isStaff(ctx, session._id))
+        ? requireUsPhone(args.phone)
+        : undefined;
     const existing = await ctx.db
       .query("registrationWaitlist")
       .withIndex("by_sessionId_and_email", (q) =>
@@ -129,6 +148,7 @@ export const join = mutation({
       sessionId: session._id,
       name: args.name.trim(),
       email: normalized,
+      phone,
       state: "waiting",
       position: (last?.position ?? 0) + 1,
     });
@@ -270,6 +290,7 @@ export const list = query({
         _creationTime: v.number(),
         name: v.string(),
         email: v.string(),
+        phone: v.optional(v.string()),
         state: entryState,
         expires: v.optional(v.number()),
         /** Place in the queue, from 1; waiting entries only. */
@@ -302,6 +323,7 @@ export const list = query({
       _creationTime: entry._creationTime,
       name: entry.name,
       email: entry.email,
+      phone: entry.phone,
       state: entry.state,
       expires: entry.state === "waiting" ? undefined : entry.expires,
       rank,

@@ -1,3 +1,5 @@
+import { formatPhone } from "./phone";
+
 export const ARC_HEADERS = [
   "First Name",
   "Last Name",
@@ -54,7 +56,7 @@ export function agencyAttendees(seats: ExportSeat[]): AgencyAttendee[] {
         firstName: attendee.firstName ?? parts.at(0) ?? "",
         lastName: attendee.lastName ?? parts.slice(1).join(" "),
         email: seat.email,
-        phone: attendee.phone ?? "",
+        phone: attendee.phone ? formatPhone(attendee.phone) : "",
       };
     });
 }

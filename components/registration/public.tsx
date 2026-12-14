@@ -61,6 +61,7 @@ import {
   type Settings,
   WAIVER,
 } from "@/shared/registration/domain";
+import { phoneProblem } from "@/shared/registration/phone";
 import { SessionCalendar } from "./calendar";
 import { ClassInterestForm } from "./class-interest";
 import { errorText } from "./errors";
@@ -87,6 +88,9 @@ type Review = {
   expires: number;
   requestKey: string;
 };
+
+const PHONE_INVALID_SUMMARY =
+  "Enter a 10-digit US phone number for every attendee.";
 
 const TAX_NOTE =
   "Sales tax is calculated at payment from your billing address.";
@@ -686,6 +690,7 @@ function useRegistrationForm(
   const [coupon, setCoupon] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
+  const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const authoritativeReview = useQuery(
@@ -741,6 +746,15 @@ function useRegistrationForm(
     if (submitting.current || review || seats) {
       return;
     }
+    if ([phone, ...attendees.map((a) => a.phone)].some(phoneProblem)) {
+      trackRegistration("registration_validation_failed", {
+        course_id: offering.courseId,
+        error_stage: "phone",
+      });
+      setAttempted(true);
+      setError(PHONE_INVALID_SUMMARY);
+      return;
+    }
     if (!agreed) {
       setError("Agree to the Cancellation Policy to continue to payment.");
       return;
@@ -776,11 +790,8 @@ function useRegistrationForm(
         sessionId,
         purchaser,
         purchaserName: name,
-        purchaserPhone: phone || undefined,
-        attendees: attendees.map(({ key: _key, ...a }) => ({
-          ...a,
-          phone: a.phone || undefined,
-        })),
+        purchaserPhone: phone,
+        attendees: attendees.map(({ key: _key, ...a }) => a),
         coupon: coupon || undefined,
         requestKey,
         invitation,
@@ -863,6 +874,8 @@ function useRegistrationForm(
     setLastName,
     phone,
     setPhone,
+    attempted,
+    markAttempted: () => setAttempted(true),
     coupon,
     setCoupon,
     agreed,
@@ -1269,6 +1282,51 @@ function AttendeeOptions({
   );
 }
 
+/**
+ * A required US phone number. Its error shows once the field is left or the
+ * form is submitted, not while the first digits are typed.
+ */
+function PhoneField({
+  label,
+  hint,
+  value,
+  onChange,
+  autoComplete,
+  showError,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: "tel" | "off";
+  showError: boolean;
+}) {
+  const [touched, setTouched] = useState(false);
+  const problem = phoneProblem(value);
+  return (
+    <Field
+      error={(touched || showError) && problem ? problem : undefined}
+      hint={hint}
+      label={label}
+      required
+    >
+      {(props) => (
+        <TextInput
+          {...props}
+          autoComplete={autoComplete}
+          inputMode="tel"
+          onBlur={() => setTouched(Boolean(value.trim()))}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="(503) 555-0123"
+          required
+          type="tel"
+          value={value}
+        />
+      )}
+    </Field>
+  );
+}
+
 function AttendeeCard({
   attendee,
   index,
@@ -1276,6 +1334,7 @@ function AttendeeCard({
   disabled,
   onChange,
   onRemove,
+  showErrors,
 }: {
   attendee: AttendeeRow;
   index: number;
@@ -1283,6 +1342,7 @@ function AttendeeCard({
   disabled: boolean;
   onChange: (patch: Partial<Attendee>) => void;
   onRemove: () => void;
+  showErrors: boolean;
 }) {
   return (
     <Card>
@@ -1338,18 +1398,13 @@ function AttendeeCard({
                 />
               )}
             </Field>
-            <Field hint="Optional" label="Phone">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  autoComplete="off"
-                  inputMode="tel"
-                  onChange={(e) => onChange({ phone: e.target.value })}
-                  type="tel"
-                  value={attendee.phone ?? ""}
-                />
-              )}
-            </Field>
+            <PhoneField
+              autoComplete="off"
+              label="Phone"
+              onChange={(phone) => onChange({ phone })}
+              showError={showErrors}
+              value={attendee.phone ?? ""}
+            />
           </div>
           <AttendeeOptions
             attendee={attendee}
@@ -1454,18 +1509,14 @@ function PurchaserCard({
               />
             )}
           </Field>
-          <Field hint="Optional, for class-day questions." label="Phone">
-            {(props) => (
-              <TextInput
-                {...props}
-                autoComplete="tel"
-                inputMode="tel"
-                onChange={(e) => form.setPhone(e.target.value)}
-                type="tel"
-                value={form.phone}
-              />
-            )}
-          </Field>
+          <PhoneField
+            autoComplete="tel"
+            hint="For class-day questions."
+            label="Your phone"
+            onChange={form.setPhone}
+            showError={form.attempted}
+            value={form.phone}
+          />
           {form.registeringSelf
             ? form.attendees.map((attendee) => (
                 <div className="space-y-5 sm:col-span-2" key={attendee.key}>
@@ -1503,6 +1554,7 @@ function AttendeesSection({
           key={a.key}
           onChange={(patch) => form.change(a.key, patch)}
           onRemove={() => form.remove(a.key)}
+          showErrors={form.attempted}
         />
       ))}
       {form.review ? null : (
@@ -1621,7 +1673,9 @@ function WaitlistAction({
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState("");
-  const ready = Boolean(form.purchaser && form.name);
+  const ready = Boolean(
+    form.purchaser && form.name && !phoneProblem(form.phone)
+  );
   if (joined) {
     return (
       <Notice tone="success">
@@ -1648,7 +1702,12 @@ function WaitlistAction({
             trackRegistration("registration_waitlist_submitted", {
               class_session_id: sessionId,
             });
-            await join({ sessionId, name: form.name, email: form.purchaser });
+            await join({
+              sessionId,
+              name: form.name,
+              email: form.purchaser,
+              phone: form.phone,
+            });
             trackRegistration("registration_waitlist_joined", {
               class_session_id: sessionId,
             });
@@ -1668,7 +1727,7 @@ function WaitlistAction({
       </Button>
       {ready ? null : (
         <p className="text-amber-900/80 text-xs">
-          Enter your name and email above first.
+          Enter your name, email, and phone above first.
         </p>
       )}
       <ResultNotice message={error} tone="danger" />
@@ -2073,12 +2132,13 @@ function OfferingPage({
         ) : (
           <form
             className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px]"
-            onInvalid={() =>
+            onInvalid={() => {
+              form.markAttempted();
               trackRegistration("registration_validation_failed", {
                 course_id: offering.courseId,
                 error_stage: "browser_validation",
-              })
-            }
+              });
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               form.submit();

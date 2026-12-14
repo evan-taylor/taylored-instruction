@@ -108,6 +108,7 @@ const seat = (email: string) => ({
   email,
   selected: [],
   waived: [],
+  phone: "503-555-0123",
   answers: [],
 });
 function attempt(
@@ -121,6 +122,7 @@ function attempt(
     requestKey: crypto.randomUUID(),
     purchaser: "buyer@example.test",
     purchaserName: "Buyer",
+    purchaserPhone: "503-555-0123",
     attendees: [seat(address)],
     cancellationPolicy: agreement,
   };
@@ -6341,6 +6343,7 @@ it("applies MCP complete-selection overrides despite stale choices and replays s
       sessionId: f.session,
       purchaser: "buyer@example.test",
       purchaserName: "Buyer",
+      purchaserPhone: "503-555-0123",
       payment: "unpaid",
       reason: "Complete selection",
     };

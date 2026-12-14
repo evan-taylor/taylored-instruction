@@ -16,6 +16,7 @@ import {
   safeUrl,
   taxCode,
 } from "../shared/registration/domain";
+import { formatPhone } from "../shared/registration/phone";
 import { orderStatus } from "../shared/registration/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -923,8 +924,15 @@ export const exportRoster = query({
     const result = await rosterSeats(ctx, args.sessionId, args.paginationOpts);
     return {
       csv: csv([
-        ["Name", "Email", "State"],
-        ...result.page.map((s) => [s.name, s.email, s.state]),
+        ["Name", "Email", "Phone", "State"],
+        ...result.page.map((s) => [
+          s.name,
+          s.email,
+          s.snapshot.attendee.phone
+            ? formatPhone(s.snapshot.attendee.phone)
+            : "",
+          s.state,
+        ]),
       ]),
       continueCursor: result.continueCursor,
       isDone: result.isDone,
