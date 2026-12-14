@@ -207,7 +207,9 @@ it("shows the coupon error in place and still lets an invalid link register", as
 it("explains a coupon scoped to another course", () => {
   open("?coupon=firstaid");
   const text = container.textContent ?? "";
-  expect(text).toContain("Coupon is not valid for this course");
+  expect(text).toContain(
+    "Coupon is not valid for this course. You can still register at the regular price."
+  );
   expect(text).not.toContain("− $");
 });
 

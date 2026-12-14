@@ -1583,13 +1583,15 @@ function couponTerms(
     : `${off} per attendee`;
 }
 
+const SENTENCE_END = /[.!?]?$/u;
+
 function couponError(form: RegistrationForm) {
   const check = form.couponCheck;
   if (check?.kind !== "invalid") {
     return;
   }
   return form.couponFromLink
-    ? `${check.message} You can still register at the regular price.`
+    ? `${check.message.replace(SENTENCE_END, ".")} You can still register at the regular price.`
     : check.message;
 }
 

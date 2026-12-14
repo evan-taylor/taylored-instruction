@@ -137,6 +137,7 @@ function destinations(
         s.code &&
         s.state === "open" &&
         s.publication === "published" &&
+        s.visibility !== "admin" &&
         s.firstStart > now &&
         inScope(s.courseId)
     )
