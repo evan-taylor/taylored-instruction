@@ -117,7 +117,7 @@ export const discover = query({
     paginationOpts: paginationOptsValidator,
     /** Case-insensitive match against the title and meeting locations. */
     search: v.optional(v.string()),
-    /** Epoch bounds for the first meeting, when filtering by date. */
+    /** Epoch bounds for any meeting start, when filtering by date. */
     dayStart: v.optional(v.number()),
     dayEnd: v.optional(v.number()),
   },
@@ -136,7 +136,8 @@ export const discover = query({
   }),
   handler: async (ctx, args) => {
     const needle = args.search?.trim().toLowerCase() ?? "";
-    const from = Math.max(Date.now(), args.dayStart ?? 0);
+    const { dayStart, dayEnd } = args;
+    const dated = dayStart !== undefined || dayEnd !== undefined;
     const titles = new Map<string, Promise<string>>();
     // A session titled "Saturday class" still matches a search for its
     // course, so the course title joins the haystack.
@@ -151,14 +152,22 @@ export const discover = query({
     const result = await filter(
       ctx.db
         .query("registrationSessions")
-        .withIndex("by_publication_and_visibility_and_firstStart", (q) =>
-          q
+        .withIndex("by_publication_and_visibility_and_firstStart", (q) => {
+          const upcoming = q
             .eq("publication", "published")
             .eq("visibility", "public")
-            .gte("firstStart", from)
-        ),
+            .gte("firstStart", Date.now());
+          return dayEnd === undefined
+            ? upcoming
+            : upcoming.lte("firstStart", dayEnd);
+        }),
       async (s) =>
-        (args.dayEnd === undefined || s.firstStart <= args.dayEnd) &&
+        (!dated ||
+          s.meetings.some(
+            (m) =>
+              m.start >= (dayStart ?? 0) &&
+              (dayEnd === undefined || m.start <= dayEnd)
+          )) &&
         (needle === "" ||
           `${s.title} ${await courseTitle(s.courseId)} ${s.meetings.map((m) => m.location).join(" ")}`
             .toLowerCase()
