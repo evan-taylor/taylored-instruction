@@ -941,6 +941,8 @@ type HandoffState =
   | { kind: "failed"; text: string };
 
 const HANDOFF_ENDPOINT = "/api/registration/handoff";
+const HOLD_POLL_MS = 5000;
+const HOLD_POLLS = 24;
 
 function HandoffSeatCard({
   seat,
@@ -1011,18 +1013,31 @@ export function OrderHandoffPortal() {
   const [state, setState] = useState<HandoffState>({ kind: "loading" });
   const [message, setMessage] = useState<Message>(null);
   const [forgetting, setForgetting] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const polls = useRef(0);
   useEffect(() => {
     let cancelled = false;
-    fetch(HANDOFF_ENDPOINT)
+    // The success page names the order it expects, so a cookie left by a
+    // checkout in another tab never stands in for this one.
+    const expected = new URLSearchParams(window.location.search).get("order");
+    setRefreshing(true);
+    fetch(
+      expected
+        ? `${HANDOFF_ENDPOINT}?order=${encodeURIComponent(expected)}`
+        : HANDOFF_ENDPOINT
+    )
       .then(async (response) => {
         const data = await response.json();
         if (cancelled) {
           return;
         }
         if (response.ok) {
-          trackRegistration("registration_handoff_opened", {
-            order_id: data.id,
-          });
+          if (reload === 0) {
+            trackRegistration("registration_handoff_opened", {
+              order_id: data.id,
+            });
+          }
           setState({ kind: "open", order: data });
         } else if (response.status === 401) {
           setState({ kind: "signin", text: data.error });
@@ -1037,21 +1052,49 @@ export function OrderHandoffPortal() {
             text: "We couldn’t reach the portal. Check your connection and try again.",
           });
         }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRefreshing(false);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
+  const held =
+    state.kind === "open" && state.order.status === "hold" ? state.order : null;
+  // While payment is still processing, check again for a couple of minutes
+  // so materials and joining details appear once it settles.
+  useEffect(() => {
+    if (!held || polls.current >= HOLD_POLLS) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      polls.current += 1;
+      setReload((n) => n + 1);
+    }, HOLD_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [held]);
   const forget = async () => {
     setForgetting(true);
+    setMessage(null);
     try {
-      await fetch(HANDOFF_ENDPOINT, { method: "DELETE" });
-    } finally {
-      setForgetting(false);
+      const response = await fetch(HANDOFF_ENDPOINT, { method: "DELETE" });
+      if (!response.ok) {
+        throw new Error("Not removed");
+      }
       setState({
         kind: "signin",
         text: "This order is no longer open on this device.",
       });
+    } catch {
+      setMessage({
+        text: "We couldn’t remove this order from this device. Check your connection and try again.",
+        tone: "danger",
+      });
+    } finally {
+      setForgetting(false);
     }
   };
   const order = state.kind === "open" ? state.order : null;
@@ -1102,6 +1145,15 @@ export function OrderHandoffPortal() {
               <span className="mt-3 flex flex-wrap gap-2">
                 <Button href="/registrations" size="sm">
                   Sign in to see everything
+                </Button>
+                <Button
+                  disabled={refreshing}
+                  onClick={() => setReload((n) => n + 1)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {refreshing ? "Refreshing…" : "Refresh"}
                 </Button>
                 <Button
                   disabled={forgetting}

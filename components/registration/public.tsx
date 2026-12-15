@@ -2572,7 +2572,11 @@ export function RegistrationSuccess() {
             </div>
             <Link
               className="block font-medium text-primary text-sm underline-offset-2 hover:underline"
-              href={order ? "/registrations/order" : "/registrations"}
+              href={
+                order
+                  ? `/registrations/order?order=${encodeURIComponent(order.orderId)}`
+                  : "/registrations"
+              }
             >
               Open secure registration portal
             </Link>

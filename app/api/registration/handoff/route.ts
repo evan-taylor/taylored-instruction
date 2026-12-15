@@ -74,7 +74,8 @@ export async function POST(request: NextRequest) {
 /** The one order this browser may open without signing in. */
 export async function GET(request: NextRequest) {
   const handoff = handoffFrom(request);
-  if (!handoff) {
+  const expected = request.nextUrl.searchParams.get("order");
+  if (!handoff || (expected && expected !== handoff.orderId)) {
     return NextResponse.json(
       { error: "No order is open in this browser." },
       { status: 401, headers }

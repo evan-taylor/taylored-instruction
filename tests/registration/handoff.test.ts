@@ -396,6 +396,17 @@ describe("hand-off routes", () => {
     );
     expect(await link.json()).toEqual({ url: LINK });
 
+    const other = await f.checkout("other@example.test", "Grace");
+    const otherTab = await handoff.GET(
+      request(`/api/registration/handoff?order=${other.orderId}`, { cookie })
+    );
+    expect(otherTab.status).toBe(401);
+    expect(otherTab.headers.get("set-cookie")).toBeNull();
+    const sameTab = await handoff.GET(
+      request(`/api/registration/handoff?order=${order.orderId}`, { cookie })
+    );
+    expect(sameTab.status).toBe(200);
+
     // A forwarded success link arrives in a browser with no cookie.
     const forwarded = await handoff.GET(request("/api/registration/handoff"));
     expect(forwarded.status).toBe(401);
