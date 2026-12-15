@@ -55,7 +55,10 @@ Hosted builds reject `REGISTRATION_ALLOW_TEST_FIXTURES=true`.
 There is one sign-in for everyone. Students open `/registrations` and sign in with
 the same Convex Auth email code (or Google) that staff use; the portal is scoped to
 the signed-in account's verified email. Portal mail links to `/registrations`, never
-to a token. Signing in creates no `profiles` row. Instructors are invited by an admin
+to a token. The one exception is checkout: right after a guest reserves, the browser
+gets an HttpOnly cookie (`convex/registrationHandoff.ts`, 60 minutes, hash stored)
+that opens only that order at `/registrations/order` with no sign-in and no auth
+session. Signing in creates no `profiles` row. Instructors are invited by an admin
 (`convex/instructorInvitations.ts`); accepting the invitation on `/my-account` with
 the invited, verified email is the only self-service path to instructor access. Legacy `registrationGrants` rows and job `portalToken` fields are cleared
 by `registrationMigration.purgeLegacyPortalGrants` before their schema entries go.

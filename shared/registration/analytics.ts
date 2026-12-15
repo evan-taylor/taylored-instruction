@@ -54,6 +54,7 @@ export const REGISTRATION_EVENTS = [
   "registration_requested_payment_failed",
   "registration_portal_loaded",
   "registration_portal_failed",
+  "registration_handoff_opened",
   "registration_material_open_requested",
   "registration_material_opened",
   "registration_material_open_failed",

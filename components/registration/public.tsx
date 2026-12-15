@@ -81,6 +81,7 @@ import {
   pluralize,
   shortZone,
 } from "./format";
+import { rememberOrderInBrowser } from "./handoff";
 import { InvitationActions } from "./invitation";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
@@ -875,6 +876,7 @@ function useRegistrationForm(
         JSON.stringify({ ...result, requestKey })
       );
       const order = { ...result, requestKey };
+      await rememberOrderInBrowser(order);
       if (order.status === "settled") {
         // Nothing to pay: the browser is navigating away, so busy stays on.
         window.location.assign("/registration/success");
@@ -2570,7 +2572,11 @@ export function RegistrationSuccess() {
             </div>
             <Link
               className="block font-medium text-primary text-sm underline-offset-2 hover:underline"
-              href="/registrations"
+              href={
+                order
+                  ? `/registrations/order?order=${encodeURIComponent(order.orderId)}`
+                  : "/registrations"
+              }
             >
               Open secure registration portal
             </Link>
