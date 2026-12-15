@@ -4,14 +4,15 @@ import {
 } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { calendar } from "../shared/registration/schedule";
-import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { type MutationCtx, mutation, query } from "./_generated/server";
 import {
   certificateStatus,
   certificateStatusValidator,
 } from "./registrationCertificates";
 import { activeSeatMaterials, portalEmail } from "./registrationHelpers";
 
-const portalMaterial = v.object({
+export const portalMaterial = v.object({
   id: v.id("registrationEntitlements"),
   materialId: v.id("registrationMaterials"),
   title: v.string(),
@@ -48,6 +49,72 @@ export const certificate = query({
   },
 });
 
+export function materialView(e: Doc<"registrationEntitlements">) {
+  return {
+    id: e._id,
+    materialId: e.materialId,
+    title: e.title,
+    state: e.state,
+    kind: e.kind,
+    instructions: e.instructions,
+    manualProvider: e.manualProvider,
+  };
+}
+
+/** Joining links and instructions stay hidden until the seat is paid and active. */
+export function seatMeetings(
+  seat: Doc<"registrationSeats">,
+  session: Doc<"registrationSessions"> | null
+) {
+  const paid = Boolean(seat.settledAt) && seat.state === "active";
+  return (session?.meetings ?? []).map(
+    ({ id, start, end, location, onlineUrl, instructions }) => ({
+      id,
+      start,
+      end,
+      location,
+      onlineUrl: paid ? onlineUrl : undefined,
+      instructions: paid ? instructions : "",
+    })
+  );
+}
+
+/** Resolves a ready material for a paid seat and records the open. */
+export async function openEntitlement(
+  ctx: MutationCtx,
+  entitlement: Doc<"registrationEntitlements">,
+  seat: Doc<"registrationSeats">
+) {
+  if (
+    entitlement.state !== "ready" ||
+    entitlement.seatId !== seat._id ||
+    !seat.settledAt
+  ) {
+    throw new ConvexError("Material access denied");
+  }
+  const url = entitlement.storageId
+    ? await ctx.storage.getUrl(entitlement.storageId)
+    : (entitlement.url ?? null);
+  if (url) {
+    const now = Date.now();
+    await ctx.db.patch(entitlement._id, {
+      firstAccessedAt: entitlement.firstAccessedAt ?? now,
+      lastAccessedAt: now,
+      accessCount: (entitlement.accessCount ?? 0) + 1,
+    });
+  }
+  return url;
+}
+
+export const portalMeeting = v.object({
+  id: v.string(),
+  start: v.number(),
+  end: v.number(),
+  location: v.string(),
+  onlineUrl: v.optional(v.string()),
+  instructions: v.string(),
+});
+
 const portalSeat = v.object({
   id: v.id("registrationSeats"),
   name: v.string(),
@@ -58,16 +125,7 @@ const portalSeat = v.object({
   timeZone: v.optional(v.string()),
   certificate: v.optional(certificateStatusValidator),
   materials: v.array(portalMaterial),
-  meetings: v.array(
-    v.object({
-      id: v.string(),
-      start: v.number(),
-      end: v.number(),
-      location: v.string(),
-      onlineUrl: v.optional(v.string()),
-      instructions: v.string(),
-    })
-  ),
+  meetings: v.array(portalMeeting),
 });
 export const registrations = query({
   args: {
@@ -120,29 +178,8 @@ export const registrations = query({
                   session.overrides.outcomes ?? course?.settings.outcomes
                 )
               : undefined,
-          materials: entitlements.map((e) => ({
-            id: e._id,
-            materialId: e.materialId,
-            title: e.title,
-            state: e.state,
-            kind: e.kind,
-            instructions: e.instructions,
-            manualProvider: e.manualProvider,
-          })),
-          meetings: (session?.meetings ?? []).map(
-            ({ id, start, end, location, onlineUrl, instructions }) => ({
-              id,
-              start,
-              end,
-              location,
-              onlineUrl:
-                seat.settledAt && seat.state === "active"
-                  ? onlineUrl
-                  : undefined,
-              instructions:
-                seat.settledAt && seat.state === "active" ? instructions : "",
-            })
-          ),
+          materials: entitlements.map(materialView),
+          meetings: seatMeetings(seat, session),
         };
       })
     );
@@ -228,25 +265,10 @@ export const accessMaterial = mutation({
     const identity = await portalEmail(ctx);
     const entitlement = await ctx.db.get(args.id);
     const seat = entitlement ? await ctx.db.get(entitlement.seatId) : null;
-    if (
-      entitlement?.state !== "ready" ||
-      seat?.email !== identity ||
-      !seat.settledAt
-    ) {
+    if (!(entitlement && seat?.email === identity)) {
       throw new ConvexError("Material access denied");
     }
-    const url = entitlement.storageId
-      ? await ctx.storage.getUrl(entitlement.storageId)
-      : (entitlement.url ?? null);
-    if (url) {
-      const now = Date.now();
-      await ctx.db.patch(entitlement._id, {
-        firstAccessedAt: entitlement.firstAccessedAt ?? now,
-        lastAccessedAt: now,
-        accessCount: (entitlement.accessCount ?? 0) + 1,
-      });
-    }
-    return url;
+    return await openEntitlement(ctx, entitlement, seat);
   },
 });
 export const calendarFile = query({
@@ -351,15 +373,7 @@ export const materials = query({
       .paginate(args.paginationOpts);
     return {
       ...result,
-      page: result.page.map((e) => ({
-        id: e._id,
-        materialId: e.materialId,
-        title: e.title,
-        state: e.state,
-        kind: e.kind,
-        instructions: e.instructions,
-        manualProvider: e.manualProvider,
-      })),
+      page: result.page.map(materialView),
     };
   },
 });

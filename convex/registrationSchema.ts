@@ -700,6 +700,22 @@ export const registrationTables = {
     count: v.number(),
     until: v.number(),
   }).index("by_key", ["key"]),
+  /**
+   * Opens one order in the portal from the checkout browser without signing
+   * in. Only the SHA-256 of the cookie token is kept; it never creates an
+   * auth session.
+   */
+  registrationHandoffs: defineTable({
+    orderId: v.id("registrationOrders"),
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    firstUsedAt: v.optional(v.number()),
+    lastUsedAt: v.optional(v.number()),
+    uses: v.number(),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_tokenHash", ["tokenHash"])
+    .index("by_orderId", ["orderId"]),
   registrationRefunds: defineTable({
     allocations: v.optional(
       v.array(

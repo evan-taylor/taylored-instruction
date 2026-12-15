@@ -305,10 +305,13 @@ function MaterialRow({
   children,
   material,
   onUnavailable,
+  openEndpoint = "/api/registration/portal",
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   material: NonNullable<PortalRow["materials"]>[number];
   onUnavailable: () => void;
+  /** The route that records the open and returns the material's URL. */
+  openEndpoint?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const kind = materialKind(material.kind);
@@ -375,7 +378,7 @@ function MaterialRow({
                 trackRegistration("registration_material_open_requested", {
                   material_kind: kind,
                 });
-                const response = await fetch("/api/registration/portal", {
+                const response = await fetch(openEndpoint, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ material: material.id }),
@@ -669,7 +672,7 @@ function OrderCard({ row }: { row: PortalRow }) {
   );
 }
 
-function SignInCard() {
+function SignInCard({ redirectTo }: { redirectTo?: string }) {
   return (
     <Card>
       <CardHeader>
@@ -682,7 +685,10 @@ function SignInCard() {
         </div>
       </CardHeader>
       <CardContent>
-        <SignInForm submitLabel="Open my registrations" />
+        <SignInForm
+          redirectTo={redirectTo}
+          submitLabel="Open my registrations"
+        />
       </CardContent>
     </Card>
   );
@@ -893,6 +899,245 @@ export function RegistrationPortal() {
               </div>
             ) : null}
             <ShopOrders />
+          </>
+        ) : null}
+        <p className="text-center text-slate-500 text-sm">
+          For cancellations or changes, please{" "}
+          <a
+            className="font-medium text-primary underline-offset-2 hover:underline"
+            href="/contact"
+          >
+            contact us
+          </a>
+          .
+        </p>
+      </div>
+    </div>
+  );
+}
+
+type HandoffOrder = {
+  id: string;
+  title: string;
+  status: string;
+  total: number;
+  tax?: number;
+  refunded: number;
+  billedTo?: string;
+  expiresAt: number;
+  seats: (Required<Pick<PortalRow, "materials" | "meetings">> & {
+    id: string;
+    name: string;
+    email: string;
+    state: string;
+    title: string;
+    timeZone?: string;
+  })[];
+};
+type HandoffState =
+  | { kind: "loading" }
+  | { kind: "open"; order: HandoffOrder }
+  | { kind: "signin"; text: string }
+  | { kind: "failed"; text: string };
+
+const HANDOFF_ENDPOINT = "/api/registration/handoff";
+
+function HandoffSeatCard({
+  seat,
+  onMessage,
+}: {
+  seat: HandoffOrder["seats"][number];
+  onMessage: (message: Message) => void;
+}) {
+  return (
+    <Card>
+      <CardHeader className="sm:items-center">
+        <div>
+          <CardTitle>{seat.name}</CardTitle>
+          <CardDescription>
+            {seat.title} · {seat.email}
+          </CardDescription>
+        </div>
+        <StatusBadge status={seat.state} />
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {seat.meetings.length ? (
+          <section>
+            <h3 className="mb-1 font-semibold text-slate-500 text-xs uppercase tracking-wide">
+              Schedule and joining info
+            </h3>
+            <ul className="list-none divide-y divide-slate-100 p-0">
+              {seat.meetings.map((m) => (
+                <MeetingRow key={m.id} meeting={m} timeZone={seat.timeZone} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-500 text-xs uppercase tracking-wide">
+            Materials
+          </h3>
+          {seat.materials.length ? (
+            <ul className="list-none divide-y divide-slate-100 p-0">
+              {seat.materials.map((m) => (
+                <MaterialRow
+                  key={m.id}
+                  material={m}
+                  onUnavailable={() =>
+                    onMessage({ text: "Material unavailable", tone: "danger" })
+                  }
+                  openEndpoint={`${HANDOFF_ENDPOINT}/material`}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-slate-500 text-sm">
+              No materials are available for this registration yet.
+            </p>
+          )}
+        </section>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * The order this browser just checked out, opened without a sign-in code.
+ * Access comes from an HttpOnly cookie set at checkout, reaches only this
+ * order, and lapses an hour later; everything else needs the email sign-in.
+ */
+export function OrderHandoffPortal() {
+  const { isAuthenticated } = useConvexAuth();
+  const [state, setState] = useState<HandoffState>({ kind: "loading" });
+  const [message, setMessage] = useState<Message>(null);
+  const [forgetting, setForgetting] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(HANDOFF_ENDPOINT)
+      .then(async (response) => {
+        const data = await response.json();
+        if (cancelled) {
+          return;
+        }
+        if (response.ok) {
+          trackRegistration("registration_handoff_opened", {
+            order_id: data.id,
+          });
+          setState({ kind: "open", order: data });
+        } else if (response.status === 401) {
+          setState({ kind: "signin", text: data.error });
+        } else {
+          setState({ kind: "failed", text: data.error });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setState({
+            kind: "failed",
+            text: "We couldn’t reach the portal. Check your connection and try again.",
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const forget = async () => {
+    setForgetting(true);
+    try {
+      await fetch(HANDOFF_ENDPOINT, { method: "DELETE" });
+    } finally {
+      setForgetting(false);
+      setState({
+        kind: "signin",
+        text: "This order is no longer open on this device.",
+      });
+    }
+  };
+  const order = state.kind === "open" ? state.order : null;
+  return (
+    <div className="bg-slate-50">
+      <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 lg:py-12">
+        <PageHeader
+          description="Class details, joining instructions, and course materials for the order you just placed."
+          eyebrow="Secure portal"
+          title="Your order"
+        />
+        {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+        {state.kind === "loading" ? (
+          <div aria-busy="true" className="space-y-4" role="status">
+            <span className="sr-only">Opening your order…</span>
+            <Skeleton className="h-40" />
+            <Skeleton className="h-40" />
+          </div>
+        ) : null}
+        {state.kind === "failed" ? (
+          <Notice tone="danger">{state.text}</Notice>
+        ) : null}
+        {state.kind === "signin" ? (
+          <div className="mx-auto max-w-xl space-y-4">
+            <Notice>
+              {state.text} Orders open without a code only in the browser that
+              checked out, for an hour afterwards.
+            </Notice>
+            {isAuthenticated ? (
+              <div className="flex justify-center">
+                <Button href="/registrations" size="sm">
+                  Open my registrations
+                </Button>
+              </div>
+            ) : (
+              <SignInCard redirectTo="/registrations" />
+            )}
+          </div>
+        ) : null}
+        {order ? (
+          <>
+            <Notice>
+              <span className="block">
+                You’re seeing only this order, from the browser you checked out
+                in, until {formatTime(order.expiresAt)}. Sign in with your email
+                to see all your registrations, certificates, and account.
+              </span>
+              <span className="mt-3 flex flex-wrap gap-2">
+                <Button href="/registrations" size="sm">
+                  Sign in to see everything
+                </Button>
+                <Button
+                  disabled={forgetting}
+                  onClick={forget}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {forgetting
+                    ? "Removing…"
+                    : "Forget this order on this device"}
+                </Button>
+              </span>
+            </Notice>
+            <OrderCard
+              row={{
+                id: order.id,
+                title: order.title,
+                status: order.status,
+                total: order.total,
+                tax: order.tax,
+                refunded: order.refunded,
+                billedTo: order.billedTo,
+                attendees: order.seats.map(({ name, email }) => ({
+                  name,
+                  email,
+                })),
+              }}
+            />
+            {order.seats.map((seat) => (
+              <HandoffSeatCard
+                key={seat.id}
+                onMessage={setMessage}
+                seat={seat}
+              />
+            ))}
           </>
         ) : null}
         <p className="text-center text-slate-500 text-sm">
