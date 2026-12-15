@@ -7543,6 +7543,7 @@ describe("Order references", () => {
     expect(references.every((r) => ORDER_REFERENCE.test(r))).toBe(true);
     expect(new Set(references).size).toBe(ids.length);
     expect(orderReference(ids[0] ?? "")).toBe(references[0]);
+    expect(orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqd")).toBe("91P1EGKJ");
     expect(orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqd")).not.toBe(
       orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqe")
     );
