@@ -506,14 +506,7 @@ export const registrationTables = {
     deliveredTo: v.optional(v.string()),
     link: v.optional(v.object({ label: v.string(), url: v.string() })),
     /** Subject and plain-text copy of the message as Resend accepted it. */
-    sentCopy: v.optional(
-      v.object({
-        subject: v.string(),
-        text: v.string(),
-        /** File names attached to the message, like Stripe's invoice PDF. */
-        attachments: v.optional(v.array(v.string())),
-      })
-    ),
+    sentCopy: v.optional(v.object({ subject: v.string(), text: v.string() })),
     /** @deprecated Legacy magic-link token; cleared by `registrationMigration.purgeLegacyPortalGrants`. Remove once no rows carry it. */
     portalToken: v.optional(v.string()),
   })

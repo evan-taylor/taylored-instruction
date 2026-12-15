@@ -86,18 +86,6 @@ function EmailPreview({
               label: "Status",
               value: <Badge tone={status.tone}>{status.label}</Badge>,
             },
-            ...(job.sentCopy?.attachments?.length
-              ? [
-                  {
-                    label: "Attachments",
-                    value: job.sentCopy.attachments.map((name) => (
-                      <span className="block break-all" key={name}>
-                        {name}
-                      </span>
-                    )),
-                  },
-                ]
-              : []),
             {
               label: "Delivered",
               value: tracking?.deliveredAt
