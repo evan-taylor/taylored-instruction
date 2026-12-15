@@ -1532,6 +1532,17 @@ function RegistrationMode({ form }: { form: RegistrationForm }) {
   );
 }
 
+function purchaserNote(form: RegistrationForm) {
+  if (form.registeringSelf) {
+    return form.free
+      ? "Your registration and course access will use these details."
+      : "Your registration, receipt, and course access will use these details.";
+  }
+  return form.free
+    ? "We’ll send the order confirmation to you and course access to each attendee."
+    : "We’ll send the receipt to you and course access to each attendee.";
+}
+
 function PurchaserCard({
   form,
   config,
@@ -1551,11 +1562,7 @@ function PurchaserCard({
             <CardTitle>
               {form.registeringSelf ? "Your details" : "Purchaser details"}
             </CardTitle>
-            <CardDescription>
-              {form.registeringSelf
-                ? "Your registration, receipt, and course access will use these details."
-                : "We’ll send the receipt to you and course access to each attendee."}
-            </CardDescription>
+            <CardDescription>{purchaserNote(form)}</CardDescription>
           </div>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
