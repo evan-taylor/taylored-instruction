@@ -1182,7 +1182,7 @@ describe("Payment and material policies", () => {
         await f.t.run(
           async (ctx) => (await ctx.db.get(order.orderId))?.paymentReceipt
         )
-      ).toEqual({
+      ).toMatchObject({
         method: "Visa •••• 4242",
         url: "https://pay.stripe.com/receipts/signed",
       });
@@ -3262,7 +3262,6 @@ it("shows a waiver instead of claiming the quoted amount was paid", async () => 
 });
 
 const HALF_COUPON = /^HALF −\$/u;
-const LONG_DATE = /^[A-Z][a-z]+ \d{1,2}, \d{4}$/u;
 
 const purchaserJobs = (
   f: Awaited<ReturnType<typeof fixture>>,
@@ -3402,7 +3401,7 @@ it("itemizes a paid receipt with the coupon, card, date, reference, seller and S
   expect(detail("Sales tax")).toBe("$4.50");
   expect(detail("Total paid")).toBe(formatMoney(order.total + 450));
   expect(detail("Payment method")).toBe("Visa •••• 4242");
-  expect(detail("Paid on")).toMatch(LONG_DATE);
+  expect(detail("Paid on")).toBe("December 14, 2026");
   expect(detail("Order reference")).toBe(order.orderId);
   expect(detail("Sold by")).toContain("Taylored Instruction LLC");
   expect(detail("Sold by")).toContain("Vancouver, WA");

@@ -235,7 +235,9 @@ async function paymentSource(
     .query("registrationInvoices")
     .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
     .take(20);
-  const invoice = invoices.find((i) => i.status === "paid" && i.hostedUrl);
+  const invoice = invoices.find(
+    (i) => i.status === "paid" && i.method === "stripe" && i.hostedUrl
+  );
   return {
     method:
       order.paymentReceipt?.method ??
@@ -265,14 +267,15 @@ async function paidReceipt(ctx: MutationCtx, order: Doc<"registrationOrders">) {
   const coupon = order.couponId ? await ctx.db.get(order.couponId) : null;
   if (discount > 0) {
     details.push({
-      label: "Coupon",
+      label: coupon ? "Coupon" : "Credit",
       value: `${coupon ? `${coupon.code} ` : ""}−${formatMoney(discount)}`,
     });
   }
-  if (order.settledAt) {
+  const paidAt = order.paymentReceipt?.paidAt ?? order.settledAt;
+  if (paidAt) {
     details.push({
       label: "Paid on",
-      value: new Date(order.settledAt).toLocaleDateString("en-US", {
+      value: new Date(paidAt).toLocaleDateString("en-US", {
         dateStyle: "long",
         timeZone: "America/Los_Angeles",
       }),

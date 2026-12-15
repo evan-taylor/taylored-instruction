@@ -158,7 +158,9 @@ export const paymentEvent = internalMutation({
       await ctx.db.patch(stored._id, { tax });
     }
     if (args.paid && args.paymentReceipt) {
-      await ctx.db.patch(stored._id, { paymentReceipt: args.paymentReceipt });
+      await ctx.db.patch(stored._id, {
+        paymentReceipt: { ...args.paymentReceipt, paidAt: args.paidAt },
+      });
     }
     const order = { ...stored, tax: args.paid ? tax : stored.tax };
     if (!order.stripeSession) {
