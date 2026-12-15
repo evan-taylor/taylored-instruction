@@ -55,7 +55,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { formatMoney } from "@/shared/registration/domain";
+import { formatMoney, orderReference } from "@/shared/registration/domain";
 import { EditAttendeeButton } from "./attendee-edit";
 import { MaterialBalances, OrderMaterialEditor } from "./order-materials";
 import { PolicyEvidence } from "./policy-evidence";
@@ -346,6 +346,7 @@ function orderFacts(order: Order) {
         </>
       ),
     },
+    { label: "Reference", value: orderReference(order._id) },
     { label: "Status", value: <OrderStatus order={order} /> },
     {
       label: "Source",
@@ -685,6 +686,7 @@ function OrderRow({
           ) : null}
         </div>
         <div className="text-slate-500 text-xs">
+          <span className="font-mono">{orderReference(order._id)}</span> ·{" "}
           {formatDateTime(order._creationTime)} ·{" "}
           {formatRelative(order._creationTime)}
         </div>
