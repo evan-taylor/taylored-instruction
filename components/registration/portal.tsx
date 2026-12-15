@@ -1016,8 +1016,23 @@ export function OrderHandoffPortal() {
   const [reload, setReload] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const polls = useRef(0);
+  // Bumped when forgetting starts, so a load already in flight can never
+  // bring the order back onto a shared screen.
+  const generation = useRef(0);
+  const forgettingRef = useRef(false);
+  const shown = useRef(false);
   useEffect(() => {
+    const started = generation.current;
     let cancelled = false;
+    const stale = () => cancelled || started !== generation.current;
+    // A failed refresh keeps the order on screen; only a first load fails outright.
+    const showFailure = (text: string) => {
+      if (shown.current) {
+        setMessage({ text, tone: "danger" });
+      } else {
+        setState({ kind: "failed", text });
+      }
+    };
     // The success page names the order it expects, so a cookie left by a
     // checkout in another tab never stands in for this one.
     const expected = new URLSearchParams(window.location.search).get("order");
@@ -1029,7 +1044,7 @@ export function OrderHandoffPortal() {
     )
       .then(async (response) => {
         const data = await response.json();
-        if (cancelled) {
+        if (stale()) {
           return;
         }
         if (response.ok) {
@@ -1038,23 +1053,24 @@ export function OrderHandoffPortal() {
               order_id: data.id,
             });
           }
+          shown.current = true;
           setState({ kind: "open", order: data });
         } else if (response.status === 401) {
+          shown.current = false;
           setState({ kind: "signin", text: data.error });
         } else {
-          setState({ kind: "failed", text: data.error });
+          showFailure(data.error);
         }
       })
       .catch(() => {
-        if (!cancelled) {
-          setState({
-            kind: "failed",
-            text: "We couldn’t reach the portal. Check your connection and try again.",
-          });
+        if (!stale()) {
+          showFailure(
+            "We couldn’t reach the portal. Check your connection and try again."
+          );
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!stale()) {
           setRefreshing(false);
         }
       });
@@ -1071,19 +1087,26 @@ export function OrderHandoffPortal() {
       return;
     }
     const timer = setTimeout(() => {
+      if (forgettingRef.current) {
+        return;
+      }
       polls.current += 1;
       setReload((n) => n + 1);
     }, HOLD_POLL_MS);
     return () => clearTimeout(timer);
   }, [held]);
   const forget = async () => {
+    generation.current += 1;
+    forgettingRef.current = true;
     setForgetting(true);
+    setRefreshing(false);
     setMessage(null);
     try {
       const response = await fetch(HANDOFF_ENDPOINT, { method: "DELETE" });
       if (!response.ok) {
         throw new Error("Not removed");
       }
+      shown.current = false;
       setState({
         kind: "signin",
         text: "This order is no longer open on this device.",
@@ -1094,6 +1117,7 @@ export function OrderHandoffPortal() {
         tone: "danger",
       });
     } finally {
+      forgettingRef.current = false;
       setForgetting(false);
     }
   };
@@ -1115,7 +1139,23 @@ export function OrderHandoffPortal() {
           </div>
         ) : null}
         {state.kind === "failed" ? (
-          <Notice tone="danger">{state.text}</Notice>
+          <div className="space-y-3">
+            <Notice tone="danger">{state.text}</Notice>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                disabled={refreshing}
+                onClick={() => setReload((n) => n + 1)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {refreshing ? "Trying…" : "Try again"}
+              </Button>
+              <Button href="/registrations" size="sm">
+                Sign in instead
+              </Button>
+            </div>
+          </div>
         ) : null}
         {state.kind === "signin" ? (
           <div className="mx-auto max-w-xl space-y-4">
@@ -1147,8 +1187,11 @@ export function OrderHandoffPortal() {
                   Sign in to see everything
                 </Button>
                 <Button
-                  disabled={refreshing}
-                  onClick={() => setReload((n) => n + 1)}
+                  disabled={refreshing || forgetting}
+                  onClick={() => {
+                    setMessage(null);
+                    setReload((n) => n + 1);
+                  }}
                   size="sm"
                   type="button"
                   variant="secondary"
