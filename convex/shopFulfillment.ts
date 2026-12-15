@@ -1,8 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { doc } from "convex-helpers/validators";
+import { BUSINESS } from "../lib/business";
 import { ADMIN_EMAILS } from "../shared/adminEmails";
 import { BATCH, formatMoney } from "../shared/registration/domain";
 import { assertRegistrationPaymentMode } from "../shared/registration/environment";
+import { paymentReceipt } from "../shared/registration/validators";
 import { needsShipping } from "../shared/shop/domain";
 import { shippingAddress } from "../shared/shop/validators";
 import { internal } from "./_generated/api";
@@ -269,6 +271,25 @@ function laterShippingNote(order: Doc<"shopOrders">) {
     : "Shipping is calculated after we order from our distributor. We'll email you the amount and a link to pay it.";
 }
 
+/** When and how the order was paid. */
+function paymentLine(order: Doc<"shopOrders">) {
+  const date = new Date(order.paidAt ?? Date.now()).toLocaleDateString(
+    "en-US",
+    { dateStyle: "long", timeZone: "America/Los_Angeles" }
+  );
+  const method = order.paymentReceipt?.method;
+  return method ? `Paid ${date} with ${method}.` : `Paid ${date}.`;
+}
+
+/** Stripe's own record of the payment, when it made one. */
+function stripeCopy(order: Doc<"shopOrders">) {
+  if (order.paymentReceipt?.url) {
+    return `[View your Stripe receipt](${order.paymentReceipt.url})`;
+  }
+  const invoice = order.staffCreated?.hostedUrl;
+  return invoice ? `[View your paid invoice](${invoice})` : "";
+}
+
 async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
   const downloads = await orderDownloads(ctx, order);
   const grants = await ctx.db
@@ -287,6 +308,8 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
     billedShipping ? `Shipping: ${formatMoney(billedShipping.cents ?? 0)}` : "",
     `Sales tax: ${formatMoney(order.tax + (billedShipping?.tax ?? 0))}`,
     `Total paid: ${formatMoney(order.subtotal + order.tax + (billedShipping ? (billedShipping.cents ?? 0) + (billedShipping.tax ?? 0) : 0))}`,
+    paymentLine(order),
+    stripeCopy(order),
     receiptShipping(order),
     ready.length || downloads.length
       ? [
@@ -304,6 +327,7 @@ async function receipt(ctx: MutationCtx, order: Doc<"shopOrders">) {
     ready.length || downloads.length
       ? "Everything is also saved in your order history when you sign in with this email address."
       : "",
+    `Order ${order.number}, sold by ${BUSINESS.legalName}, ${BUSINESS.address.streetAddress}, ${BUSINESS.address.locality}, ${BUSINESS.address.region} ${BUSINESS.address.postalCode}.`,
   ].filter(Boolean);
   await shopEmail(
     ctx,
@@ -404,6 +428,7 @@ export const paid = internalMutation({
     paidAt: v.number(),
     paymentIntent: v.optional(v.string()),
     paymentMethod: v.optional(v.string()),
+    paymentReceipt: v.optional(paymentReceipt),
     customer: v.optional(v.string()),
     shippingAddress: v.optional(shippingAddress),
   },
@@ -448,6 +473,7 @@ export const paid = internalMutation({
       status: "paid",
       paymentIntent: args.paymentIntent,
       paymentMethod: args.paymentMethod,
+      paymentReceipt: args.paymentReceipt,
       stripeCustomerId: args.customer ?? order.stripeCustomerId,
       shippingAddress: args.shippingAddress,
       shipping: needsShipping(order.lines) ? { state: "pending" } : undefined,

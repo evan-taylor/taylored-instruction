@@ -279,6 +279,7 @@ export function policyEmailNotice(
 
 const EMAIL_LABELS: Record<string, string> = {
   receipt: "Purchaser confirmation (receipt)",
+  "order-confirmation": "Purchaser confirmation",
   invoice: "Invoice email",
 };
 
@@ -305,6 +306,7 @@ async function evidenceFor(
   ]);
   const keys = [
     `receipt:${order._id}`,
+    `order-confirmation:${order._id}`,
     ...invoices.map((invoice) => `invoice:${invoice._id}`),
   ];
   const jobs = (

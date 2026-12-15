@@ -13,6 +13,7 @@ import {
   completion,
   csv,
   effective,
+  formatMoney,
   inventoryPreview,
   quote,
   validateSettings,
@@ -1100,6 +1101,20 @@ describe("Payment and material policies", () => {
         "REGISTRATION_STRIPE_WEBHOOK_SECRET",
         "whsec_local_acceptance"
       );
+      const retrieve = vi
+        .spyOn(
+          Object.getPrototypeOf(new Stripe("sk_test_prototype").paymentIntents),
+          "retrieve"
+        )
+        .mockResolvedValue({
+          id: "pi_signed",
+          latest_charge: {
+            receipt_url: "https://pay.stripe.com/receipts/signed",
+            payment_method_details: {
+              card: { brand: "visa", last4: "4242" },
+            },
+          },
+        });
       const f = await fixture();
       const order = await f.t.mutation(
         api.registration.reserve,
@@ -1160,6 +1175,18 @@ describe("Payment and material policies", () => {
             (await ctx.db.query("registrationEvents").collect()).length
         )
       ).toBe(1);
+      expect(retrieve).toHaveBeenCalledWith("pi_signed", {
+        expand: ["latest_charge"],
+      });
+      expect(
+        await f.t.run(
+          async (ctx) => (await ctx.db.get(order.orderId))?.paymentReceipt
+        )
+      ).toMatchObject({
+        method: "Visa •••• 4242",
+        url: "https://pay.stripe.com/receipts/signed",
+      });
+      retrieve.mockRestore();
     }
   );
   it("propagates included materials only into paid upcoming inheriting sessions", async () => {
@@ -3232,6 +3259,157 @@ it("shows a waiver instead of claiming the quoted amount was paid", async () => 
   expect(message?.details.find((d) => d.label === "Total paid")?.value).toBe(
     "$0.00"
   );
+});
+
+const HALF_COUPON = /^HALF −\$/u;
+
+const purchaserJobs = (
+  f: Awaited<ReturnType<typeof fixture>>,
+  orderId: string
+) =>
+  f.t.run(async (ctx) =>
+    (await ctx.db.query("registrationJobs").collect())
+      .filter(
+        (job) =>
+          job.key === `receipt:${orderId}` ||
+          job.key === `order-confirmation:${orderId}`
+      )
+      .map((job) => job.key.split(":")[0])
+  );
+
+const insertCoupon = (
+  f: Awaited<ReturnType<typeof fixture>>,
+  code: string,
+  amount: number
+) =>
+  f.t.run((ctx) =>
+    ctx.db.insert("registrationCoupons", {
+      code,
+      type: "percent",
+      amount,
+      materialIds: [],
+      allMaterials: true,
+      courseIds: [],
+      expires: Date.now() + 86_400_000,
+      limit: 5,
+      reserved: 0,
+      consumed: 0,
+      disabled: false,
+    })
+  );
+
+it("sends a $0 order's purchaser an order confirmation instead of a receipt", async () => {
+  const f = await fixture();
+  await insertCoupon(f, "FREE", 100);
+  const order = await f.t.mutation(api.registration.reserve, {
+    ...attempt(f.course, f.session),
+    coupon: "FREE",
+  });
+  expect(order).toMatchObject({ status: "settled", total: 0 });
+  expect(await purchaserJobs(f, order.orderId)).toEqual(["order-confirmation"]);
+  const job = await f.t.run((ctx) =>
+    ctx.db
+      .query("registrationJobs")
+      .withIndex("by_key", (q) =>
+        q.eq("key", `order-confirmation:${order.orderId}`)
+      )
+      .unique()
+  );
+  if (!job) {
+    throw new Error("Missing order confirmation");
+  }
+  expect(job).toMatchObject({
+    recipient: "buyer@example.test",
+    subject: "Registration confirmed: Test class",
+  });
+  const message = await f.t.mutation(internal.registrationMail.claim, {
+    id: job._id,
+  });
+  expect(message?.category).toBe("Registration confirmed");
+  expect(message?.body).toContain("No payment was needed.");
+  expect(message?.details.map((d) => d.label)).not.toContain("Total paid");
+  expect(message?.policy).toBeDefined();
+});
+
+it("sends no purchaser email for a $0 order when the purchaser attends", async () => {
+  const f = await fixture();
+  await insertCoupon(f, "FREE", 100);
+  const order = await f.t.mutation(api.registration.reserve, {
+    ...attempt(f.course, f.session, "Buyer@example.test"),
+    coupon: "FREE",
+  });
+  expect(order).toMatchObject({ status: "settled", total: 0 });
+  expect(await purchaserJobs(f, order.orderId)).toEqual([]);
+  const confirmations = await f.t.run(async (ctx) =>
+    (await ctx.db.query("registrationJobs").collect()).filter((job) =>
+      job.key.startsWith("confirmation:")
+    )
+  );
+  expect(confirmations.map((job) => job.recipient)).toEqual([
+    "buyer@example.test",
+  ]);
+});
+
+it("itemizes a paid receipt with the coupon, card, date, reference, seller and Stripe link", async () => {
+  const f = await fixture();
+  await insertCoupon(f, "HALF", 50);
+  const order = await f.t.mutation(api.registration.reserve, {
+    ...attempt(f.course, f.session),
+    coupon: "HALF",
+  });
+  expect(order.total).toBeGreaterThan(0);
+  await f.t.mutation(internal.registrationPayments.attachCheckout, {
+    orderId: order.orderId,
+    session: "cs_receipt",
+    secret: "cs_local_secret",
+  });
+  await f.t.mutation(internal.registrationPayments.paymentEvent, {
+    eventId: "evt_receipt",
+    orderId: order.orderId,
+    session: "cs_receipt",
+    amount: order.total + 450,
+    tax: 450,
+    currency: "usd",
+    paid: true,
+    live: false,
+    type: "checkout.session.completed",
+    paymentIntent: "pi_receipt",
+    paidAt: Date.parse("2026-12-14T20:00:00Z"),
+    paymentReceipt: {
+      method: "Visa •••• 4242",
+      url: "https://pay.stripe.com/receipts/r1",
+    },
+  });
+  expect(await purchaserJobs(f, order.orderId)).toEqual(["receipt"]);
+  const job = await f.t.run((ctx) =>
+    ctx.db
+      .query("registrationJobs")
+      .withIndex("by_key", (q) => q.eq("key", `receipt:${order.orderId}`))
+      .unique()
+  );
+  if (!job) {
+    throw new Error("Missing receipt");
+  }
+  const message = await f.t.mutation(internal.registrationMail.claim, {
+    id: job._id,
+  });
+  const detail = (label: string) =>
+    message?.details.find((d) => d.label === label)?.value;
+  expect(message?.category).toBe("Payment receipt");
+  expect(detail("Items")).toBeTruthy();
+  expect(detail("Coupon")).toMatch(HALF_COUPON);
+  expect(detail("Sales tax")).toBe("$4.50");
+  expect(detail("Total paid")).toBe(formatMoney(order.total + 450));
+  expect(detail("Payment method")).toBe("Visa •••• 4242");
+  expect(detail("Paid on")).toBe("December 14, 2026");
+  expect(detail("Order reference")).toBe(order.orderId);
+  expect(detail("Sold by")).toContain("Taylored Instruction LLC");
+  expect(detail("Sold by")).toContain("Vancouver, WA");
+  expect(message?.secondary).toEqual({
+    lead: "Stripe also keeps a copy of this payment.",
+    label: "View your Stripe receipt",
+    url: "https://pay.stripe.com/receipts/r1",
+  });
 });
 
 it("keeps material grants idempotent beyond the first fifty historical rows", async () => {

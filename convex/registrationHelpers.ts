@@ -832,21 +832,52 @@ export async function settle(
   await audit(ctx, "system", "settled", order._id, source);
 }
 
+/** Nothing was charged and no organization covers it, so there is nothing to receipt. */
+export function isFreeOrder(
+  order: Pick<Doc<"registrationOrders">, "total" | "tax" | "billedTo">
+) {
+  return order.total === 0 && !order.tax && !order.billedTo;
+}
+
+/**
+ * Paid orders get a receipt. A $0 order gets no receipt: the purchaser gets an
+ * order confirmation, unless they're an attendee and already get one.
+ */
 async function enqueueReceipt(
   ctx: MutationCtx,
   order: Doc<"registrationOrders">,
   now: number
 ) {
+  const attendees = order.seats.map((s) => s.attendee.name).join(", ");
+  if (isFreeOrder(order)) {
+    const purchaser = order.purchaser.toLowerCase();
+    if (order.seats.some((s) => s.attendee.email.toLowerCase() === purchaser)) {
+      return;
+    }
+    await enqueue(ctx, {
+      key: `order-confirmation:${order._id}`,
+      kind: "email",
+      recipient: order.purchaser,
+      subject: `Registration confirmed: ${order.title}`,
+      body: `Your registration is confirmed. No payment was needed. Attendees: ${attendees}. Each attendee gets their own email with class details.`,
+      due: now,
+    });
+    return;
+  }
   await enqueue(ctx, {
     key: `receipt:${order._id}`,
     kind: "email",
     recipient: order.purchaser,
     subject: `Receipt: ${order.title}`,
     body: order.billedTo
-      ? `Your registration is covered by ${order.billedTo}. Nothing is due from you. Attendees: ${order.seats.map((s) => s.attendee.name).join(", ")}. Request secure purchaser access to view your order.`
-      : `Payment recorded: USD ${((order.total + (order.tax ?? 0)) / 100).toFixed(2)}${order.tax ? ` (includes USD ${(order.tax / 100).toFixed(2)} sales tax)` : ""}. Attendees: ${order.seats.map((s) => s.attendee.name).join(", ")}. Request secure purchaser access to view your order.`,
+      ? `Your registration is covered by ${order.billedTo}. Nothing is due from you. Attendees: ${attendees}. Request secure purchaser access to view your order.`
+      : receiptBody(order, attendees),
     due: now,
   });
+}
+
+function receiptBody(order: Doc<"registrationOrders">, attendees: string) {
+  return `Payment recorded: USD ${((order.total + (order.tax ?? 0)) / 100).toFixed(2)}${order.tax ? ` (includes USD ${(order.tax / 100).toFixed(2)} sales tax)` : ""}. Attendees: ${attendees}. Request secure purchaser access to view your order.`;
 }
 
 async function settleMaterialOrder(

@@ -20,6 +20,7 @@ const KINDS: Record<string, string> = {
   "invoice-reminder": "Invoice reminder",
   material: "Materials",
   offer: "Waitlist offer",
+  "order-confirmation": "Order confirmation",
   "payment-request": "Payment request",
   receipt: "Receipt",
   resend: "Materials resent",

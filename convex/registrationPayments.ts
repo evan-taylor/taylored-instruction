@@ -13,6 +13,7 @@ import {
   formatMoney,
 } from "../shared/registration/domain";
 import { assertRegistrationPaymentMode } from "../shared/registration/environment";
+import { paymentReceipt } from "../shared/registration/validators";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -130,6 +131,7 @@ export const paymentEvent = internalMutation({
     paidAt: v.optional(v.number()),
     /** Sales tax Stripe collected on top of the quoted total. */
     tax: v.optional(v.number()),
+    paymentReceipt: v.optional(paymentReceipt),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -154,6 +156,11 @@ export const paymentEvent = internalMutation({
     }
     if (args.paid && tax !== (stored.tax ?? 0)) {
       await ctx.db.patch(stored._id, { tax });
+    }
+    if (args.paid && args.paymentReceipt) {
+      await ctx.db.patch(stored._id, {
+        paymentReceipt: { ...args.paymentReceipt, paidAt: args.paidAt },
+      });
     }
     const order = { ...stored, tax: args.paid ? tax : stored.tax };
     if (!order.stripeSession) {

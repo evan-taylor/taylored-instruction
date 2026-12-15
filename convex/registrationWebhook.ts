@@ -41,6 +41,48 @@ async function invoicePaymentIntent(client: Stripe, invoiceId: string) {
   }
 }
 
+const CARD_BRANDS: Record<string, string> = {
+  amex: "American Express",
+  diners: "Diners Club",
+  discover: "Discover",
+  jcb: "JCB",
+  mastercard: "Mastercard",
+  unionpay: "UnionPay",
+  visa: "Visa",
+};
+
+/** The card and Stripe's receipt link from a payment's charge, for our receipt email. */
+export function paymentReceipt(intent: Stripe.PaymentIntent | null) {
+  const charge =
+    typeof intent?.latest_charge === "object" ? intent.latest_charge : null;
+  if (!charge) {
+    return;
+  }
+  const card = charge.payment_method_details?.card;
+  const bank = charge.payment_method_details?.us_bank_account;
+  let method: string | undefined;
+  if (card?.last4) {
+    method = `${CARD_BRANDS[card.brand ?? ""] ?? "Card"} •••• ${card.last4}`;
+  } else if (bank?.last4) {
+    method = `${bank.bank_name ?? "Bank account"} •••• ${bank.last4}`;
+  }
+  return { method, url: charge.receipt_url ?? undefined };
+}
+
+function checkoutIntent(session: Stripe.Checkout.Session) {
+  return typeof session.payment_intent === "string"
+    ? session.payment_intent
+    : session.payment_intent?.id;
+}
+
+/** A paid session's payment, with its charge for the receipt details. */
+function paidIntent(client: Stripe, session: Stripe.Checkout.Session) {
+  const intentId = checkoutIntent(session);
+  return session.payment_status === "paid" && intentId
+    ? client.paymentIntents.retrieve(intentId, { expand: ["latest_charge"] })
+    : null;
+}
+
 function shippingAddress(session: Stripe.Checkout.Session) {
   const details = session.collected_information?.shipping_details;
   if (!details) {
@@ -67,12 +109,8 @@ async function handleShopCheckout(
 ) {
   const session = event.data.object as Stripe.Checkout.Session;
   const paid = session.payment_status === "paid";
-  const intentId =
-    typeof session.payment_intent === "string"
-      ? session.payment_intent
-      : session.payment_intent?.id;
-  const intent =
-    paid && intentId ? await client.paymentIntents.retrieve(intentId) : null;
+  const intentId = checkoutIntent(session);
+  const intent = await paidIntent(client, session);
   await ctx.runMutation(internal.shopFulfillment.paid, {
     eventId: event.id,
     type: event.type,
@@ -89,6 +127,7 @@ async function handleShopCheckout(
       typeof intent?.payment_method === "string"
         ? intent.payment_method
         : intent?.payment_method?.id,
+    paymentReceipt: paymentReceipt(intent),
     customer:
       typeof session.customer === "string"
         ? session.customer
@@ -111,6 +150,7 @@ async function handleCheckout(
   if (!orderId) {
     return;
   }
+  const intent = await paidIntent(client, session);
   await ctx.runMutation(internal.registrationPayments.paymentEvent, {
     eventId: event.id,
     paidAt: event.created * 1000,
@@ -126,6 +166,7 @@ async function handleCheckout(
         ? session.payment_intent
         : undefined,
     tax: session.total_details?.amount_tax ?? 0,
+    paymentReceipt: paymentReceipt(intent),
   });
 }
 function invoiceTax(invoice: Stripe.Invoice) {

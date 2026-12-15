@@ -103,6 +103,7 @@ const PHONE_INVALID_SUMMARY =
 
 const TAX_NOTE =
   "Sales tax is calculated at payment from your billing address.";
+const FREE_NOTE = "No payment needed.";
 
 const fullName = (first?: string, last?: string) =>
   `${first?.trim() ?? ""} ${last?.trim() ?? ""}`.trim();
@@ -775,6 +776,24 @@ function useRegistrationForm(
   const seats = review
     ? null
     : seatLimit(offering, attendees.length, invited === true);
+  const subtotal = attendees.reduce(
+    (sum, a) => sum + attendeeSubtotal(offering.config, a),
+    0
+  );
+  const discount =
+    couponCheck?.kind === "coupon"
+      ? couponEstimate(
+          offering.config,
+          attendees,
+          couponCheck,
+          couponCheck.remaining
+        )
+      : 0;
+  const estimate = subtotal - discount;
+  const free = attendees.length > 0 && estimate <= 0;
+  const agreeFirst = free
+    ? "Agree to the Cancellation Policy to confirm your registration."
+    : "Agree to the Cancellation Policy to continue to payment.";
   async function submit() {
     if (submitting.current || review || seats) {
       return;
@@ -789,7 +808,7 @@ function useRegistrationForm(
       return;
     }
     if (!agreed) {
-      setError("Agree to the Cancellation Policy to continue to payment.");
+      setError(agreeFirst);
       return;
     }
     trackRegistration("registration_submitted", {
@@ -888,19 +907,6 @@ function useRegistrationForm(
     setReview(null);
     setError("");
   }
-  const subtotal = attendees.reduce(
-    (sum, a) => sum + attendeeSubtotal(offering.config, a),
-    0
-  );
-  const discount =
-    couponCheck?.kind === "coupon"
-      ? couponEstimate(
-          offering.config,
-          attendees,
-          couponCheck,
-          couponCheck.remaining
-        )
-      : 0;
   return {
     attendees,
     registeringSelf,
@@ -951,7 +957,8 @@ function useRegistrationForm(
     reset,
     subtotal,
     discount,
-    estimate: subtotal - discount,
+    estimate,
+    free,
     seats,
     funnel,
     checkoutFunnel,
@@ -1517,6 +1524,17 @@ function RegistrationMode({ form }: { form: RegistrationForm }) {
   );
 }
 
+function purchaserNote(form: RegistrationForm) {
+  if (form.registeringSelf) {
+    return form.free
+      ? "Your registration and course access will use these details."
+      : "Your registration, receipt, and course access will use these details.";
+  }
+  return form.free
+    ? "We’ll send the order confirmation to you and course access to each attendee."
+    : "We’ll send the receipt to you and course access to each attendee.";
+}
+
 function PurchaserCard({
   form,
   config,
@@ -1536,11 +1554,7 @@ function PurchaserCard({
             <CardTitle>
               {form.registeringSelf ? "Your details" : "Purchaser details"}
             </CardTitle>
-            <CardDescription>
-              {form.registeringSelf
-                ? "Your registration, receipt, and course access will use these details."
-                : "We’ll send the receipt to you and course access to each attendee."}
-            </CardDescription>
+            <CardDescription>{purchaserNote(form)}</CardDescription>
           </div>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -1898,10 +1912,17 @@ function OrderAction({
         disabled={form.busy || !form.attendees.length || Boolean(form.seats)}
         type="submit"
       >
-        {form.busy ? "Reserving seats…" : "Continue to payment"}
+        {submitLabel(form)}
       </Button>
     </>
   );
+}
+
+function submitLabel(form: RegistrationForm) {
+  if (form.free) {
+    return form.busy ? "Confirming…" : "Confirm";
+  }
+  return form.busy ? "Reserving seats…" : "Continue to payment";
 }
 
 function summaryNote(form: RegistrationForm) {
@@ -1995,13 +2016,13 @@ function OrderSummary({
               </p>
               <p className="mt-1 text-slate-500 text-sm">
                 {form.discount ? "Coupon applied." : "Before any coupon."}{" "}
-                {TAX_NOTE}
+                {form.free ? FREE_NOTE : TAX_NOTE}
               </p>
             </div>
             <OrderAction form={form} open={open} sessionId={sessionId} />
           </>
         )}
-        {full ? null : (
+        {full || (form.free && !form.review) ? null : (
           <p className="flex items-start gap-2 text-slate-500 text-sm leading-relaxed">
             <IconShieldCheck
               aria-hidden="true"
@@ -2040,7 +2061,7 @@ function MobileCheckoutBar({ form }: { form: RegistrationForm }) {
           size="sm"
           type="submit"
         >
-          {form.busy ? "Reserving seats…" : "Continue to payment"}
+          {submitLabel(form)}
         </Button>
       </div>
     </div>
@@ -2397,11 +2418,44 @@ export function RegistrationDetail({
 
 /* ------------------------------- Success ----------------------------- */
 
-function successBadge(settled: boolean, billedTo: string | undefined) {
-  if (billedTo) {
+function successBadge(
+  settled: boolean,
+  billedTo: string | undefined,
+  free: boolean
+) {
+  if (billedTo || free) {
     return "Confirmed";
   }
   return settled ? "Paid" : "Payment processing";
+}
+
+type OrderStatus = NonNullable<
+  FunctionReturnType<typeof api.registrationPortal.status>
+>;
+
+function isFreeOrder(status: OrderStatus | null | undefined) {
+  return status?.total === 0 && !status.tax;
+}
+
+function SuccessBilling({ status }: { status: OrderStatus }) {
+  const settled = status.status === "settled";
+  if (settled && status.billedTo) {
+    return (
+      <p className="text-slate-500 text-sm">
+        Covered by {status.billedTo}. Nothing is due from you.
+      </p>
+    );
+  }
+  if (settled && isFreeOrder(status)) {
+    return <p className="text-slate-500 text-sm">No payment was needed.</p>;
+  }
+  return (
+    <p className="text-slate-500 text-sm">
+      Total charged {formatMoney(status.total + (status.tax ?? 0))}
+      {status.tax ? ` (includes ${formatMoney(status.tax)} sales tax)` : ""}
+      {settled ? "." : ". Check again in a moment."}
+    </p>
+  );
 }
 
 export function RegistrationSuccess() {
@@ -2426,6 +2480,7 @@ export function RegistrationSuccess() {
   const status = useQuery(api.registrationPortal.status, order ?? "skip");
   const settled = status?.status === "settled";
   const billedTo = settled ? status?.billedTo : undefined;
+  const free = settled && isFreeOrder(status);
   const checking = order !== null && status === undefined;
   const reported = useRef("");
   useEffect(() => {
@@ -2466,7 +2521,7 @@ export function RegistrationSuccess() {
               </h1>
               {status ? (
                 <Badge tone={settled ? "success" : "warning"}>
-                  {successBadge(settled, billedTo)}
+                  {successBadge(settled, billedTo, free)}
                 </Badge>
               ) : null}
               {checking ? (
@@ -2479,20 +2534,7 @@ export function RegistrationSuccess() {
                   ? "Your registration is confirmed. Check your email for access instructions."
                   : "Payment may still be processing. Confirmation follows verified payment."}
               </p>
-              {billedTo ? (
-                <p className="text-slate-500 text-sm">
-                  Covered by {billedTo}. Nothing is due from you.
-                </p>
-              ) : null}
-              {status && !billedTo ? (
-                <p className="text-slate-500 text-sm">
-                  Total charged {formatMoney(status.total + (status.tax ?? 0))}
-                  {status.tax
-                    ? ` (includes ${formatMoney(status.tax)} sales tax)`
-                    : ""}
-                  {settled ? "." : ". Check again in a moment."}
-                </p>
-              ) : null}
+              {status ? <SuccessBilling status={status} /> : null}
             </div>
             {status === null ? (
               <Notice tone="warning">

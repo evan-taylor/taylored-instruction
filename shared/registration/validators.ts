@@ -103,6 +103,15 @@ export const line = v.object({
   materialId: v.optional(v.id("registrationMaterials")),
   taxCode: v.optional(v.string()),
 });
+/** How Stripe says a payment was made, kept for the purchaser's receipt. */
+export const paymentReceipt = v.object({
+  /** Like "Visa •••• 4242". */
+  method: v.optional(v.string()),
+  /** Stripe's hosted receipt for the charge. */
+  url: v.optional(v.string()),
+  /** When Stripe took the payment, which can be before we processed it. */
+  paidAt: v.optional(v.number()),
+});
 export const postalAddress = {
   city: v.optional(v.string()),
   state: v.optional(v.string()),
