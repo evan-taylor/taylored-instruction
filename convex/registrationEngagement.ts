@@ -109,6 +109,7 @@ export const history = query({
     const prefixes = [
       ...orderIds.flatMap((orderId) => [
         `receipt:${orderId}`,
+        `order-confirmation:${orderId}`,
         `payment-request:${orderId}:`,
       ]),
       ...invoiceGroups

@@ -107,6 +107,7 @@ export function attributeEmail<T extends { html: string; text?: string }>(
 const JOB_CAMPAIGNS: Record<string, string> = {
   confirmation: "registration_confirmation",
   receipt: "payment_receipt",
+  "order-confirmation": "order_confirmation",
   "payment-request": "payment_request",
   invoice: "invoice",
   "invoice-reminder": "invoice_reminder",

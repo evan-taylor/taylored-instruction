@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { BUSINESS } from "../lib/business";
 import { registrationEmailCampaign } from "../shared/email-attribution";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import { BATCH, effective, formatMoney } from "../shared/registration/domain";
@@ -79,6 +80,7 @@ function messageBody(
     receipt: "Payment receipt",
     "payment-request": "Payment requested",
     confirmation: "Registration confirmed",
+    "order-confirmation": "Registration confirmed",
     invoice: "Invoice",
     "invoice-reminder": "Payment reminder",
     "shop-receipt": "Order receipt",
@@ -124,8 +126,14 @@ async function jobOrder(
       ? ctx.db.normalizeId("registrationOrders", reference)
       : null;
   const billingOrderId = invoice?.orderId ?? receiptId;
+  const confirmedOrderId =
+    kind === "order-confirmation" && reference
+      ? ctx.db.normalizeId("registrationOrders", reference)
+      : null;
   const orderId =
-    billingOrderId ?? (kind === "confirmation" ? seat?.orderId : undefined);
+    billingOrderId ??
+    confirmedOrderId ??
+    (kind === "confirmation" ? seat?.orderId : undefined);
   const order = orderId ? await ctx.db.get(orderId) : null;
   return { invoice, order, billing: Boolean(billingOrderId) };
 }
@@ -180,8 +188,105 @@ async function messageContext(
   details.push(...billingDetails(billing ? order : null, invoice));
   const message =
     receiptMessage(kind, order) ?? messageBody(job, kind, invoice);
+  const paid =
+    kind === "receipt" && order ? await paidReceipt(ctx, order) : null;
+  details.push(...(paid?.details ?? []));
   const policy = order ? await policyNotice(ctx, job, order) : null;
-  return { title, details, ...message, ...(policy ? { policy } : {}) };
+  return {
+    title,
+    details,
+    ...message,
+    ...(paid?.secondary ? { secondary: paid.secondary } : {}),
+    ...(policy ? { policy } : {}),
+  };
+}
+
+const SELLER = [
+  BUSINESS.legalName,
+  BUSINESS.address.streetAddress,
+  `${BUSINESS.address.locality}, ${BUSINESS.address.region} ${BUSINESS.address.postalCode}`,
+].join("\n");
+
+function itemRows(order: Doc<"registrationOrders">) {
+  const named = order.seats.length > 1;
+  return order.seats.flatMap((seat) =>
+    seat.lines.map(
+      (line) =>
+        `${line.title}${named ? ` (${seat.attendee.name})` : ""}: ${formatMoney(line.cents)}`
+    )
+  );
+}
+
+async function paymentSource(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">
+) {
+  if (order.paymentReceipt?.url) {
+    return {
+      method: order.paymentReceipt.method,
+      secondary: {
+        lead: "Stripe also keeps a copy of this payment.",
+        label: "View your Stripe receipt",
+        url: order.paymentReceipt.url,
+      },
+    };
+  }
+  const invoices = await ctx.db
+    .query("registrationInvoices")
+    .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+    .take(20);
+  const invoice = invoices.find((i) => i.status === "paid" && i.hostedUrl);
+  return {
+    method:
+      order.paymentReceipt?.method ??
+      (invoice ? `Invoice ${invoice.number}` : undefined),
+    secondary: invoice?.hostedUrl
+      ? {
+          lead: "Your paid invoice and its PDF stay available from Stripe.",
+          label: "View your paid invoice",
+          url: invoice.hostedUrl,
+        }
+      : undefined,
+  };
+}
+
+/**
+ * What a paid receipt adds: the items, coupon, when and how it was paid, the
+ * order reference, and who sold it. Waived and covered orders aren't receipts.
+ */
+async function paidReceipt(ctx: MutationCtx, order: Doc<"registrationOrders">) {
+  if (order.source === "waived" || order.billedTo) {
+    return null;
+  }
+  const details = [{ label: "Items", value: itemRows(order).join("\n") }];
+  const discount = order.seats
+    .flatMap((seat) => seat.lines)
+    .reduce((sum, line) => sum + line.discount, 0);
+  const coupon = order.couponId ? await ctx.db.get(order.couponId) : null;
+  if (discount > 0) {
+    details.push({
+      label: "Coupon",
+      value: `${coupon ? `${coupon.code} ` : ""}−${formatMoney(discount)}`,
+    });
+  }
+  if (order.settledAt) {
+    details.push({
+      label: "Paid on",
+      value: new Date(order.settledAt).toLocaleDateString("en-US", {
+        dateStyle: "long",
+        timeZone: "America/Los_Angeles",
+      }),
+    });
+  }
+  const source = await paymentSource(ctx, order);
+  if (source.method) {
+    details.push({ label: "Payment method", value: source.method });
+  }
+  details.push(
+    { label: "Order reference", value: order._id },
+    { label: "Sold by", value: SELLER }
+  );
+  return { details, secondary: source.secondary };
 }
 
 /** Only the purchaser agreed; anyone else is told the policy applies. */
@@ -846,6 +951,9 @@ export const claim = internalMutation({
       ),
       calendar: v.optional(v.string()),
       link: v.optional(v.object({ label: v.string(), url: v.string() })),
+      secondary: v.optional(
+        v.object({ lead: v.string(), label: v.string(), url: v.string() })
+      ),
       afterClass: v.boolean(),
       certificate: v.optional(certificateMailValidator),
       waitlist: v.optional(waitlistMailValidator),

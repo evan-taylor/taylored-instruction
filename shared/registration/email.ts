@@ -144,6 +144,7 @@ type RenderableJob = {
   schedule: string;
   materials: { title: string; url: string | null }[];
   link?: { label: string; url: string };
+  secondary?: { lead: string; label: string; url: string };
   details: { label: string; value: string }[];
   category: string;
   calendar?: string;
@@ -205,6 +206,7 @@ export function registrationEmail(job: RenderableJob, origin: string) {
       variables,
       details,
       action: primaryAction,
+      secondary: job.secondary,
       review:
         job.afterClass && GOOGLE_REVIEW_URL
           ? { label: "Leave us a Google review", url: GOOGLE_REVIEW_URL }

@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { analyticsContext } from "../shared/registration/analytics-validator";
+import { paymentReceipt } from "../shared/registration/validators";
 import {
   inventoryHoldState,
   inventoryMovementKind,
@@ -48,6 +49,7 @@ export const shopTables = {
     paymentIntent: v.optional(v.string()),
     /** The card saved at checkout for the later shipping charge. */
     paymentMethod: v.optional(v.string()),
+    paymentReceipt: v.optional(paymentReceipt),
     paidAt: v.optional(v.number()),
     /** What the buyer agreed to at checkout about the later shipping charge. */
     shippingConsent: v.optional(
