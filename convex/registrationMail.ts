@@ -2,7 +2,12 @@ import { v } from "convex/values";
 import { BUSINESS } from "../lib/business";
 import { registrationEmailCampaign } from "../shared/email-attribution";
 import { analyticsContext } from "../shared/registration/analytics-validator";
-import { BATCH, effective, formatMoney } from "../shared/registration/domain";
+import {
+  BATCH,
+  effective,
+  formatMoney,
+  orderReference,
+} from "../shared/registration/domain";
 import { calendar, formatSchedule } from "../shared/registration/schedule";
 import {
   businessDate,
@@ -286,7 +291,7 @@ async function paidReceipt(ctx: MutationCtx, order: Doc<"registrationOrders">) {
     details.push({ label: "Payment method", value: source.method });
   }
   details.push(
-    { label: "Order reference", value: order._id },
+    { label: "Order reference", value: orderReference(order._id) },
     { label: "Sold by", value: SELLER }
   );
   return { details, secondary: source.secondary };

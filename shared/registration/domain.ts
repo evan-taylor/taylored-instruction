@@ -45,6 +45,33 @@ export const ADMIN_MAX_SEATS = 100;
 export const WAIVER = "I already have this material";
 export const INVOICE_TERMS_DAYS = 30;
 
+/** Crockford base32: no I, L, O, or U to misread over the phone. */
+const REFERENCE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/** The largest prime below 2^40, so a reference fits in eight characters. */
+const REFERENCE_MODULUS = 1_099_511_627_689n;
+const REFERENCE_MIX = 739_198_734_119n;
+const REFERENCE_LENGTH = 8;
+
+/**
+ * The short reference purchasers and staff use for a registration order, like
+ * "7K3M9QXA". Convex ids share long time-ordered prefixes, so the reference
+ * is a stable hash of the whole id rather than its first characters.
+ */
+export function orderReference(id: string) {
+  let value = 0n;
+  for (const char of id) {
+    value =
+      (value * 131n + BigInt(char.codePointAt(0) ?? 0)) % REFERENCE_MODULUS;
+  }
+  value = (value * REFERENCE_MIX + 1n) % REFERENCE_MODULUS;
+  let reference = "";
+  while (reference.length < REFERENCE_LENGTH) {
+    reference = `${REFERENCE_ALPHABET.charAt(Number(value % 32n))}${reference}`;
+    value /= 32n;
+  }
+  return reference;
+}
+
 export function formatMoney(valueInCents: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",

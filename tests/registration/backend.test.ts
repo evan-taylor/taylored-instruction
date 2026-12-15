@@ -15,6 +15,7 @@ import {
   effective,
   formatMoney,
   inventoryPreview,
+  orderReference,
   quote,
   validateSettings,
 } from "../../shared/registration/domain";
@@ -26,6 +27,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 const modules = import.meta.glob("../../convex/**/*.ts");
 const INVOICE_NUMBER = /^TI-\d{4}-\d{4}$/u;
+const ORDER_REFERENCE = /^[0-9A-HJKMNP-TV-Z]{8}$/u;
 const config = {
   tuition: 10_000,
   materials: [],
@@ -3402,7 +3404,7 @@ it("itemizes a paid receipt with the coupon, card, date, reference, seller and S
   expect(detail("Total paid")).toBe(formatMoney(order.total + 450));
   expect(detail("Payment method")).toBe("Visa •••• 4242");
   expect(detail("Paid on")).toBe("December 14, 2026");
-  expect(detail("Order reference")).toBe(order.orderId);
+  expect(detail("Order reference")).toBe(orderReference(order.orderId));
   expect(detail("Sold by")).toContain("Taylored Instruction LLC");
   expect(detail("Sold by")).toContain("Vancouver, WA");
   expect(message?.secondary).toEqual({
@@ -7528,4 +7530,22 @@ it("lets staff upload, replace, and remove an attendee's pre-class certificate",
     certificate: { uploaded: false },
   });
   expect((await rosterRow())?.certificate?.file).toBeUndefined();
+});
+
+describe("Order references", () => {
+  it("derives a short, stable reference that doesn't repeat across similar ids", () => {
+    const ids = Array.from(
+      { length: 20_000 },
+      (_, i) =>
+        `q17${i.toString(32).padStart(6, "0")}vb0k3fqeak29zva88t9h8m20fa`
+    );
+    const references = ids.map(orderReference);
+    expect(references.every((r) => ORDER_REFERENCE.test(r))).toBe(true);
+    expect(new Set(references).size).toBe(ids.length);
+    expect(orderReference(ids[0] ?? "")).toBe(references[0]);
+    expect(orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqd")).toBe("91P1EGKJ");
+    expect(orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqd")).not.toBe(
+      orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqe")
+    );
+  });
 });

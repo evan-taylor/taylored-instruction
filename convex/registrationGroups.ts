@@ -10,6 +10,7 @@ import {
   email,
   formatMoney,
   invoiceNumber,
+  orderReference,
 } from "../shared/registration/domain";
 import { assertRegistrationPaymentMode } from "../shared/registration/environment";
 import { postalAddress } from "../shared/registration/validators";
@@ -412,7 +413,7 @@ export const createInvoice = mutation({
       actor.userId,
       "invoice-created",
       id,
-      `${formatMoney(order.total)} for order ${order._id}`
+      `${formatMoney(order.total)} for order ${orderReference(order._id)}`
     );
     return id;
   },
