@@ -256,6 +256,85 @@ function renderJob(job: ClaimedJob, send: string) {
   };
 }
 
+/** Stripe's invoice PDFs run tens of kilobytes; anything near Resend's limit is wrong. */
+const MAX_INVOICE_PDF_BYTES = 5_000_000;
+const INVOICE_PDF_TIMEOUT_MS = 15_000;
+const UNSAFE_FILENAME = /[^\w.-]+/gu;
+
+/**
+ * Downloads the PDF Stripe keeps for a paid invoice. It is fetched at send
+ * time so it shows the invoice as paid.
+ */
+export async function invoicePdfAttachment(
+  client: Stripe,
+  invoice: { invoiceId: string; reference: string }
+) {
+  const found = await client.invoices.retrieve(invoice.invoiceId, undefined, {
+    timeout: INVOICE_PDF_TIMEOUT_MS,
+  });
+  assertRegistrationPaymentMode(found.livemode);
+  if (found.status !== "paid" || !found.invoice_pdf) {
+    throw new Error(`Stripe invoice ${invoice.invoiceId} has no paid PDF`);
+  }
+  const response = await fetch(found.invoice_pdf, {
+    signal: AbortSignal.timeout(INVOICE_PDF_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`Stripe invoice PDF returned ${response.status}`);
+  }
+  const pdf = Buffer.from(await response.arrayBuffer());
+  if (pdf.subarray(0, 5).toString("latin1") !== "%PDF-") {
+    throw new Error("Stripe invoice PDF was not a PDF");
+  }
+  if (pdf.length > MAX_INVOICE_PDF_BYTES) {
+    throw new Error(`Stripe invoice PDF is ${pdf.length} bytes`);
+  }
+  const name = (found.number ?? invoice.reference).replace(
+    UNSAFE_FILENAME,
+    "-"
+  );
+  return {
+    filename: `Taylored-Instruction-invoice-${name}.pdf`,
+    content: pdf.toString("base64"),
+    contentType: "application/pdf",
+  };
+}
+
+/**
+ * The receipt still goes out when Stripe's PDF can't be fetched; the failure
+ * is logged and shown on the email in staff email history.
+ */
+async function jobAttachments(job: ClaimedJob, id: string) {
+  const attachments: {
+    filename: string;
+    content: string;
+    contentType: string;
+  }[] = [];
+  if (job.calendar) {
+    attachments.push({
+      filename: "class.ics",
+      content: Buffer.from(job.calendar).toString("base64"),
+      contentType: "text/calendar",
+    });
+  }
+  if (!job.invoicePdf) {
+    return { attachments };
+  }
+  try {
+    attachments.push(await invoicePdfAttachment(stripe(), job.invoicePdf));
+    return { attachments };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(
+      `Sending registration email ${id} without Stripe invoice ${job.invoicePdf.invoiceId} PDF: ${reason}`
+    );
+    return {
+      attachments,
+      attachmentError: `Sent without Stripe's invoice PDF: ${reason}`,
+    };
+  }
+}
+
 export const deliver = internalAction({
   args: {},
   returns: v.null(),
@@ -276,6 +355,10 @@ export const deliver = internalAction({
             throw new Error("Recipient, sender, and Resend key required");
           }
           const { rendered, headers } = renderJob(job, id);
+          const { attachments, attachmentError } = await jobAttachments(
+            job,
+            id
+          );
           const response = await new Resend(
             process.env.RESEND_API_KEY
           ).emails.send(
@@ -286,15 +369,7 @@ export const deliver = internalAction({
               replyTo: SUPPORT_EMAIL,
               text: rendered.text,
               headers,
-              attachments: job.calendar
-                ? [
-                    {
-                      filename: "class.ics",
-                      content: Buffer.from(job.calendar).toString("base64"),
-                      contentType: "text/calendar",
-                    },
-                  ]
-                : undefined,
+              attachments: attachments.length ? attachments : undefined,
               html: rendered.html,
             },
             { idempotencyKey: `registration-mail:${id}` }
@@ -307,7 +382,14 @@ export const deliver = internalAction({
             success: true,
             providerId: response.data?.id,
             deliveredTo: recipient,
-            copy: { subject: rendered.subject, text: rendered.text },
+            copy: {
+              subject: rendered.subject,
+              text: rendered.text,
+              ...(attachments.length
+                ? { attachments: attachments.map((a) => a.filename) }
+                : {}),
+            },
+            attachmentError,
           });
         } catch (error) {
           await ctx.runMutation(internal.registrationMail.result, {

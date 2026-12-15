@@ -3,6 +3,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { ConvexHttpClient } from "convex/browser";
 import { convexTest } from "convex-test";
+import { PDFDocument } from "pdf-lib";
+import { Resend } from "resend";
 import Stripe from "stripe";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
@@ -7546,5 +7548,293 @@ describe("Order references", () => {
     expect(orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqd")).not.toBe(
       orderReference("mh71cfscjfgp3m8kky191paz2d8m3eqe")
     );
+  });
+});
+
+describe("Stripe invoice PDFs on receipts", () => {
+  const INVOICE_PDF = "https://pay.stripe.com/invoice/acct_1/test/pdf";
+  const bill = {
+    billToName: "Acme Safety",
+    billToEmail: "ap@example.test",
+    billToAddress: "1 Main St",
+    city: "Vancouver",
+    state: "WA",
+    postalCode: "98660",
+    country: "US",
+    poNumber: "PO-7",
+    notes: "Net 30",
+    dueDays: 30,
+  };
+  type Sent = {
+    subject: string;
+    text: string;
+    attachments?: { filename: string; content: string; contentType: string }[];
+  };
+
+  async function invoicePdfBytes() {
+    const doc = await PDFDocument.create();
+    doc.addPage().drawText("Invoice TI-PAID-0001 Paid");
+    return Buffer.from(await doc.save());
+  }
+
+  function mailEnv() {
+    vi.stubEnv("SITE_URL", "https://training.example.test");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_receipts");
+    vi.stubEnv("RESEND_API_KEY", "re_test_receipts");
+    vi.stubEnv("AUTH_EMAIL_FROM", "Taylored Instruction <hello@example.test>");
+    vi.stubEnv("REGISTRATION_TEST_RECIPIENT", "safe@example.test");
+  }
+
+  function spies(pdf: () => Promise<Response>) {
+    const sent: Sent[] = [];
+    const send = vi
+      .spyOn(Object.getPrototypeOf(new Resend("re_prototype").emails), "send")
+      .mockImplementation((message: unknown) => {
+        sent.push(message as Sent);
+        return Promise.resolve({
+          data: { id: `re_${sent.length}` },
+          error: null,
+        });
+      });
+    const retrieve = vi
+      .spyOn(
+        Object.getPrototypeOf(new Stripe("sk_test_prototype").invoices),
+        "retrieve"
+      )
+      .mockResolvedValue({
+        id: "in_paid_1",
+        livemode: false,
+        status: "paid",
+        number: "TI-PAID-0001",
+        invoice_pdf: INVOICE_PDF,
+      });
+    const fetched = vi.fn(pdf);
+    vi.stubGlobal("fetch", fetched);
+    return {
+      sent,
+      retrieve,
+      fetched,
+      restore: () => {
+        send.mockRestore();
+        retrieve.mockRestore();
+        vi.unstubAllGlobals();
+      },
+    };
+  }
+
+  async function paidByInvoice() {
+    const f = await fixture(10);
+    const order = await f.adminClient.mutation(api.registration.reserve, {
+      ...attempt(f.course, f.session),
+      admin: { payment: "unpaid", overbook: false, reason: "Group booking" },
+    });
+    const invoice = await f.adminClient.mutation(
+      api.registrationGroups.createInvoice,
+      { orderId: order.orderId, ...bill }
+    );
+    await f.t.mutation(internal.registrationGroups.attachStripeInvoice, {
+      id: invoice,
+      stripeInvoiceId: "in_paid_1",
+      stripeCustomerId: "cus_1",
+      hostedUrl: "https://invoice.stripe.com/i/paid",
+      pdfUrl: INVOICE_PDF,
+      tax: 900,
+    });
+    await f.t.mutation(internal.registrationGroups.invoicePaid, {
+      eventId: "evt_invoice_paid",
+      stripeInvoiceId: "in_paid_1",
+      amount: order.total + 900,
+      tax: 900,
+      currency: "usd",
+      paymentIntent: "pi_invoice_paid",
+      live: false,
+    });
+    return { f, order };
+  }
+
+  const receiptJob = (
+    f: Awaited<ReturnType<typeof fixture>>,
+    orderId: string
+  ) =>
+    f.t.run((ctx) =>
+      ctx.db
+        .query("registrationJobs")
+        .withIndex("by_key", (q) => q.eq("key", `receipt:${orderId}`))
+        .unique()
+    );
+
+  const pdfAttachments = (sent: Sent[]) =>
+    sent.flatMap((message) =>
+      (message.attachments ?? []).filter(
+        (a) => a.contentType === "application/pdf"
+      )
+    );
+
+  it("attaches Stripe's paid invoice PDF to the receipt of an invoice-paid order", async () => {
+    mailEnv();
+    const pdf = await invoicePdfBytes();
+    const mocks = spies(() =>
+      Promise.resolve(
+        new Response(pdf, { headers: { "content-type": "application/pdf" } })
+      )
+    );
+    try {
+      const { f, order } = await paidByInvoice();
+      await f.t.action(internal.registrationExternal.deliver, {});
+      expect(mocks.retrieve).toHaveBeenCalledWith("in_paid_1", undefined, {
+        timeout: 15_000,
+      });
+      expect(mocks.fetched).toHaveBeenCalledWith(
+        INVOICE_PDF,
+        expect.anything()
+      );
+      const receipt = mocks.sent.find((m) => m.subject.startsWith("Receipt:"));
+      expect(receipt?.text).toContain(orderReference(order.orderId));
+      expect(receipt?.text).not.toContain(order.orderId);
+      expect(receipt?.attachments).toHaveLength(1);
+      const [attachment] = receipt?.attachments ?? [];
+      expect(attachment).toMatchObject({
+        filename: "Taylored-Instruction-invoice-TI-PAID-0001.pdf",
+        contentType: "application/pdf",
+      });
+      const bytes = Buffer.from(attachment?.content ?? "", "base64");
+      expect(bytes.equals(pdf)).toBe(true);
+      expect(bytes.length).toBeGreaterThan(100);
+      expect(bytes.length).toBeLessThan(5_000_000);
+      expect(pdfAttachments(mocks.sent)).toHaveLength(1);
+      const job = await receiptJob(f, order.orderId);
+      expect(job).toMatchObject({ state: "sent" });
+      expect(job?.error).toBeUndefined();
+      expect(job?.sentCopy?.attachments).toEqual([
+        "Taylored-Instruction-invoice-TI-PAID-0001.pdf",
+      ]);
+    } finally {
+      mocks.restore();
+    }
+  });
+
+  it("still sends the receipt, noting the missing PDF, when Stripe's PDF can't be fetched", async () => {
+    mailEnv();
+    const mocks = spies(() =>
+      Promise.resolve(new Response("Unavailable", { status: 503 }))
+    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => null);
+    try {
+      const { f, order } = await paidByInvoice();
+      await f.t.action(internal.registrationExternal.deliver, {});
+      const receipt = mocks.sent.find((m) => m.subject.startsWith("Receipt:"));
+      expect(receipt).toBeDefined();
+      expect(receipt?.attachments).toBeUndefined();
+      const job = await receiptJob(f, order.orderId);
+      expect(job).toMatchObject({ state: "sent" });
+      expect(job?.error).toBe(
+        "Sent without Stripe's invoice PDF: Stripe invoice PDF returned 503"
+      );
+      expect(job?.sentCopy?.attachments).toBeUndefined();
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringContaining("without Stripe invoice in_paid_1 PDF")
+      );
+    } finally {
+      logged.mockRestore();
+      mocks.restore();
+    }
+  });
+
+  it("refuses a response that isn't a PDF and sends without it", async () => {
+    mailEnv();
+    const mocks = spies(() =>
+      Promise.resolve(new Response("<html>Sign in</html>"))
+    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => null);
+    try {
+      const { f, order } = await paidByInvoice();
+      await f.t.action(internal.registrationExternal.deliver, {});
+      expect(pdfAttachments(mocks.sent)).toHaveLength(0);
+      expect((await receiptJob(f, order.orderId))?.error).toBe(
+        "Sent without Stripe's invoice PDF: Stripe invoice PDF was not a PDF"
+      );
+    } finally {
+      logged.mockRestore();
+      mocks.restore();
+    }
+  });
+
+  it("keeps the Stripe receipt link and attaches nothing for a card checkout", async () => {
+    mailEnv();
+    const mocks = spies(() => Promise.reject(new Error("unexpected fetch")));
+    try {
+      const f = await fixture();
+      const order = await f.t.mutation(
+        api.registration.reserve,
+        attempt(f.course, f.session)
+      );
+      await f.t.mutation(internal.registrationPayments.attachCheckout, {
+        orderId: order.orderId,
+        session: "cs_card",
+        secret: "cs_card_secret",
+      });
+      await f.t.mutation(internal.registrationPayments.paymentEvent, {
+        eventId: "evt_card",
+        orderId: order.orderId,
+        session: "cs_card",
+        amount: order.total,
+        tax: 0,
+        currency: "usd",
+        paid: true,
+        live: false,
+        type: "checkout.session.completed",
+        paymentIntent: "pi_card",
+        paymentReceipt: {
+          method: "Visa •••• 4242",
+          url: "https://pay.stripe.com/receipts/card",
+        },
+      });
+      await f.t.action(internal.registrationExternal.deliver, {});
+      const receipt = mocks.sent.find((m) => m.subject.startsWith("Receipt:"));
+      expect(receipt?.text).toContain("https://pay.stripe.com/receipts/card");
+      expect(receipt?.text).toContain(orderReference(order.orderId));
+      expect(receipt?.attachments).toBeUndefined();
+      expect(mocks.retrieve).not.toHaveBeenCalled();
+      expect(mocks.fetched).not.toHaveBeenCalled();
+    } finally {
+      mocks.restore();
+    }
+  });
+
+  it("sends no receipt and no PDF for a $0 order", async () => {
+    mailEnv();
+    const mocks = spies(() => Promise.reject(new Error("unexpected fetch")));
+    try {
+      const f = await fixture();
+      await f.t.run((ctx) =>
+        ctx.db.insert("registrationCoupons", {
+          code: "FREE",
+          type: "percent",
+          amount: 100,
+          materialIds: [],
+          allMaterials: true,
+          courseIds: [],
+          expires: Date.now() + 86_400_000,
+          limit: 5,
+          reserved: 0,
+          consumed: 0,
+          disabled: false,
+        })
+      );
+      const order = await f.t.mutation(api.registration.reserve, {
+        ...attempt(f.course, f.session),
+        coupon: "FREE",
+      });
+      expect(order).toMatchObject({ status: "settled", total: 0 });
+      await f.t.action(internal.registrationExternal.deliver, {});
+      expect(mocks.sent.length).toBeGreaterThan(0);
+      expect(mocks.sent.some((m) => m.subject.startsWith("Receipt:"))).toBe(
+        false
+      );
+      expect(pdfAttachments(mocks.sent)).toHaveLength(0);
+      expect(mocks.retrieve).not.toHaveBeenCalled();
+    } finally {
+      mocks.restore();
+    }
   });
 });

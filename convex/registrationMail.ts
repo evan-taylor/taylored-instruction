@@ -297,6 +297,43 @@ async function paidReceipt(ctx: MutationCtx, order: Doc<"registrationOrders">) {
   return { details, secondary: source.secondary };
 }
 
+/**
+ * The paid Stripe invoice whose PDF goes out with this receipt, and the
+ * reference that names the file. Card checkouts have no invoice; their
+ * receipt links Stripe's receipt page instead.
+ */
+async function paidInvoicePdf(ctx: MutationCtx, job: Doc<"registrationJobs">) {
+  const [kind, reference] = job.key.split(":");
+  if (kind === "receipt") {
+    const orderId = ctx.db.normalizeId("registrationOrders", reference ?? "");
+    if (!orderId) {
+      return;
+    }
+    const invoices = await ctx.db
+      .query("registrationInvoices")
+      .withIndex("by_orderId", (q) => q.eq("orderId", orderId))
+      .take(20);
+    const paid = invoices.find(
+      (i) => i.status === "paid" && i.method === "stripe" && i.stripeInvoiceId
+    );
+    return paid?.stripeInvoiceId
+      ? { invoiceId: paid.stripeInvoiceId, reference: paid.number }
+      : undefined;
+  }
+  if (kind !== "shop-receipt" && kind !== "shop-shipping-paid") {
+    return;
+  }
+  const orderId = ctx.db.normalizeId("shopOrders", reference ?? "");
+  const order = orderId ? await ctx.db.get(orderId) : null;
+  const invoiceId =
+    kind === "shop-receipt"
+      ? order?.staffCreated?.state === "paid" && order.staffCreated.invoiceId
+      : order?.shipping?.state === "paid" && order.shipping.invoiceId;
+  return order && invoiceId
+    ? { invoiceId, reference: order.number }
+    : undefined;
+}
+
 /** Only the purchaser agreed; anyone else is told the policy applies. */
 async function policyNotice(
   ctx: MutationCtx,
@@ -962,6 +999,9 @@ export const claim = internalMutation({
       secondary: v.optional(
         v.object({ lead: v.string(), label: v.string(), url: v.string() })
       ),
+      invoicePdf: v.optional(
+        v.object({ invoiceId: v.string(), reference: v.string() })
+      ),
       afterClass: v.boolean(),
       certificate: v.optional(certificateMailValidator),
       waitlist: v.optional(waitlistMailValidator),
@@ -1072,6 +1112,7 @@ export const claim = internalMutation({
       name: seat?.name ?? "",
       ...scheduleContent(session, seat),
       link: job.link,
+      invoicePdf: await paidInvoicePdf(ctx, job),
       afterClass,
       certificate,
       waitlist: await waitlistMail(ctx, job, session),
@@ -1107,7 +1148,15 @@ export const result = internalMutation({
     error: v.optional(v.string()),
     providerId: v.optional(v.string()),
     deliveredTo: v.optional(v.string()),
-    copy: v.optional(v.object({ subject: v.string(), text: v.string() })),
+    copy: v.optional(
+      v.object({
+        subject: v.string(),
+        text: v.string(),
+        attachments: v.optional(v.array(v.string())),
+      })
+    ),
+    /** The email went out, but without an attachment it should have carried. */
+    attachmentError: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1122,7 +1171,7 @@ export const result = internalMutation({
     await ctx.db.patch(job._id, {
       state: args.success ? "sent" : failureState,
       due: Date.now() + 60_000 * 2 ** job.attempts,
-      error: args.error,
+      error: args.error ?? args.attachmentError,
       providerId: args.providerId,
       sentAt: args.success ? Date.now() : job.sentAt,
       deliveredTo: args.deliveredTo ?? job.deliveredTo,

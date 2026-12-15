@@ -869,6 +869,19 @@ describe("shipping charge", () => {
       job.key.startsWith("shop-shipping-link:")
     );
     expect(unsent?.state).toBe("canceled");
+    const shippingReceipt = (await jobs(f)).find(
+      (job) => job.key === `shop-shipping-paid:${id}`
+    );
+    if (!shippingReceipt) {
+      throw new Error("Missing shipping receipt");
+    }
+    const mail = await f.t.mutation(internal.registrationMail.claim, {
+      id: shippingReceipt._id,
+    });
+    expect(mail?.invoicePdf).toEqual({
+      invoiceId: "in_1",
+      reference: stored.number,
+    });
   });
 
   it("lets staff waive shipping", async () => {
@@ -1209,6 +1222,14 @@ describe("registration materials in the shop", () => {
       (job) => job.key === `shop-receipt:${placed.order._id}`
     );
     expect(receipt?.body).toContain("https://files.example.test/bls.pdf");
+    if (!receipt) {
+      throw new Error("Missing receipt");
+    }
+    const mail = await f.t.mutation(internal.registrationMail.claim, {
+      id: receipt._id,
+    });
+    expect(mail?.subject).toBeTruthy();
+    expect(mail?.invoicePdf).toBeUndefined();
     expect(
       await f.t.run((ctx) => ctx.db.query("shopCodeGrants").collect())
     ).toHaveLength(0);
@@ -1418,6 +1439,16 @@ describe("staff-created invoice orders", () => {
     );
     expect(receipt?.body).toContain("Total paid: $427.00");
     expect(receipt?.body).toContain("https://files.example.test/guide.pdf");
+    if (!receipt) {
+      throw new Error("Missing receipt");
+    }
+    const mail = await f.t.mutation(internal.registrationMail.claim, {
+      id: receipt._id,
+    });
+    expect(mail?.invoicePdf).toEqual({
+      invoiceId: "in_1",
+      reference: paid.number,
+    });
   });
 
   it("bills shipping later by invoice when there is no saved card", async () => {
