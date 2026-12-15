@@ -6,26 +6,24 @@ import {
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils";
+import {
+  dateSpan,
+  dayKey,
+  type MeetingDay,
+  meetingDays,
+} from "@/shared/registration/meeting-days";
 import { formatTime, formatWeekday } from "./format";
 
 type CalendarSession = {
   code: string;
   title: string;
-  firstStart?: number;
   timeZone: string;
+  meetings: { start: number }[];
 };
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+type CalendarEntry = MeetingDay & { session: CalendarSession; span: string };
 
-/** "YYYY-MM-DD" for an instant in the given zone. */
-function dayKey(ms: number, timeZone?: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(ms));
-}
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function monthKey(month: Date, day: number) {
   return `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -53,13 +51,20 @@ function NavButton({
   );
 }
 
+function entryLabel({ session, start, day, days, span }: CalendarEntry) {
+  const when = `${formatWeekday(start, session.timeZone)} at ${formatTime(start, session.timeZone)}`;
+  return days > 1
+    ? `${session.title}, day ${day} of ${days}, ${when}. Runs ${span}.`
+    : `${session.title}, ${when}`;
+}
+
 function DayCell({
   day,
-  sessions,
+  entries,
   today,
 }: {
   day: number;
-  sessions: CalendarSession[];
+  entries: CalendarEntry[];
   today: boolean;
 }) {
   return (
@@ -78,20 +83,30 @@ function DayCell({
         {day}
       </span>
       <ul className="mt-1 list-none space-y-1 p-0">
-        {sessions.map((s) => (
-          <li key={s.code}>
+        {entries.map((entry) => (
+          <li key={entry.session.code}>
             <Link
-              aria-label={`${s.title}, ${formatWeekday(s.firstStart ?? 0, s.timeZone)}${s.firstStart ? ` at ${formatTime(s.firstStart, s.timeZone)}` : ""}`}
-              className="block truncate rounded-md bg-primary/10 px-1.5 py-1.5 font-medium text-primary text-xs leading-tight hover:bg-primary/20"
-              href={`/s/${s.code}`}
-              title={s.title}
+              aria-label={entryLabel(entry)}
+              className="block rounded-md bg-primary/10 px-1.5 py-1.5 font-medium text-primary text-xs leading-tight hover:bg-primary/20"
+              href={`/s/${entry.session.code}`}
+              title={entryLabel(entry)}
             >
-              {s.firstStart ? (
+              <span className="block truncate sm:line-clamp-2 sm:whitespace-normal">
                 <span className="mr-1 hidden text-primary/70 tabular-nums sm:inline">
-                  {formatTime(s.firstStart, s.timeZone)}
+                  {formatTime(entry.start, entry.session.timeZone)}
+                </span>
+                {entry.session.title}
+              </span>
+              {entry.days > 1 ? (
+                <span className="block truncate font-normal text-primary/70">
+                  <span className="sm:hidden">
+                    {entry.day}/{entry.days}
+                  </span>
+                  <span className="hidden sm:inline">
+                    Day {entry.day} of {entry.days}
+                  </span>
                 </span>
               ) : null}
-              {s.title}
             </Link>
           </li>
         ))}
@@ -113,13 +128,17 @@ export function SessionCalendar({ sessions }: { sessions: CalendarSession[] }) {
   const total = Math.ceil((leading + count) / 7) * 7;
   const cells = Array.from({ length: total }, (_, i) => i - leading + 1);
   const todayKey = dayKey(now.getTime());
-  const byDay = new Map<string, CalendarSession[]>();
-  for (const s of sessions) {
-    if (!s.firstStart) {
-      continue;
+  const byDay = new Map<string, CalendarEntry[]>();
+  for (const session of sessions) {
+    const span = dateSpan(session.meetings, session.timeZone);
+    for (const day of meetingDays(session.meetings, session.timeZone)) {
+      const entries = byDay.get(day.date) ?? [];
+      entries.push({ ...day, session, span });
+      byDay.set(day.date, entries);
     }
-    const key = dayKey(s.firstStart, s.timeZone);
-    byDay.set(key, [...(byDay.get(key) ?? []), s]);
+  }
+  for (const entries of byDay.values()) {
+    entries.sort((a, b) => a.start - b.start);
   }
   return (
     <section
@@ -161,8 +180,8 @@ export function SessionCalendar({ sessions }: { sessions: CalendarSession[] }) {
           return (
             <DayCell
               day={day}
+              entries={byDay.get(key) ?? []}
               key={key}
-              sessions={byDay.get(key) ?? []}
               today={key === todayKey}
             />
           );

@@ -68,6 +68,7 @@ import {
   type Settings,
   WAIVER,
 } from "@/shared/registration/domain";
+import { meetsOn } from "@/shared/registration/meeting-days";
 import { phoneProblem } from "@/shared/registration/phone";
 import { SessionCalendar } from "./calendar";
 import { ClassInterestForm } from "./class-interest";
@@ -142,14 +143,6 @@ function attendeeSubtotal(config: Settings, attendee: Attendee) {
 function locationsOf(meetings: { location: string }[]) {
   const unique = [...new Set(meetings.map((m) => m.location).filter(Boolean))];
   return unique.length ? unique.join(" · ") : "Online";
-}
-function dayKey(ms: number, timeZone?: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(ms));
 }
 const KIND_HINT: Record<NonNullable<Material["kind"]>, string> = {
   physical: "Physical item",
@@ -549,8 +542,7 @@ export function ClassDiscovery({ initial }: { initial?: DiscoveryFirstPage }) {
       : null;
   const loading = status === "LoadingFirstPage" && !serverPage;
   const visible = (serverPage ?? results).filter(
-    (s) =>
-      !date || (s.firstStart ? dayKey(s.firstStart, s.timeZone) : "") === date
+    (s) => !date || meetsOn(s.meetings, s.timeZone ?? "UTC", date)
   );
   return (
     <div className="bg-slate-50">
@@ -595,8 +587,8 @@ export function ClassDiscovery({ initial }: { initial?: DiscoveryFirstPage }) {
             sessions={visible.map((s) => ({
               code: s.code ?? "",
               title: s.title,
-              firstStart: s.firstStart,
               timeZone: s.timeZone ?? "UTC",
+              meetings: s.meetings,
             }))}
           />
         ) : (

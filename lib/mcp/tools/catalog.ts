@@ -792,7 +792,7 @@ export function registerCatalogTools(server: McpServer, ctx: McpContext) {
     {
       title: "Search public offerings",
       description:
-        "What customers see on /classes: published public sessions and self-paced courses, with availability. Filter by text or a date window for the first meeting.",
+        "What customers see on /classes: published public sessions and self-paced courses, with availability. Filter by text or a date window that any meeting starts in.",
       inputSchema: {
         search: z.string().optional(),
         dayStart: instant.optional(),
