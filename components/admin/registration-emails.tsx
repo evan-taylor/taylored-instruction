@@ -3,7 +3,13 @@ import { useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { errorText } from "@/components/registration/errors";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Field, TextInput, Toggle } from "@/components/ui/field";
 import {
   PageHeader,
@@ -17,8 +23,86 @@ function percent(part: number, whole: number) {
   return whole ? `${Math.round((part / whole) * 100)}% of sent` : undefined;
 }
 
+/** On/off and recipients for the staff email about each new registration. */
+function StaffNoticeSettings() {
+  const settings = useQuery(api.registrationStaffNotice.settings);
+  const save = useMutation(api.registrationStaffNotice.saveSettings);
+  const [enabled, setEnabled] = useState(true);
+  const [recipients, setRecipients] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (settings) {
+      setEnabled(settings.enabled);
+      setRecipients(settings.recipients.join(", "));
+    }
+  }, [settings]);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      await save({ enabled, recipients });
+      setMessage("Saved.");
+    } catch (error) {
+      setMessage(errorText(error, "Could not save. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card>
+      <CardHeader className="sm:flex-col">
+        <CardTitle>New registration alert</CardTitle>
+        <CardDescription>
+          One email to staff for each order a customer confirms: paid checkout,
+          free checkout, billing code, or a paid group invoice. Enrollments and
+          payments staff record themselves are skipped.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {settings ? (
+          <form className="space-y-4" onSubmit={submit}>
+            <Toggle
+              checked={enabled}
+              description="Replies go to the purchaser."
+              label="Email staff about new registrations"
+              onChange={setEnabled}
+            />
+            <Field
+              hint="Separate addresses with commas."
+              label="Send to"
+              required
+            >
+              {(props) => (
+                <TextInput
+                  {...props}
+                  autoComplete="off"
+                  className="max-w-lg"
+                  onChange={(e) => setRecipients(e.target.value)}
+                  spellCheck={false}
+                  type="text"
+                  value={recipients}
+                />
+              )}
+            </Field>
+            <div className="flex items-center gap-3">
+              <Button disabled={busy} size="sm" type="submit">
+                {busy ? "Saving…" : "Save"}
+              </Button>
+              <ResultNotice message={message} />
+            </div>
+          </form>
+        ) : (
+          <Skeleton className="h-32" />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /** On/off and timing for the finish-your-registration email, with its results. */
-export function RegistrationEmailsAdmin() {
+function RecoverySettings() {
   const overview = useQuery(api.registrationRecovery.overview);
   const save = useMutation(api.registrationRecovery.saveSettings);
   const [enabled, setEnabled] = useState(true);
@@ -45,14 +129,16 @@ export function RegistrationEmailsAdmin() {
     }
   }
   return (
-    <div className="space-y-6">
-      <PageHeader
-        description="One email to someone who entered their email on a class registration form and left before paying."
-        eyebrow="Setup"
-        title="Finish-your-registration email"
-      />
+    <div className="space-y-4">
       <Card>
-        <CardContent className="space-y-4 p-5">
+        <CardHeader className="sm:flex-col">
+          <CardTitle>Finish-your-registration email</CardTitle>
+          <CardDescription>
+            One email to someone who entered their email on a class registration
+            form and left before paying.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
           {overview ? (
             <form className="space-y-4" onSubmit={submit}>
               <Toggle
@@ -106,6 +192,21 @@ export function RegistrationEmailsAdmin() {
           />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Settings for the emails registration sends on its own. */
+export function RegistrationEmailsAdmin() {
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        description="Emails registration sends on its own, to staff and to people who start registering."
+        eyebrow="Setup"
+        title="Registration emails"
+      />
+      <StaffNoticeSettings />
+      <RecoverySettings />
     </div>
   );
 }

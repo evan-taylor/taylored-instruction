@@ -465,7 +465,7 @@ describe("Registration transactions", () => {
       await f.t.run(
         async (ctx) => (await ctx.db.query("registrationJobs").collect()).length
       )
-    ).toBe(4);
+    ).toBe(5);
   });
   it("keeps outcomes and private answers out of purchaser access and rejects unassigned staff", async () => {
     const f = await fixture();

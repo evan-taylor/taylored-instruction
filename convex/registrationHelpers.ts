@@ -14,6 +14,7 @@ import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { syncSeatInventory } from "./inventoryHelpers";
 import { returnBalanceLines } from "./registrationBillingLedger";
+import { notifyStaffOfRegistration } from "./registrationStaffNotice";
 
 /** Scheduled with the business transaction; retries of settlement do not create new events. */
 export async function trackRegistrationOrder(
@@ -826,6 +827,7 @@ export async function settle(
   if (notify) {
     await enqueueReceipt(ctx, order, now);
   }
+  await notifyStaffOfRegistration(ctx, order, source, now);
   await trackRegistrationOrder(ctx, order, "registration_settled", {
     payment_source: source,
   });

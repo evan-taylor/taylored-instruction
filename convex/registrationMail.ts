@@ -27,6 +27,7 @@ import {
 import { ONLINE_ACCESS_JOB } from "./registrationOnlineAccess";
 import { citedAcknowledgement, policyEmailNotice } from "./registrationPolicy";
 import { recoverySkipReason } from "./registrationRecovery";
+import { STAFF_NOTICE_JOB, staffNoticeLinks } from "./registrationStaffNotice";
 import { registered } from "./registrationWaitlist";
 import { certificateAgency } from "./studentCertificateSchema";
 import { reminderBlocked } from "./studentCertificates";
@@ -967,6 +968,12 @@ export const claim = internalMutation({
       waitlist: v.optional(waitlistMailValidator),
       recovery: v.optional(recoveryMailValidator),
       onlineAccess: v.optional(onlineAccessMailValidator),
+      staffNotice: v.optional(
+        v.object({
+          links: v.array(v.object({ label: v.string(), url: v.string() })),
+        })
+      ),
+      replyTo: v.optional(v.string()),
       campaign: v.string(),
       analytics: v.optional(analyticsContext),
       policy: v.optional(
@@ -1077,10 +1084,23 @@ export const claim = internalMutation({
       waitlist: await waitlistMail(ctx, job, session),
       recovery,
       onlineAccess,
+      staffNotice: await staffNotice(ctx, job),
+      replyTo: job.replyTo,
       ...(await emailAnalytics(ctx, job, seat, session, certificate?.agency)),
     };
   },
 });
+/** The admin links for a staff registration email; undefined for other jobs. */
+async function staffNotice(ctx: MutationCtx, job: Doc<"registrationJobs">) {
+  const [kind, reference] = job.key.split(":");
+  if (kind !== STAFF_NOTICE_JOB) {
+    return;
+  }
+  const id = ctx.db.normalizeId("registrationOrders", reference ?? "");
+  const order = id ? await ctx.db.get(id) : null;
+  return { links: order ? staffNoticeLinks(order) : [] };
+}
+
 /** A follow-up the provider never accepted is not a send: it stops counting and blocks nothing. */
 async function recoveryUndelivered(
   ctx: MutationCtx,

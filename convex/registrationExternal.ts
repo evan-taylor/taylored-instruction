@@ -20,6 +20,7 @@ import {
   registrationRecipient,
   registrationStripeKey,
 } from "../shared/registration/environment";
+import { staffNoticeEmail } from "../shared/registration/staff-notice-email";
 import { shopProperties } from "../shared/shop/analytics";
 import { internal } from "./_generated/api";
 import { action, internalAction } from "./_generated/server";
@@ -198,6 +199,15 @@ function unsubscribeHeaders(
  */
 function renderJob(job: ClaimedJob, send: string) {
   const attribution = { campaign: job.campaign, send };
+  if (job.staffNotice) {
+    return {
+      rendered: staffNoticeEmail(
+        { subject: job.subject, body: job.body, links: job.staffNotice.links },
+        baseUrl()
+      ),
+      headers: undefined,
+    };
+  }
   if (job.recovery) {
     const rendered = attributeEmail(
       recoveryEmail(job.recovery, job.subject, baseUrl(), attribution),
@@ -283,7 +293,7 @@ export const deliver = internalAction({
               from,
               to: recipient,
               subject: rendered.subject,
-              replyTo: SUPPORT_EMAIL,
+              replyTo: job.replyTo ?? SUPPORT_EMAIL,
               text: rendered.text,
               headers,
               attachments: job.calendar
