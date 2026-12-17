@@ -9,6 +9,7 @@ import { attributeEmail } from "../shared/email-attribution";
 import { registrationProperties } from "../shared/registration/analytics";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import { certificateEmail } from "../shared/registration/certificate-email";
+import { classRequestEmail } from "../shared/registration/class-request-email";
 import {
   onlineAccessEmail,
   recoveryEmail,
@@ -202,7 +203,23 @@ function renderJob(job: ClaimedJob, send: string) {
   if (job.staffNotice) {
     return {
       rendered: staffNoticeEmail(
-        { subject: job.subject, body: job.body, links: job.staffNotice.links },
+        {
+          subject: job.subject,
+          body: job.body,
+          links: job.staffNotice.links,
+          mail: job.staffNotice.mail,
+        },
+        baseUrl()
+      ),
+      headers: undefined,
+    };
+  }
+  if (job.classRequest && job.link) {
+    return {
+      rendered: classRequestEmail(
+        job.classRequest,
+        job.subject,
+        job.link,
         baseUrl()
       ),
       headers: undefined,

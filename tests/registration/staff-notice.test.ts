@@ -248,29 +248,82 @@ describe("staff email for new registrations", () => {
     expect(claimed?.replyTo).toBe("tori@example.test");
     expect(claimed?.staffNotice?.links).toEqual([
       {
-        label: "Session roster",
+        label: "Open roster",
         url: `/admin/sessions/${f.session}?tab=roster`,
       },
-      { label: "Order", url: `/admin/registrations?order=${order.orderId}` },
+      {
+        label: "View order",
+        url: `/admin/registrations?order=${order.orderId}`,
+      },
     ]);
     if (!claimed?.staffNotice) {
       throw new Error("Not claimed as a staff notice");
     }
+    expect(claimed.staffNotice.mail).toMatchObject({
+      how: "Public checkout",
+      course: "BLS Provider",
+      session: { reserved: 7, capacity: 10 },
+      attendees: [
+        { name: "Sam Lee", email: "sam@example.test" },
+        { name: "Ana Ruiz", email: "ana@example.test" },
+      ],
+      purchaser: { name: "Tori Birdsong", email: "tori@example.test" },
+      coupon: "SAVE10",
+      discount: 2000,
+      total: 19_500,
+      reference: orderReference(order.orderId),
+    });
     const email = staffNoticeEmail(
       {
         subject: claimed.subject,
         body: claimed.body,
         links: claimed.staffNotice.links,
+        mail: claimed.staffNotice.mail,
       },
       ORIGIN
     );
+    expect(email.subject).toBe(claimed.subject);
+    expect(email.text).toContain("Seats: 7 of 10 filled (3 open)");
     expect(email.text).toContain(
-      `Session roster: ${ORIGIN}/admin/sessions/${f.session}?tab=roster`
+      `Open roster: ${ORIGIN}/admin/sessions/${f.session}?tab=roster`
     );
+    expect(email.text).toContain(
+      `View order: ${ORIGIN}/admin/registrations?order=${order.orderId}`
+    );
+    expect(email.text).toContain("Reply to this email to reach the purchaser.");
+    expect(email.html).toContain("/email/logo.png");
+    expect(email.html).toContain(">New registration</h1>");
+    expect(email.html).toContain("7 of 10 filled");
+    expect(email.html).toContain('href="mailto:sam@example.test"');
+    expect(email.html).toContain('href="tel:+15035550123"');
+    expect(email.html).toContain('href="mailto:tori@example.test"');
+    expect(email.html).toContain("Coupon SAVE10");
+    expect(email.html).toContain("−$20.00");
+    expect(email.html).toContain("Total paid");
+    expect(email.html).toContain("$195.00");
+    expect(email.html).toContain(orderReference(order.orderId));
     expect(email.html).toContain(
       `href="${ORIGIN}/admin/registrations?order=${order.orderId}"`
     );
-    expect(email.text).toContain("Reply to this email to reach the purchaser.");
+    expect(email.html).toContain("Taylored Instruction LLC");
+    expect(email.html).not.toContain("Unsubscribe");
+    expect(email.html).not.toContain("Questions? Reply to this email or call");
+  });
+
+  it("renders the stored body in the branded template when the order is gone", () => {
+    const email = staffNoticeEmail(
+      {
+        subject: "New registration: BLS Provider",
+        body: "New class registration\nHow: Public checkout",
+        links: [],
+      },
+      ORIGIN
+    );
+    expect(email.html).toContain("/email/logo.png");
+    expect(email.html).toContain("How: Public checkout");
+    expect(email.text).toContain(
+      "New class registration\nHow: Public checkout"
+    );
   });
 
   it("doesn't send twice when Stripe redelivers or sends a second paid event", async () => {
@@ -360,7 +413,10 @@ describe("staff email for new registrations", () => {
       id: job._id,
     });
     expect(claimed?.staffNotice?.links).toEqual([
-      { label: "Order", url: `/admin/registrations?order=${order.orderId}` },
+      {
+        label: "View order",
+        url: `/admin/registrations?order=${order.orderId}`,
+      },
     ]);
   });
 

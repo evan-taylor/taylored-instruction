@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 
 /** What a requester can say about when they could take the class. */
 export const INTEREST_TIMEFRAMES = [
@@ -41,3 +41,18 @@ export function timeframeLabel(value: InterestTimeframe | undefined) {
     INTEREST_TIMEFRAMES.find((t) => t.value === value)?.label ?? "Not given"
   );
 }
+
+/** A class request as the staff email shows it. */
+export const classRequestMailValidator = v.object({
+  name: v.string(),
+  email: v.string(),
+  phone: v.optional(v.string()),
+  course: v.string(),
+  headcount: v.number(),
+  timeframe: v.string(),
+  location: v.optional(v.string()),
+  notes: v.optional(v.string()),
+  unmatched: v.boolean(),
+});
+
+export type ClassRequestMail = Infer<typeof classRequestMailValidator>;
