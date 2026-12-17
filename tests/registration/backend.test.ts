@@ -3330,6 +3330,11 @@ it("sends a $0 order's purchaser an order confirmation instead of a receipt", as
   expect(message?.category).toBe("Registration confirmed");
   expect(message?.body).toContain("No payment was needed.");
   expect(message?.details.map((d) => d.label)).not.toContain("Total paid");
+  expect(message?.details).toContainEqual({
+    label: "Attendees",
+    value: expect.any(String),
+  });
+  expect(message?.details.map((d) => d.label)).toContain("Dates and location");
   expect(message?.policy).toBeDefined();
 });
 

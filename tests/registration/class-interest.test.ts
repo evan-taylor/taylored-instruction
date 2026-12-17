@@ -1,9 +1,10 @@
 import { convexTest } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../../convex/_generated/api";
+import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import schema from "../../convex/schema";
 import { ADMIN_EMAILS } from "../../shared/adminEmails";
+import { classRequestEmail } from "../../shared/registration/class-request-email";
 import { registrationEmail } from "../../shared/registration/email";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -156,6 +157,45 @@ describe("class requests", () => {
       "Ana Diaz (ana@example.test) wants BLS Provider."
     );
     expect(staffNotice?.body).toContain("Timeframe: In 1–3 months");
+    if (!staffNotice) {
+      throw new Error("Missing staff notice");
+    }
+    const claimed = await f.t.mutation(internal.registrationMail.claim, {
+      id: staffNotice._id,
+    });
+    expect(claimed?.classRequest).toEqual({
+      name: "Ana Diaz",
+      email: "ana@example.test",
+      course: "BLS Provider",
+      headcount: 2,
+      timeframe: "In 1–3 months",
+      location: "Vancouver",
+      notes: "Weekends work best",
+      unmatched: false,
+    });
+    if (!(claimed?.classRequest && claimed.link)) {
+      throw new Error("Not claimed as a class request");
+    }
+    const email = classRequestEmail(
+      claimed.classRequest,
+      claimed.subject,
+      claimed.link,
+      "https://example.test"
+    );
+    expect(email.subject).toBe("Class request: BLS Provider");
+    expect(email.html).toContain("/email/logo.png");
+    expect(email.html).toContain(">New class request</h1>");
+    expect(email.html).toContain('href="mailto:ana@example.test"');
+    expect(email.html).toContain("Weekends work best");
+    expect(email.html).toContain(
+      'href="https://example.test/admin/groups?tab=interest"'
+    );
+    expect(email.html).not.toContain("Questions? Reply to this email or call");
+    expect(email.text).toContain("Ana Diaz wants BLS Provider.");
+    expect(email.text).toContain("Timeframe: In 1–3 months");
+    expect(email.text).toContain(
+      "Open class requests: https://example.test/admin/groups?tab=interest"
+    );
     const [confirmation] = await jobs(f, "class-interest-received");
     expect(confirmation).toMatchObject({
       recipient: "ana@example.test",

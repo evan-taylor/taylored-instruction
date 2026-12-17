@@ -1,36 +1,43 @@
-import { escapeHtml } from "./domain";
+import { createElement } from "react";
+import { renderEmailHtml } from "../../emails/components/render";
+import StaffRegistrationEmail from "../../emails/StaffRegistrationEmail";
+import { type StaffNoticeMail, staffNoticeText } from "./staff-notice";
 
-type StaffNotice = {
-  subject: string;
-  body: string;
-  links: { label: string; url: string }[];
-};
+const REPLY_LINE = "Reply to this email to reach the purchaser.";
 
 /**
- * The staff registration email: plain text with absolute admin links, and
- * the same lines as minimal HTML so mail clients link them.
+ * The staff registration email in the branded template, with absolute admin
+ * links. Without the order's details it falls back to the stored body.
  */
-export function staffNoticeEmail(notice: StaffNotice, origin: string) {
+export function staffNoticeEmail(
+  notice: {
+    subject: string;
+    body: string;
+    links: { label: string; url: string }[];
+    mail?: StaffNoticeMail;
+  },
+  origin: string
+) {
   const links = notice.links.map((link) => ({
     label: link.label,
     url: new URL(link.url, origin).toString(),
   }));
+  const body = notice.mail ? staffNoticeText(notice.mail) : notice.body;
   const text = [
-    notice.body,
+    body,
     "",
     ...links.map((link) => `${link.label}: ${link.url}`),
     "",
-    "Reply to this email to reach the purchaser.",
+    REPLY_LINE,
+    "Taylored Instruction LLC",
   ].join("\n");
-  const html = [
-    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111">',
-    `<p style="white-space:pre-wrap;margin:0 0 16px">${escapeHtml(notice.body)}</p>`,
-    ...links.map(
-      (link) =>
-        `<p style="margin:0 0 4px">${escapeHtml(link.label)}: <a href="${escapeHtml(link.url)}">${escapeHtml(link.url)}</a></p>`
-    ),
-    '<p style="margin:16px 0 0;color:#555">Reply to this email to reach the purchaser.</p>',
-    "</div>",
-  ].join("");
+  const html = renderEmailHtml(
+    createElement(StaffRegistrationEmail, {
+      preview: notice.subject,
+      mail: notice.mail,
+      body: notice.body,
+      links,
+    })
+  );
   return { subject: notice.subject, text, html };
 }

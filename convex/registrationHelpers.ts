@@ -850,7 +850,6 @@ async function enqueueReceipt(
   order: Doc<"registrationOrders">,
   now: number
 ) {
-  const attendees = order.seats.map((s) => s.attendee.name).join(", ");
   if (isFreeOrder(order)) {
     const purchaser = order.purchaser.toLowerCase();
     if (order.seats.some((s) => s.attendee.email.toLowerCase() === purchaser)) {
@@ -861,11 +860,12 @@ async function enqueueReceipt(
       kind: "email",
       recipient: order.purchaser,
       subject: `Registration confirmed: ${order.title}`,
-      body: `Your registration is confirmed. No payment was needed. Attendees: ${attendees}. Each attendee gets their own email with class details.`,
+      body: "Your registration is confirmed. No payment was needed.\nEach attendee gets their own email with class details.",
       due: now,
     });
     return;
   }
+  const attendees = order.seats.map((s) => s.attendee.name).join(", ");
   await enqueue(ctx, {
     key: `receipt:${order._id}`,
     kind: "email",

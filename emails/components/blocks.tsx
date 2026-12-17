@@ -41,6 +41,23 @@ export function PrimaryButton({ href, children }: Children & { href: string }) {
   );
 }
 
+/** Equal-weight buttons side by side, wrapping onto new lines when narrow. */
+export function ButtonRow({
+  links,
+}: {
+  links: { label: string; url: string }[];
+}) {
+  return (
+    <Section style={styles.buttons}>
+      {links.map((link) => (
+        <Button href={link.url} key={link.url} style={styles.rowButton}>
+          {link.label}
+        </Button>
+      ))}
+    </Section>
+  );
+}
+
 /** A one-time code, large enough to read across the room from a laptop. */
 export function Code({ children }: Children) {
   return (
@@ -174,6 +191,20 @@ const styles = {
   button: {
     display: "inline-block",
     boxSizing: "border-box" as const,
+    padding: "12px 22px",
+    borderRadius: "6px",
+    backgroundColor: colors.primary,
+    color: colors.white,
+    fontSize: "15px",
+    lineHeight: "22px",
+    fontWeight: 600,
+    textDecoration: "none",
+  },
+  buttons: { margin: "28px 0 4px" },
+  rowButton: {
+    display: "inline-block",
+    boxSizing: "border-box" as const,
+    margin: "0 12px 12px 0",
     padding: "12px 22px",
     borderRadius: "6px",
     backgroundColor: colors.primary,

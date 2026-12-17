@@ -3,12 +3,17 @@ import { BUSINESS } from "../lib/business";
 import { registrationEmailCampaign } from "../shared/email-attribution";
 import { analyticsContext } from "../shared/registration/analytics-validator";
 import {
+  classRequestMailValidator,
+  timeframeLabel,
+} from "../shared/registration/class-interest";
+import {
   BATCH,
   effective,
   formatMoney,
   orderReference,
 } from "../shared/registration/domain";
 import { calendar, formatSchedule } from "../shared/registration/schedule";
+import { staffNoticeMailValidator } from "../shared/registration/staff-notice";
 import {
   businessDate,
   certificateCourseTitle,
@@ -27,7 +32,11 @@ import {
 import { ONLINE_ACCESS_JOB } from "./registrationOnlineAccess";
 import { citedAcknowledgement, policyEmailNotice } from "./registrationPolicy";
 import { recoverySkipReason } from "./registrationRecovery";
-import { STAFF_NOTICE_JOB, staffNoticeLinks } from "./registrationStaffNotice";
+import {
+  STAFF_NOTICE_JOB,
+  staffNoticeLinks,
+  staffNoticeMail,
+} from "./registrationStaffNotice";
 import { registered } from "./registrationWaitlist";
 import { certificateAgency } from "./studentCertificateSchema";
 import { reminderBlocked } from "./studentCertificates";
@@ -167,6 +176,23 @@ function receiptMessage(
   return null;
 }
 
+/** A $0 order's attendees and, for a class, when and where it meets. */
+async function orderConfirmationDetails(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">
+) {
+  const session = order.sessionId ? await ctx.db.get(order.sessionId) : null;
+  return [
+    {
+      label: "Attendees",
+      value: order.seats.map((s) => s.attendee.name).join("\n"),
+    },
+    ...(session
+      ? [{ label: "Dates and location", value: publicSchedule(session) }]
+      : []),
+  ];
+}
+
 async function messageContext(
   ctx: MutationCtx,
   job: Doc<"registrationJobs">,
@@ -192,6 +218,9 @@ async function messageContext(
     }
   }
   details.push(...billingDetails(billing ? order : null, invoice));
+  if (kind === "order-confirmation" && order) {
+    details.push(...(await orderConfirmationDetails(ctx, order)));
+  }
   const message =
     receiptMessage(kind, order) ?? messageBody(job, kind, invoice);
   const paid =
@@ -971,8 +1000,10 @@ export const claim = internalMutation({
       staffNotice: v.optional(
         v.object({
           links: v.array(v.object({ label: v.string(), url: v.string() })),
+          mail: v.optional(staffNoticeMailValidator),
         })
       ),
+      classRequest: v.optional(classRequestMailValidator),
       replyTo: v.optional(v.string()),
       campaign: v.string(),
       analytics: v.optional(analyticsContext),
@@ -1085,12 +1116,16 @@ export const claim = internalMutation({
       recovery,
       onlineAccess,
       staffNotice: await staffNotice(ctx, job),
+      classRequest: await classRequest(ctx, job),
       replyTo: job.replyTo,
       ...(await emailAnalytics(ctx, job, seat, session, certificate?.agency)),
     };
   },
 });
-/** The admin links for a staff registration email; undefined for other jobs. */
+/**
+ * A staff registration email's admin links and the order's details as they
+ * stand at send time; undefined for other jobs.
+ */
 async function staffNotice(ctx: MutationCtx, job: Doc<"registrationJobs">) {
   const [kind, reference] = job.key.split(":");
   if (kind !== STAFF_NOTICE_JOB) {
@@ -1098,7 +1133,37 @@ async function staffNotice(ctx: MutationCtx, job: Doc<"registrationJobs">) {
   }
   const id = ctx.db.normalizeId("registrationOrders", reference ?? "");
   const order = id ? await ctx.db.get(id) : null;
-  return { links: order ? staffNoticeLinks(order) : [] };
+  if (!order) {
+    return { links: [] };
+  }
+  return {
+    links: staffNoticeLinks(order),
+    mail: await staffNoticeMail(ctx, order, order.source ?? ""),
+  };
+}
+
+/** A class request's details for the staff email; undefined for other jobs. */
+async function classRequest(ctx: MutationCtx, job: Doc<"registrationJobs">) {
+  const [kind, reference] = job.key.split(":");
+  if (kind !== "class-interest") {
+    return;
+  }
+  const id = ctx.db.normalizeId("registrationClassInterest", reference ?? "");
+  const row = id ? await ctx.db.get(id) : null;
+  if (!row) {
+    return;
+  }
+  return {
+    name: row.name,
+    email: row.email,
+    ...(row.phone ? { phone: row.phone } : {}),
+    course: row.courseTitle,
+    headcount: row.headcount,
+    timeframe: timeframeLabel(row.timeframe),
+    ...(row.location ? { location: row.location } : {}),
+    ...(row.notes ? { notes: row.notes } : {}),
+    unmatched: !row.courseId,
+  };
 }
 
 /** A follow-up the provider never accepted is not a send: it stops counting and blocks nothing. */

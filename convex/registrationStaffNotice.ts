@@ -1,12 +1,11 @@
 import { ConvexError, v } from "convex/values";
 import { SUPPORT_EMAIL } from "../shared/email";
-import {
-  email,
-  formatMoney,
-  orderReference,
-} from "../shared/registration/domain";
-import { formatPhone } from "../shared/registration/phone";
+import { email, orderReference } from "../shared/registration/domain";
 import { formatSchedule } from "../shared/registration/schedule";
+import {
+  type StaffNoticeMail,
+  staffNoticeText,
+} from "../shared/registration/staff-notice";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
@@ -108,91 +107,77 @@ async function howLine(
   return `Public checkout${from}`;
 }
 
-function paymentLines(
-  order: Doc<"registrationOrders">,
-  coupon: Doc<"registrationCoupons"> | null
-) {
-  const tax = order.tax ?? 0;
-  const covered = order.billedTo ? `, covered by ${order.billedTo}` : "";
-  const taxNote = tax ? ` (includes ${formatMoney(tax)} sales tax)` : "";
-  const discount = order.seats
-    .flatMap((seat) => seat.lines)
-    .reduce((sum, line) => sum + line.discount, 0);
-  const savings = discount > 0 ? ` (−${formatMoney(discount)})` : "";
-  let couponLine = "Coupon: none";
-  if (coupon) {
-    couponLine = `Coupon: ${coupon.code}${savings}`;
-  } else if (discount > 0) {
-    couponLine = `Credit: ${formatMoney(discount)}`;
-  }
-  return [
-    `Total paid: ${formatMoney(order.total + tax)}${taxNote}${covered}`,
-    couponLine,
-  ];
+function contact(name: string, address: string, phone?: string) {
+  return { name, email: address, ...(phone ? { phone } : {}) };
 }
 
-function materialLines(order: Doc<"registrationOrders">) {
-  const named = order.seats.length > 1;
-  const items = order.seats.flatMap((seat) =>
-    seat.lines
-      .filter((line) => line.materialId)
-      .map(
-        (line) =>
-          `- ${line.title}${named ? ` (${seat.attendee.name})` : ""}: ${line.cents > 0 ? formatMoney(line.cents) : "included"}`
-      )
-  );
-  return items.length
-    ? ["Materials and add-ons:", ...items]
-    : ["Materials and add-ons: none"];
-}
-
-function attendeeLines(order: Doc<"registrationOrders">) {
-  return [
-    `Attendees (${order.seats.length}):`,
-    ...order.seats.map(({ attendee }) =>
-      [
-        `- ${attendee.name}`,
-        attendee.email,
-        attendee.phone ? formatPhone(attendee.phone) : "",
-      ]
-        .filter(Boolean)
-        .join(", ")
-    ),
-  ];
-}
-
-function purchaserLines(order: Doc<"registrationOrders">) {
+/** The purchaser, when they aren't one of the attendees. */
+function purchaserContact(order: Doc<"registrationOrders">) {
   const purchaser = order.purchaser.toLowerCase();
   if (order.seats.some((s) => s.attendee.email.toLowerCase() === purchaser)) {
-    return [];
+    return;
   }
-  const contact = [
-    order.purchaserName,
-    order.purchaser,
-    order.purchaserPhone ? formatPhone(order.purchaserPhone) : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return [`Purchaser: ${contact}`];
+  return contact(order.purchaserName, order.purchaser, order.purchaserPhone);
 }
 
-function sessionLines(
+function sessionFacts(
   session: Doc<"registrationSessions"> | null,
   courseTitle: string
 ) {
   if (!session) {
-    return ["Format: self-paced, the attendee starts on their own schedule"];
+    return;
   }
-  const schedule = formatSchedule(
-    session.meetings.map((m) => ({ ...m, instructions: undefined })),
-    session.timeZone
-  );
-  const filled = Math.min(session.reserved, session.capacity);
-  return [
-    ...(session.title === courseTitle ? [] : [`Session: ${session.title}`]),
-    `When and where:\n${schedule}`,
-    `Seats: ${session.reserved} of ${session.capacity} filled (${session.capacity - filled} open)`,
-  ];
+  return {
+    ...(session.title === courseTitle ? {} : { title: session.title }),
+    schedule: formatSchedule(
+      session.meetings.map((m) => ({ ...m, instructions: undefined })),
+      session.timeZone
+    ),
+    reserved: session.reserved,
+    capacity: session.capacity,
+  };
+}
+
+/** The staff email's facts for a confirmed order. */
+export async function staffNoticeMail(
+  ctx: QueryCtx,
+  order: Doc<"registrationOrders">,
+  source: string
+): Promise<StaffNoticeMail> {
+  const [course, session, coupon] = await Promise.all([
+    ctx.db.get(order.courseId),
+    order.sessionId ? ctx.db.get(order.sessionId) : null,
+    order.couponId ? ctx.db.get(order.couponId) : null,
+  ]);
+  const courseTitle = course?.title ?? order.title;
+  const named = order.seats.length > 1;
+  const tax = order.tax ?? 0;
+  const lines = order.seats.flatMap((seat) => seat.lines);
+  const purchaser = purchaserContact(order);
+  const sessionDetails = sessionFacts(session, courseTitle);
+  return {
+    how: await howLine(ctx, order, source),
+    course: courseTitle,
+    ...(sessionDetails ? { session: sessionDetails } : {}),
+    attendees: order.seats.map(({ attendee }) =>
+      contact(attendee.name, attendee.email, attendee.phone)
+    ),
+    ...(purchaser ? { purchaser } : {}),
+    items: order.seats.flatMap((seat) =>
+      seat.lines.map((line) => ({
+        title: line.title,
+        ...(named ? { attendee: seat.attendee.name } : {}),
+        cents: line.cents,
+        material: Boolean(line.materialId),
+      }))
+    ),
+    discount: lines.reduce((sum, line) => sum + line.discount, 0),
+    ...(coupon ? { coupon: coupon.code } : {}),
+    tax,
+    total: order.total + tax,
+    ...(order.billedTo ? { coveredBy: order.billedTo } : {}),
+    reference: orderReference(order._id),
+  };
 }
 
 /** The staff email for a newly confirmed order: subject and plain body. */
@@ -201,32 +186,14 @@ export async function staffNoticeContent(
   order: Doc<"registrationOrders">,
   source: string
 ) {
-  const [course, session, coupon] = await Promise.all([
-    ctx.db.get(order.courseId),
-    order.sessionId ? ctx.db.get(order.sessionId) : null,
-    order.couponId ? ctx.db.get(order.couponId) : null,
-  ]);
-  const courseTitle = course?.title ?? order.title;
+  const mail = await staffNoticeMail(ctx, order, source);
+  const session = order.sessionId ? await ctx.db.get(order.sessionId) : null;
   const [first] = order.seats;
   const others = order.seats.length - 1;
   const who = `${first?.attendee.name ?? order.purchaserName}${others > 0 ? ` (+${others})` : ""}`;
-  const body = [
-    session ? "New class registration" : "New self-paced course order",
-    `How: ${await howLine(ctx, order, source)}`,
-    "",
-    `Course: ${courseTitle}`,
-    ...sessionLines(session, courseTitle),
-    "",
-    ...attendeeLines(order),
-    ...purchaserLines(order),
-    "",
-    ...paymentLines(order, coupon),
-    ...materialLines(order),
-    `Order reference: ${orderReference(order._id)}`,
-  ].join("\n");
   return {
-    subject: `New registration: ${courseTitle}, ${session ? shortDate(session) : "self-paced"}: ${who}`,
-    body,
+    subject: `New registration: ${mail.course}, ${session ? shortDate(session) : "self-paced"}: ${who}`,
+    body: staffNoticeText(mail),
   };
 }
 
@@ -236,12 +203,12 @@ export function staffNoticeLinks(order: Doc<"registrationOrders">) {
     ...(order.sessionId
       ? [
           {
-            label: "Session roster",
+            label: "Open roster",
             url: `/admin/sessions/${order.sessionId}?tab=roster`,
           },
         ]
       : []),
-    { label: "Order", url: `/admin/registrations?order=${order._id}` },
+    { label: "View order", url: `/admin/registrations?order=${order._id}` },
   ];
 }
 
