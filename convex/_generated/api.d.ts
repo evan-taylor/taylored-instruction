@@ -59,6 +59,7 @@ import type * as registrationRecovery from "../registrationRecovery.js";
 import type * as registrationRefundAllocation from "../registrationRefundAllocation.js";
 import type * as registrationRosterTemplates from "../registrationRosterTemplates.js";
 import type * as registrationSchema from "../registrationSchema.js";
+import type * as registrationStaffNotice from "../registrationStaffNotice.js";
 import type * as registrationTransfers from "../registrationTransfers.js";
 import type * as registrationWaitlist from "../registrationWaitlist.js";
 import type * as registrationWebhook from "../registrationWebhook.js";
@@ -134,6 +135,7 @@ declare const fullApi: ApiFromModules<{
   registrationRefundAllocation: typeof registrationRefundAllocation;
   registrationRosterTemplates: typeof registrationRosterTemplates;
   registrationSchema: typeof registrationSchema;
+  registrationStaffNotice: typeof registrationStaffNotice;
   registrationTransfers: typeof registrationTransfers;
   registrationWaitlist: typeof registrationWaitlist;
   registrationWebhook: typeof registrationWebhook;

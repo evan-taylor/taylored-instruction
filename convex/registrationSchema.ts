@@ -182,6 +182,8 @@ export const registrationTables = {
     error: v.optional(v.string()),
     organizationId: v.optional(v.id("registrationOrganizations")),
     pricingNote: v.optional(v.string()),
+    /** The purchaser redeemed a waitlist invitation for this order. */
+    fromWaitlist: v.optional(v.boolean()),
     /** Sales tax collected by Stripe on top of `total`, recorded at settlement. */
     tax: v.optional(v.number()),
     /** Staff gave attendees access while the order and its invoice stay unpaid. */
@@ -505,6 +507,8 @@ export const registrationTables = {
     sentAt: v.optional(v.number()),
     deliveredTo: v.optional(v.string()),
     link: v.optional(v.object({ label: v.string(), url: v.string() })),
+    /** Where replies go instead of the support inbox, like a purchaser for a staff notice. */
+    replyTo: v.optional(v.string()),
     /** Subject and plain-text copy of the message as Resend accepted it. */
     sentCopy: v.optional(v.object({ subject: v.string(), text: v.string() })),
     /** @deprecated Legacy magic-link token; cleared by `registrationMigration.purgeLegacyPortalGrants`. Remove once no rows carry it. */
@@ -692,6 +696,13 @@ export const registrationTables = {
   registrationRecoverySettings: defineTable({
     enabled: v.boolean(),
     delayHours: v.number(),
+    updatedAt: v.number(),
+    updatedBy: v.string(),
+  }),
+  /** Whether staff get an email for each confirmed registration, and where. */
+  registrationStaffNoticeSettings: defineTable({
+    enabled: v.boolean(),
+    recipients: v.array(v.string()),
     updatedAt: v.number(),
     updatedBy: v.string(),
   }),

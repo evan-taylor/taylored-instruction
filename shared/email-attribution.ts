@@ -123,6 +123,7 @@ const JOB_CAMPAIGNS: Record<string, string> = {
   "online-access": "course_materials",
   shortage: "staff_notice",
   "admin-shortage": "staff_notice",
+  "staff-registration": "staff_notice",
   cancel: "registration_canceled",
   "cancel-order": "registration_canceled",
   "instructor-cancel": "instructor_notice",
