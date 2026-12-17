@@ -383,6 +383,32 @@ describe("staff email for new registrations", () => {
     expect(job.body).toContain("How: Public checkout from a waitlist offer");
   });
 
+  it("doesn't label a later normal checkout after an abandoned offer checkout", async () => {
+    const f = await fixture();
+    const token = crypto.randomUUID();
+    await f.t.run(async (ctx) =>
+      ctx.db.insert("registrationWaitlist", {
+        sessionId: f.session,
+        name: "Sam Lee",
+        email: "sam@example.test",
+        state: "offered",
+        tokenHash: await hash(token),
+        expires: Date.now() + DAY,
+      })
+    );
+    const offered = await reserve(f, { invitation: token });
+    await f.t.run((ctx) =>
+      ctx.db.patch(offered.orderId, { requestKey: "w".repeat(32) })
+    );
+    await f.t.mutation(api.registration.abandon, {
+      orderId: offered.orderId,
+      requestKey: "w".repeat(32),
+    });
+    await pay(f, await reserve(f));
+    const job = await onlyNotice(f);
+    expect(job.body).toContain("How: Public checkout\n");
+  });
+
   it("sends when an organization billing code covers a public registration", async () => {
     const f = await fixture();
     const organizationId = await f.admin.mutation(

@@ -182,6 +182,8 @@ export const registrationTables = {
     error: v.optional(v.string()),
     organizationId: v.optional(v.id("registrationOrganizations")),
     pricingNote: v.optional(v.string()),
+    /** The purchaser redeemed a waitlist invitation for this order. */
+    fromWaitlist: v.optional(v.boolean()),
     /** Sales tax collected by Stripe on top of `total`, recorded at settlement. */
     tax: v.optional(v.number()),
     /** Staff gave attendees access while the order and its invoice stay unpaid. */

@@ -751,7 +751,7 @@ export const reserve = mutation({
       course._id,
       now
     );
-    await reserveCapacity(
+    const fromWaitlist = await reserveCapacity(
       ctx,
       session,
       seats,
@@ -787,6 +787,7 @@ export const reserve = mutation({
       refundReserved: 0,
       organizationId: args.admin?.organizationId,
       pricingNote: args.admin?.pricingNote?.trim() || undefined,
+      ...(fromWaitlist ? { fromWaitlist } : {}),
       ...(billing
         ? {
             organizationId: billing.organization._id,
@@ -1035,6 +1036,7 @@ async function reserveCapacity(
       reserved: session.reserved + seats.length - offeredSeats,
     });
   }
+  return offeredSeats > 0;
 }
 
 function requireOpen(

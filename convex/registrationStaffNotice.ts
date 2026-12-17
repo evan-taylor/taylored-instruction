@@ -85,25 +85,6 @@ async function staffBooked(ctx: QueryCtx, order: Doc<"registrationOrders">) {
   );
 }
 
-/** An attendee took a seat they were offered from this session's waitlist. */
-async function fromWaitlist(ctx: QueryCtx, order: Doc<"registrationOrders">) {
-  const { sessionId } = order;
-  if (!sessionId) {
-    return false;
-  }
-  const entries = await Promise.all(
-    order.seats.map(({ attendee }) =>
-      ctx.db
-        .query("registrationWaitlist")
-        .withIndex("by_sessionId_and_email", (q) =>
-          q.eq("sessionId", sessionId).eq("email", attendee.email)
-        )
-        .take(20)
-    )
-  );
-  return entries.flat().some((entry) => entry.state === "accepted");
-}
-
 async function howLine(
   ctx: QueryCtx,
   order: Doc<"registrationOrders">,
@@ -120,7 +101,7 @@ async function howLine(
   if (await staffBooked(ctx, order)) {
     return "Staff booking, paid online by the purchaser";
   }
-  const from = (await fromWaitlist(ctx, order)) ? " from a waitlist offer" : "";
+  const from = order.fromWaitlist ? " from a waitlist offer" : "";
   if (source === "organization") {
     return `Public checkout${from} with the ${order.billedTo ?? "organization"} billing code`;
   }
