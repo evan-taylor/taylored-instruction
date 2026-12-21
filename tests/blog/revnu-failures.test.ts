@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const getRevnuPosts = vi.fn();
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/server", () => ({ connection: vi.fn() }));
 vi.mock("convex/nextjs", () => ({
   fetchQuery: vi.fn(() => ({ courses: [], sessions: [] })),
 }));
