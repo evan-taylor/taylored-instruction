@@ -8,7 +8,11 @@ import {
   renderRevnuPost,
 } from "@/components/blog/revnuPostRoute";
 import { isBlogPostPath } from "@/lib/blogPostPath";
-import { getRevnuPosts, REVNU_CACHE_TAG } from "@/lib/revnu";
+import {
+  getRevnuPostCacheTag,
+  getRevnuPosts,
+  REVNU_CACHE_TAG,
+} from "@/lib/revnu";
 import { buildPageMetadata } from "@/lib/seo";
 
 type BlogPostPageProps = {
@@ -63,9 +67,11 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
   cacheTag(REVNU_CACHE_TAG);
 
   const { slug } = await props.params;
-  if (!isPostSlug(slug)) {
+  const postSlug = slug.at(-1);
+  if (!(postSlug && isPostSlug(slug))) {
     notFound();
   }
+  cacheTag(getRevnuPostCacheTag(postSlug));
 
   return await renderRevnuPost(toCanonicalPath(slug));
 }
