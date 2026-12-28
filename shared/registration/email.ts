@@ -380,6 +380,19 @@ export function creditEmail(mail: CreditMail, subject: string, origin: string) {
       }),
     };
   }
+  if (mail.balance === 0) {
+    return {
+      subject,
+      ...brandedEmail({
+        title: "Your credit is now $0.00",
+        preview: `Credit code ${mail.code} has nothing left on it.`,
+        paragraphs: [
+          `We updated your account credit. Credit code ${mail.code} has nothing left to spend.`,
+          "If you weren’t expecting this, reply to this email and we’ll look into it.",
+        ],
+      }),
+    };
+  }
   const words = creditWords(mail)[mail.event];
   return {
     subject,

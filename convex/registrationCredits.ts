@@ -10,10 +10,11 @@ import {
   creditPrice,
   creditRefundable,
   creditSource,
+  creditSubject,
   endOfPacificDay,
   normalizeCreditCode,
   REMINDER_MS,
-  seatRefund,
+  taxStaysFiled,
 } from "../shared/registration/credit";
 import {
   BATCH,
@@ -21,8 +22,9 @@ import {
   email,
   formatMoney,
 } from "../shared/registration/domain";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
   internalMutation,
   internalQuery,
@@ -40,11 +42,15 @@ import {
 import { audit, enqueue, rate, settle, staff } from "./registrationHelpers";
 import { cancelOne } from "./registrationOperations";
 import { payableOrder } from "./registrationPayments";
-import { allocateRefund } from "./registrationRefundAllocation";
+import {
+  allocateRefund,
+  attendeeBalance,
+  refundBalances,
+  refundHistory,
+} from "./registrationRefundAllocation";
 import schema from "./schema";
 
 const CODE_CHECKS = 10;
-const HINT_CHECKS = 30;
 const PRICE_CHECKS = 20;
 const MAX_CREDIT_CENTS = 1_000_000;
 
@@ -105,23 +111,17 @@ async function newCode(ctx: MutationCtx, tries = 3): Promise<string> {
   return await newCode(ctx, tries - 1);
 }
 
-function creditSubject(event: CreditMail["event"], balance: number) {
-  const value = formatMoney(balance);
-  return {
-    issued: `You have ${value} in Taylored Instruction credit`,
-    updated: `Your Taylored Instruction credit is now ${value}`,
-    reminder: `Your ${value} in Taylored Instruction credit expires soon`,
-    voided: "Your Taylored Instruction credit was canceled",
-  }[event];
-}
-
 /** Queues a credit email; the mailer fills in the balance as it sends. */
 async function notifyHolder(
   ctx: MutationCtx,
   credit: Credit,
   event: CreditMail["event"]
 ) {
-  const subject = creditSubject(event, credit.available);
+  const subject = creditSubject({
+    event,
+    balance: credit.available,
+    code: credit.code,
+  });
   await enqueue(ctx, {
     key: `credit:${credit._id}:${event}:${Date.now()}`,
     kind: "email",
@@ -223,32 +223,29 @@ export const list = query({
   },
 });
 
+/** One credit's history, newest first. */
 export const ledger = query({
-  args: { id: v.id("registrationCredits") },
-  returns: v.object({
-    credit: creditRow,
-    entries: v.array(
-      doc(schema, "registrationCreditEntries").extend({
-        actorName: v.string(),
-        orderTitle: v.optional(v.string()),
-      })
-    ),
-  }),
+  args: {
+    id: v.id("registrationCredits"),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(
+    doc(schema, "registrationCreditEntries").extend({
+      actorName: v.string(),
+      orderTitle: v.optional(v.string()),
+    })
+  ),
   handler: async (ctx, args) => {
     await staff(ctx);
-    const credit = await ctx.db.get(args.id);
-    if (!credit) {
-      throw new ConvexError("Credit not found");
-    }
-    const entries = await ctx.db
+    const result = await ctx.db
       .query("registrationCreditEntries")
-      .withIndex("by_creditId", (q) => q.eq("creditId", credit._id))
+      .withIndex("by_creditId", (q) => q.eq("creditId", args.id))
       .order("desc")
-      .take(BATCH * 4);
+      .paginate(args.paginationOpts);
     return {
-      credit: withoutToken(credit),
-      entries: await Promise.all(
-        entries.map(async (entry) => {
+      ...result,
+      page: await Promise.all(
+        result.page.map(async (entry) => {
           const userId = ctx.db.normalizeId("users", entry.actor);
           const [user, order] = await Promise.all([
             userId ? ctx.db.get(userId) : null,
@@ -430,11 +427,13 @@ export const voidCredit = mutation({
 });
 
 async function refundSeats(
-  ctx: MutationCtx,
+  ctx: QueryCtx,
   order: Doc<"registrationOrders">,
   seatIds: Id<"registrationSeats">[]
 ) {
-  const seats = await Promise.all(seatIds.map((id) => ctx.db.get(id)));
+  const seats = await Promise.all(
+    [...new Set(seatIds)].map((id) => ctx.db.get(id))
+  );
   return seats.map((seat) => {
     if (seat?.orderId !== order._id) {
       throw new ConvexError("Choose attendees on this order");
@@ -442,6 +441,37 @@ async function refundSeats(
     return seat;
   });
 }
+
+async function seatRefund(
+  ctx: QueryCtx,
+  order: Doc<"registrationOrders">,
+  emails: string[]
+) {
+  const balances = refundBalances(order, await refundHistory(ctx, order));
+  return Math.min(attendeeBalance(balances, emails), creditRefundable(order));
+}
+
+/** What refunding these attendees returns, after any earlier refunds. */
+export const refundAmount = query({
+  args: {
+    orderId: v.id("registrationOrders"),
+    seatIds: v.array(v.id("registrationSeats")),
+  },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    await staff(ctx);
+    const order = await ctx.db.get(args.orderId);
+    if (!order) {
+      throw new ConvexError("Order not found");
+    }
+    const seats = await refundSeats(ctx, order, args.seatIds);
+    return await seatRefund(
+      ctx,
+      order,
+      seats.map((seat) => seat.email)
+    );
+  },
+});
 
 /**
  * Returns what someone paid as account credit instead of money. It always
@@ -493,7 +523,9 @@ export const refundToCredit = mutation({
     }
     const seats = await refundSeats(ctx, order, args.seatIds);
     const emails = seats.map((seat) => seat.email);
-    const amount = creditAmount(args.cents ?? seatRefund(order, emails));
+    const amount = creditAmount(
+      args.cents ?? (await seatRefund(ctx, order, emails))
+    );
     if (amount > creditRefundable(order)) {
       throw new ConvexError(
         `Only ${formatMoney(creditRefundable(order))} of this order can still be refunded`
@@ -548,7 +580,7 @@ export const refundToCredit = mutation({
       actor.userId,
       "refunded-to-credit",
       order._id,
-      `${formatMoney(amount)}: ${reason}`
+      `${formatMoney(amount)}: ${reason}${taxStaysFiled(order) ? " (sales tax still counted in Stripe Tax)" : ""}`
     );
     return {
       creditId: credit._id,
@@ -650,17 +682,6 @@ export const redeem = mutation({
       available: credit.available,
       expires: credit.expires,
     };
-  },
-});
-
-/** Whether to suggest signing in to a guest. Never says how much there is. */
-export const hint = mutation({
-  args: { email: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    await rate(ctx, `credit-hint:${await caller(ctx)}`, HINT_CHECKS);
-    const credits = await creditsForEmail(ctx, args.email.trim().toLowerCase());
-    return credits.some((credit) => spendable(credit));
   },
 });
 
@@ -816,6 +837,9 @@ export const expire = internalMutation({
         }
       })
     );
+    if (rows.length === BATCH) {
+      await ctx.scheduler.runAfter(0, internal.registrationCredits.expire, {});
+    }
     return null;
   },
 });
@@ -847,6 +871,9 @@ export const remind = internalMutation({
         await notifyHolder(ctx, credit, "reminder");
       })
     );
+    if (rows.length === BATCH) {
+      await ctx.scheduler.runAfter(0, internal.registrationCredits.remind, {});
+    }
     return null;
   },
 });

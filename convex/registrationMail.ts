@@ -9,6 +9,7 @@ import {
 import {
   type CreditMail,
   creditMailValidator,
+  creditSubject,
   formatExpiry,
 } from "../shared/registration/credit";
 import {
@@ -29,6 +30,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { preferenceToken } from "./emailPreferences";
 import { certificateStatus } from "./registrationCertificates";
+import { live } from "./registrationCreditLedger";
 import {
   activeSeatMaterials,
   hash,
@@ -880,6 +882,14 @@ async function recoveryMail(
   };
 }
 
+/** Credit emails name a balance, so theirs is written when they're sent. */
+function mailSubject(
+  job: Doc<"registrationJobs">,
+  credit: CreditMail | undefined
+) {
+  return credit ? creditSubject(credit) : job.subject;
+}
+
 /**
  * An account credit email's content as the credit stands now: undefined for
  * other jobs, null when the credit was spent or ended before it went out.
@@ -909,12 +919,17 @@ async function creditMail(
   if (event === "voided") {
     return { ...mail, event };
   }
-  if (credit.state !== "active" || credit.available === 0) {
+  if (!live(credit)) {
     return null;
   }
-  return event === "updated" || event === "reminder"
-    ? { ...mail, event }
-    : { ...mail, event: "issued" };
+  // Someone told their balance changed should hear it's now nothing.
+  if (event === "updated") {
+    return { ...mail, event };
+  }
+  if (credit.available === 0) {
+    return null;
+  }
+  return { ...mail, event: event === "reminder" ? event : "issued" };
 }
 
 async function paymentStillOpen(
@@ -1173,7 +1188,7 @@ export const claim = internalMutation({
     return {
       materials,
       ...context,
-      subject: job.subject,
+      subject: mailSubject(job, credit),
       recipient: job.recipient,
       name: seat?.name ?? "",
       ...scheduleContent(session, seat),

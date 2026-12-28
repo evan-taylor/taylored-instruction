@@ -196,7 +196,7 @@ export function registerSalesTools(server: McpServer, ctx: McpContext) {
     {
       title: "List account credit",
       description:
-        "Account credit (store credit people spend at checkout like a gift card), newest first, or for one email. Amounts are cents: available is spendable now, held is reserved by unfinished checkouts. Pass creditId instead for one credit with its full history.",
+        "Account credit (store credit people spend at checkout like a gift card), newest first, or for one email. Amounts are cents: available is spendable now, held is reserved by unfinished checkouts. Pass creditId instead for one credit's history, newest first; page through it with cursor.",
       inputSchema: {
         email: z.string().optional().describe("Email, or the start of one"),
         creditId: id.optional(),
@@ -210,6 +210,7 @@ export function registerSalesTools(server: McpServer, ctx: McpContext) {
           args.creditId
             ? await ctx.convex.query(api.registrationCredits.ledger, {
                 id: args.creditId as Id<"registrationCredits">,
+                paginationOpts: paginationOpts(args),
               })
             : await ctx.convex.query(api.registrationCredits.list, {
                 search: args.email,

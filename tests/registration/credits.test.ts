@@ -182,7 +182,12 @@ async function fixture() {
     return row;
   };
   const kinds = async (id: Id<"registrationCredits">) =>
-    (await staff.query(api.registrationCredits.ledger, { id })).entries
+    (
+      await staff.query(api.registrationCredits.ledger, {
+        id,
+        paginationOpts: { cursor: null, numItems: 100 },
+      })
+    ).page
       .map((entry) => entry.kind)
       .reverse();
   const jobs = async (prefix: string) =>
@@ -193,7 +198,8 @@ async function fixture() {
     );
   const pay = async (
     target: { orderId: Id<"registrationOrders">; requestKey: string },
-    amount: number
+    amount: number,
+    tax = 0
   ) => {
     const session = `cs_${target.orderId}`;
     const { credit: held } = await orderRow(target.orderId);
@@ -207,13 +213,13 @@ async function fixture() {
       eventId: key(),
       orderId: target.orderId,
       session,
-      amount,
+      amount: amount + tax,
       currency: "usd",
       paid: true,
       live: false,
       type: "checkout.session.completed",
       paymentIntent: `pi_${target.orderId}`,
-      tax: 0,
+      tax,
     });
   };
   const seats = async (id: Id<"registrationOrders">) =>
@@ -400,14 +406,6 @@ describe("whose credit a checkout can use", () => {
     expect(order.credit).toBeUndefined();
     expect((await f.order(order.orderId)).credit).toBeUndefined();
     expect((await f.credit(id)).available).toBe(20_000);
-    expect(
-      await f.t.mutation(api.registrationCredits.hint, { email: HOLDER })
-    ).toBe(true);
-    expect(
-      await f.t.mutation(api.registrationCredits.hint, {
-        email: "nobody@example.test",
-      })
-    ).toBe(false);
   });
 
   it("ignores an account whose email was never verified", async () => {
@@ -646,6 +644,57 @@ describe("expiration", () => {
     });
   });
 
+  it("won't draw more from a credit that expired mid-checkout", async () => {
+    const f = await fixture();
+    const { id } = await f.issue(20_000, "2027-01-05");
+    const order = await f.reserve(f.holder);
+    const expires = (await f.credit(id)).expires ?? 0;
+    await f.t.run(
+      async (ctx) =>
+        await ctx.db.patch(order.orderId, { expires: expires + 600_000 })
+    );
+    vi.setSystemTime(expires + 1);
+    expect(await f.priced(order, 880)).toMatchObject({
+      credit: PRICE,
+      due: 880,
+    });
+  });
+
+  it("emails the balance as it stands, zero included, and never a dead credit", async () => {
+    const f = await fixture();
+    const send = async () => {
+      const queued = (await f.jobs("credit:")).at(-1);
+      if (!queued) {
+        throw new Error("Email missing");
+      }
+      return await f.t.mutation(internal.registrationMail.claim, {
+        id: queued._id,
+      });
+    };
+    const { id } = await f.issue(10_000, "2027-01-05");
+    const adjust = (available: number, notify: boolean) =>
+      f.staff.mutation(api.registrationCredits.adjust, {
+        id,
+        available,
+        reason: "Correction",
+        notify,
+      });
+    await adjust(4000, false);
+    expect(await send()).toMatchObject({
+      subject: "You have $40.00 in Taylored Instruction credit",
+      credit: { balance: 4000 },
+    });
+    vi.setSystemTime(Date.now() + 1000);
+    await adjust(0, true);
+    expect(await send()).toMatchObject({
+      subject: "Your Taylored Instruction credit is now $0.00",
+    });
+    vi.setSystemTime(Date.now() + 1000);
+    await adjust(3000, true);
+    vi.setSystemTime(((await f.credit(id)).expires ?? 0) + 1);
+    expect(await send()).toBeNull();
+  });
+
   it("reminds once, two weeks ahead", async () => {
     const f = await fixture();
     await f.issue(5000, "2027-03-01", { notify: false });
@@ -710,6 +759,61 @@ describe("refunding to credit", () => {
     const [canceled] = await f.jobs("cancel:");
     expect(canceled?.body).toContain("returned as account credit");
     expect(await f.jobs("credit:")).toHaveLength(1);
+  });
+
+  it("refunds only what's left of an attendee, with their share of the tax", async () => {
+    const f = await fixture();
+    const order = await f.reserve(f.t, { claim: false, attendees: 2 });
+    await f.pay(order, PRICE * 2, 2001);
+    const [one, two] = (await f.seats(order.orderId)).map((seat) => seat._id);
+    if (!(one && two)) {
+      throw new Error("Seats missing");
+    }
+    const refund = (seatIds: Id<"registrationSeats">[], amount?: number) =>
+      f.staff.mutation(api.registrationCredits.refundToCredit, {
+        orderId: order.orderId,
+        seatIds,
+        cents: amount,
+        expires: null,
+        reason: "Refund",
+        key: key(),
+      });
+    const left = (seatIds: Id<"registrationSeats">[]) =>
+      f.staff.query(api.registrationCredits.refundAmount, {
+        orderId: order.orderId,
+        seatIds,
+      });
+    expect(await left([one, two])).toBe(22_001);
+    await refund([], 4000);
+    expect(await left([one])).toBe(7001);
+    expect(await left([two])).toBe(11_000);
+    expect((await refund([one])).cents).toBe(7001);
+    expect(await left([one])).toBe(0);
+    expect(await left([two])).toBe(11_000);
+    expect((await refund([two])).cents).toBe(11_000);
+    expect(await f.order(order.orderId)).toMatchObject({ refunded: 22_001 });
+  });
+
+  it("cancels an attendee listed twice only once", async () => {
+    const f = await fixture();
+    const order = await paidOrder(f, 2);
+    const [seat] = await f.seats(order.orderId);
+    const id = seat?._id as Id<"registrationSeats">;
+    const result = await f.staff.mutation(
+      api.registrationCredits.refundToCredit,
+      {
+        orderId: order.orderId,
+        seatIds: [id, id],
+        expires: null,
+        reason: "Can't make it",
+        key: key(),
+      }
+    );
+    expect(result).toMatchObject({ canceled: 1, cents: PRICE });
+    const session = await f.t.run(
+      async (ctx) => await ctx.db.get(f.ids.session)
+    );
+    expect(session?.reserved).toBe(1);
   });
 
   it("can't return the same payment twice, by card or credit", async () => {

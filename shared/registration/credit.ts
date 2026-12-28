@@ -1,4 +1,5 @@
 import { type Infer, v } from "convex/values";
+import { formatMoney } from "./domain";
 import { businessDate } from "./student-certificates";
 
 const TIME_ZONE = "America/Los_Angeles";
@@ -90,6 +91,16 @@ export const creditMailValidator = v.object({
 });
 export type CreditMail = Infer<typeof creditMailValidator>;
 
+export function creditSubject({ event, balance }: CreditMail) {
+  const value = formatMoney(balance);
+  return {
+    issued: `You have ${value} in Taylored Instruction credit`,
+    updated: `Your Taylored Instruction credit is now ${value}`,
+    reminder: `Your ${value} in Taylored Instruction credit expires soon`,
+    voided: "Your Taylored Instruction credit was canceled",
+  }[event];
+}
+
 /** The canonical `TI-XXXX-XXXX` form of a typed code, or null when it isn't one. */
 export function normalizeCreditCode(value: string) {
   const compact = value.toUpperCase().replace(NOT_CODE_CHARACTERS, "");
@@ -155,10 +166,6 @@ export function defaultExpiryDate(now = Date.now()) {
   return pacificDate(now + DEFAULT_EXPIRY_DAYS * DAY_MS);
 }
 
-type RefundedOrder = PaidOrder & {
-  seats: { total: number; attendee: { email: string } }[];
-};
-
 type PaidOrder = {
   total: number;
   tax?: number;
@@ -208,13 +215,10 @@ export function netMoney(order: PaidOrder) {
   );
 }
 
-/** What's left of these attendees' share of the payment, with its sales tax. */
-export function seatRefund(order: RefundedOrder, emails: string[]) {
-  const share = order.seats
-    .filter((seat) => emails.includes(seat.attendee.email))
-    .reduce((sum, seat) => sum + seat.total, 0);
-  const tax = order.total
-    ? Math.round(((order.tax ?? 0) * share) / order.total)
-    : 0;
-  return Math.min(share + tax, creditRefundable(order));
+/** Whether Stripe Tax keeps counting a sale after it's refunded as credit. */
+export function taxStaysFiled(order: {
+  tax?: number;
+  credit?: { taxCalculation?: string };
+}) {
+  return Boolean(order.tax) && !order.credit?.taxCalculation;
 }

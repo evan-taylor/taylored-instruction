@@ -946,7 +946,6 @@ function useRegistrationForm(
     setPurchaser,
     notePurchaser: () => {
       noteStarted(purchaser, firstName);
-      credit.suggest(purchaser);
     },
     name,
     firstName,

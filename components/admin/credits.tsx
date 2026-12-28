@@ -3,7 +3,7 @@ import {
   IconCircleBanSign,
   IconPencil,
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { type FormEvent, useId, useRef, useState } from "react";
@@ -34,7 +34,6 @@ import {
 } from "@/components/ui/page-header";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 import {
   type CreditEntryKind,
   defaultExpiryDate,
@@ -48,7 +47,7 @@ type Credit = FunctionReturnType<
 >["page"][number];
 type Entry = FunctionReturnType<
   typeof api.registrationCredits.ledger
->["entries"][number];
+>["page"][number];
 
 const SOURCES: Record<Credit["source"], string> = {
   refund: "Refund",
@@ -357,30 +356,46 @@ function LedgerTable({ entries }: { entries: Entry[] }) {
 }
 
 function LedgerDialog({
-  id,
+  credit,
   onClose,
 }: {
-  id: Id<"registrationCredits">;
+  credit: Credit;
   onClose: () => void;
 }) {
-  const result = useQuery(api.registrationCredits.ledger, { id });
+  const {
+    results,
+    status: loading,
+    loadMore,
+  } = usePaginatedQuery(
+    api.registrationCredits.ledger,
+    { id: credit._id },
+    { initialNumItems: 50 }
+  );
   return (
     <Modal
-      description={
-        result
-          ? `${result.credit.email} · issued ${formatMoney(result.credit.amount)} · ${result.credit.reason}`
-          : undefined
-      }
+      description={`${credit.email} · issued ${formatMoney(credit.amount)} · ${credit.reason}`}
       onClose={onClose}
       open
       size="lg"
-      title={result ? `History of ${result.credit.code}` : "Credit history"}
+      title={`History of ${credit.code}`}
     >
-      {result ? (
-        <LedgerTable entries={result.entries} />
-      ) : (
+      {loading === "LoadingFirstPage" ? (
         <Skeleton className="h-40" />
+      ) : (
+        <LedgerTable entries={results} />
       )}
+      {loading === "CanLoadMore" || loading === "LoadingMore" ? (
+        <Button
+          className="mt-4"
+          disabled={loading === "LoadingMore"}
+          onClick={() => loadMore(50)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Show older entries
+        </Button>
+      ) : null}
     </Modal>
   );
 }
@@ -601,7 +616,7 @@ export function CreditAdmin() {
         <IssueDialog onClose={() => setIssuing(false)} onDone={setMessage} />
       ) : null}
       {dialog?.kind === "history" ? (
-        <LedgerDialog id={dialog.credit._id} onClose={close} />
+        <LedgerDialog credit={dialog.credit} onClose={close} />
       ) : null}
       {dialog?.kind === "adjust" ? (
         <AdjustDialog

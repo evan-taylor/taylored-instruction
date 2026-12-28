@@ -1,7 +1,7 @@
 "use client";
 import { IconCircleCheck } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
   Card,
@@ -37,14 +37,11 @@ type Redeemed = {
 export function useCheckoutCredit() {
   const mine = useQuery(api.registrationCredits.mine, {});
   const redeem = useMutation(api.registrationCredits.redeem);
-  const hint = useMutation(api.registrationCredits.hint);
   const [account, setAccount] = useState(true);
   const [code, setCode] = useState("");
   const [redeemed, setRedeemed] = useState<Redeemed | null>(null);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
-  const [suggested, setSuggested] = useState(false);
-  const hinted = useRef("");
   const balance = mine?.total ?? 0;
   const own = redeemed
     ? mine?.credits.some((credit) => credit.code === redeemed.code)
@@ -89,20 +86,6 @@ export function useCheckoutCredit() {
     checking,
     apply,
     available,
-    suggested: suggested && !mine,
-    /** Asks once per address whether a guest should be told to sign in. */
-    async suggest(email: string) {
-      const address = email.trim().toLowerCase();
-      if (mine || !address.includes("@") || hinted.current === address) {
-        return;
-      }
-      hinted.current = address;
-      try {
-        setSuggested((await hint({ email: address })) === true);
-      } catch {
-        // Only a suggestion; checkout works the same without it.
-      }
-    },
     /** The claim to send, applying a code left in the field; null when that code is bad. */
     async claim() {
       const applied = code.trim() ? await apply() : redeemed;
@@ -149,9 +132,9 @@ export function CreditCard({
             onChange={credit.setAccount}
           />
         ) : null}
-        {credit.suggested ? (
-          <Notice>
-            You may have account credit.{" "}
+        {mine === null ? (
+          <p className="text-slate-600 text-sm">
+            If you have account credit,{" "}
             <a
               className="font-medium text-primary underline underline-offset-2"
               href={loginHref(
@@ -160,10 +143,10 @@ export function CreditCard({
                   : `${window.location.pathname}${window.location.search}`
               )}
             >
-              Sign in to use it
-            </a>
-            , or enter the credit code from your email.
-          </Notice>
+              sign in to use it
+            </a>{" "}
+            or enter the credit code from your email.
+          </p>
         ) : null}
         {redeemed ? (
           <p

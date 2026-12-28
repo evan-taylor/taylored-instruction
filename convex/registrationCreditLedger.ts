@@ -32,12 +32,16 @@ export async function recordEntry(
   });
 }
 
-export function spendable(credit: Credit, now = Date.now()) {
+/** Neither voided nor past its last day, even before the hourly sweep marks it. */
+export function live(credit: Credit) {
   return (
     credit.state === "active" &&
-    credit.available > 0 &&
-    (credit.expires === undefined || credit.expires > now)
+    (credit.expires === undefined || credit.expires > Date.now())
   );
+}
+
+export function spendable(credit: Credit) {
+  return live(credit) && credit.available > 0;
 }
 
 /** Soonest to expire first; credit that never expires goes last. */
@@ -144,7 +148,7 @@ export async function setHold(
         return {
           credit,
           held,
-          most: held + (credit.state === "active" ? credit.available : 0),
+          most: held + (live(credit) ? credit.available : 0),
         };
       })
     )

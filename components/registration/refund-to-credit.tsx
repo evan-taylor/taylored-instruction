@@ -1,14 +1,15 @@
 "use client";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, MoneyInput, Toggle } from "@/components/ui/field";
+import { Notice } from "@/components/ui/page-header";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import {
   creditRefundable,
   defaultExpiryDate,
-  seatRefund,
+  taxStaysFiled,
 } from "@/shared/registration/credit";
 import { formatMoney } from "@/shared/registration/domain";
 import { ExpirationField } from "./credit-fields";
@@ -46,6 +47,8 @@ export function RefundToCreditButton({
   const seats = useQuery(api.registrationOperations.orderSeats, {
     orderId: order._id,
   });
+  const convex = useConvex();
+  const latest = useRef(0);
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<Id<"registrationSeats">[]>([]);
   const [amount, setAmount] = useState(0);
@@ -54,12 +57,26 @@ export function RefundToCreditButton({
   const key = useRef("");
   const most = creditRefundable(order);
   const active = seats?.filter(enrolled) ?? [];
-  const choose = (ids: Id<"registrationSeats">[]) => {
+  const choose = async (ids: Id<"registrationSeats">[]) => {
     setChosen(ids);
-    const emails = active
-      .filter((seat) => ids.includes(seat._id))
-      .map((seat) => seat.email);
-    setAmount(emails.length ? seatRefund(order, emails) : most);
+    latest.current += 1;
+    const request = latest.current;
+    if (!ids.length) {
+      setAmount(most);
+      return;
+    }
+    setAmount(0);
+    try {
+      const left = await convex.query(api.registrationCredits.refundAmount, {
+        orderId: order._id,
+        seatIds: ids,
+      });
+      if (latest.current === request) {
+        setAmount(left);
+      }
+    } catch {
+      // Staff can still type the amount; the server checks it either way.
+    }
   };
   const start = () => {
     key.current = crypto.randomUUID();
@@ -131,11 +148,21 @@ export function RefundToCreditButton({
           {(props) => (
             <MoneyInput
               {...props}
-              onChange={(cents) => setAmount(Math.min(cents, most))}
+              onChange={(cents) => {
+                latest.current += 1;
+                setAmount(Math.min(cents, most));
+              }}
               value={amount}
             />
           )}
         </Field>
+        {taxStaysFiled(order) ? (
+          <Notice>
+            Stripe Tax will keep counting this sale’s{" "}
+            {formatMoney(order.tax ?? 0)} sales tax, and their next order is
+            taxed too. Let your bookkeeper know.
+          </Notice>
+        ) : null}
         <ExpirationField onChange={setExpires} value={expires} />
         <Toggle
           checked={notify}
