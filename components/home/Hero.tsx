@@ -16,8 +16,12 @@ export const Hero = () => (
     <div className="absolute inset-0 bg-slate-900/60" />
     <div className="relative z-10 mx-auto max-w-3xl">
       <h1 className="mb-4 font-bold text-4xl text-white md:text-5xl lg:text-6xl">
-        Safety tailored to your needs.
+        Taylored Instruction
       </h1>
+      <p className="text-balance text-lg text-white/90 md:text-xl">
+        CPR, BLS, First Aid and Lifeguard training in Vancouver, WA. Safety
+        tailored to your needs.
+      </p>
 
       <Button className="mt-4" href="/classes" size="lg">
         Register for classes

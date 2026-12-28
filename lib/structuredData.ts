@@ -47,7 +47,10 @@ type WebSiteSchema = {
   "@type": string;
   "@id": string;
   name: string;
+  alternateName: string[];
   url: string;
+  inLanguage: string;
+  publisher: { "@id": string };
 };
 
 type WebPageSchema = {
@@ -189,6 +192,7 @@ export const getOrganizationSchema = (): SchemaNode => ({
   "@type": "EducationalOrganization",
   "@id": ORGANIZATION_ID,
   name: BUSINESS.name,
+  alternateName: [...BUSINESS.alternateNames],
   legalName: BUSINESS.legalName,
   url: BASE_URL,
   logo: logoImage(),
@@ -226,6 +230,7 @@ export const getLocalBusinessSchema = (): SchemaNode => ({
   "@type": "LocalBusiness",
   "@id": LOCAL_BUSINESS_ID,
   name: BUSINESS.name,
+  alternateName: [...BUSINESS.alternateNames],
   url: BASE_URL,
   image: BUSINESS.imageUrl,
   logo: logoImage(),
@@ -260,8 +265,11 @@ export const getWebSiteSchema = (): WebSiteSchema => ({
   "@context": "https://schema.org",
   "@type": "WebSite",
   "@id": WEBSITE_ID,
-  name: "Taylored Instruction",
+  name: BUSINESS.name,
+  alternateName: [...BUSINESS.alternateNames],
   url: BASE_URL,
+  inLanguage: "en-US",
+  publisher: { "@id": ORGANIZATION_ID },
 });
 
 export const getWebPageSchema = (params: {

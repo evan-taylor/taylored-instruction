@@ -14,7 +14,7 @@ import {
   getWebPageSchema,
 } from "@/lib/structuredData";
 
-const pageTitle = "CPR & BLS Training in Vancouver WA | Taylored Instruction";
+const pageTitle = "Taylored Instruction: CPR & BLS Training in Vancouver WA";
 const pageDescription =
   "Get certified in CPR, BLS, First Aid, and Lifeguarding with American Red Cross and AHA courses in Vancouver WA, Clark County, and San Luis Obispo County.";
 

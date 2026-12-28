@@ -9,6 +9,7 @@ import {
   getAboutPersonSchema,
   getLocalBusinessSchema,
   getOrganizationSchema,
+  getWebSiteSchema,
 } from "@/lib/structuredData";
 
 const PHONE_DIGITS = "3606858199";
@@ -127,6 +128,31 @@ describe("Organization schema", () => {
     expect(credentialNames(schema)).toEqual(
       BUSINESS.accreditations.map((accreditation) => accreditation.name)
     );
+  });
+});
+
+describe("brand entity", () => {
+  const nodes = [
+    getOrganizationSchema(),
+    getLocalBusinessSchema(),
+    getWebSiteSchema(),
+  ];
+
+  it("names the brand exactly, with the same alternate names and url everywhere", () => {
+    for (const node of nodes) {
+      expect(node.name).toBe("Taylored Instruction");
+      expect(node.alternateName).toEqual([
+        "Taylored Instruction LLC",
+        "tayloredinstruction.com",
+      ]);
+      expect(node.url).toBe("https://tayloredinstruction.com");
+    }
+  });
+
+  it("ties the WebSite to the Organization as its publisher", () => {
+    expect(getWebSiteSchema().publisher).toEqual({
+      "@id": getOrganizationSchema()["@id"],
+    });
   });
 });
 
