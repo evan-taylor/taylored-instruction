@@ -11,6 +11,7 @@ import { analyticsContext } from "../shared/registration/analytics-validator";
 import { certificateEmail } from "../shared/registration/certificate-email";
 import { classRequestEmail } from "../shared/registration/class-request-email";
 import {
+  creditEmail,
   onlineAccessEmail,
   recoveryEmail,
   registrationEmail,
@@ -62,6 +63,12 @@ export const checkout = action({
     // in the Stripe Dashboard's public details, so it is opt-in per deployment.
     const termsConsent =
       process.env.REGISTRATION_STRIPE_TERMS_CONSENT === "required";
+    if (order.credit && !order.credit.due) {
+      throw new ConvexError(
+        "Enter your billing address first so we can apply your credit."
+      );
+    }
+    const due = order.credit?.due;
     if (order.checkoutSecret) {
       return {
         secret: order.checkoutSecret,
@@ -86,8 +93,10 @@ export const checkout = action({
         ui_mode: "elements",
         // Stripe Tax computes sales tax from the billing address collected on
         // our page and each line's tax code; local totals stay pre-tax.
-        automatic_tax: { enabled: true },
-        billing_address_collection: "required",
+        // Credit is a payment, so with credit the tax is already worked out on
+        // the full price and the card pays one line for what's left.
+        automatic_tax: { enabled: due === undefined },
+        billing_address_collection: due === undefined ? "required" : "auto",
         allowed_payment_method_types: ["card"],
         ...(termsConsent
           ? { consent_collection: { terms_of_service: "required" as const } }
@@ -95,32 +104,57 @@ export const checkout = action({
         customer,
         // Saves the billing address and name entered at checkout onto the
         // Customer, so later invoices and Stripe Tax use them.
-        customer_update: { address: "auto", name: "auto" },
+        ...(due === undefined
+          ? {
+              customer_update: {
+                address: "auto" as const,
+                name: "auto" as const,
+              },
+            }
+          : {}),
         client_reference_id: order._id,
         metadata: { registrationOrder: order._id },
         // Stripe requires at least 30 minutes from session creation; the local
         // hold is shorter and the expiry worker closes the session when it ends.
         // This stable timestamp keeps parameters identical across idempotent retries.
         expires_at: Math.ceil(order.expires / 1000) + 1800,
-        line_items: order.seats.flatMap((seat) =>
-          seat.lines
-            .filter((l) => l.cents > l.discount)
-            .map((line) => ({
-              price_data: {
-                currency: "usd",
-                product_data: {
-                  name: `${seat.attendee.name}: ${line.title}`,
-                  ...(line.taxCode ? { tax_code: line.taxCode } : {}),
+        line_items:
+          due === undefined
+            ? order.seats.flatMap((seat) =>
+                seat.lines
+                  .filter((l) => l.cents > l.discount)
+                  .map((line) => ({
+                    price_data: {
+                      currency: "usd",
+                      product_data: {
+                        name: `${seat.attendee.name}: ${line.title}`,
+                        ...(line.taxCode ? { tax_code: line.taxCode } : {}),
+                      },
+                      unit_amount: line.cents - line.discount,
+                      tax_behavior: "exclusive",
+                    },
+                    quantity: 1,
+                  }))
+              )
+            : [
+                {
+                  price_data: {
+                    currency: "usd",
+                    product_data: {
+                      name: `${order.title} (balance after account credit)`,
+                    },
+                    unit_amount: due,
+                  },
+                  quantity: 1,
                 },
-                unit_amount: line.cents - line.discount,
-                tax_behavior: "exclusive",
-              },
-              quantity: 1,
-            }))
-        ),
+              ],
         return_url: `${baseUrl()}/registration/success?session_id={CHECKOUT_SESSION_ID}`,
       },
-      { idempotencyKey: `registration:${order._id}` }
+      {
+        idempotencyKey: order.credit
+          ? `registration:${order._id}:${order.credit.taxCalculation}`
+          : `registration:${order._id}`,
+      }
     );
     assertRegistrationPaymentMode(session.livemode);
     if (!session.client_secret) {
@@ -135,6 +169,7 @@ export const checkout = action({
         session: session.id,
         secret: session.client_secret,
         termsConsent,
+        due,
       }
     );
     if (!attached) {
@@ -243,6 +278,16 @@ function renderJob(job: ClaimedJob, send: string) {
     return {
       rendered: attributeEmail(
         onlineAccessEmail(job.onlineAccess, job.subject),
+        attribution,
+        baseUrl()
+      ),
+      headers: undefined,
+    };
+  }
+  if (job.credit) {
+    return {
+      rendered: attributeEmail(
+        creditEmail(job.credit, job.subject, baseUrl()),
         attribution,
         baseUrl()
       ),

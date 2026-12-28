@@ -19,6 +19,7 @@ import {
 import {
   answer,
   attendee,
+  creditExpires,
   email,
   id,
   pagination,
@@ -358,11 +359,63 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
   );
 
   server.registerTool(
+    "refund_to_credit",
+    {
+      title: "Refund as account credit",
+      description:
+        "Returns what was paid as account credit instead of money: cancels the given attendees, issues the purchaser a new credit with its own code, and emails them. Nothing goes back to a card. Counts as a refund on the order. Pass the same operationKey when retrying.",
+      inputSchema: {
+        orderId: id,
+        seatIds: z
+          .array(id)
+          .describe(
+            "Attendees to cancel and refund; [] refunds without canceling anyone and needs cents"
+          ),
+        cents: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            "Defaults to what those attendees paid, sales tax included"
+          ),
+        expires: creditExpires,
+        reason: z.string().min(1),
+        notify: z
+          .boolean()
+          .default(true)
+          .describe("False sends no credit or cancellation emails"),
+        operationKey,
+      },
+      annotations: DESTRUCTIVE_EXTERNAL,
+    },
+    (args) =>
+      run(async () => {
+        const result = await ctx.convex.mutation(
+          api.registrationCredits.refundToCredit,
+          {
+            orderId: args.orderId as Id<"registrationOrders">,
+            seatIds: args.seatIds as Id<"registrationSeats">[],
+            cents: args.cents,
+            expires: args.expires,
+            reason: args.reason,
+            notify: args.notify,
+            key: args.operationKey ?? requestKey(),
+          }
+        );
+        return ok(
+          result,
+          `${formatMoney(result.cents)} refunded as account credit`
+        );
+      })
+  );
+
+  server.registerTool(
     "cancel_seat",
     {
       title: "Cancel registration",
       description:
-        "Cancels one attendee's seat (or the whole order), releases capacity, cancels scheduled emails, and optionally notifies the attendee. Does not refund; use refund_order.",
+        "Cancels one attendee's seat (or the whole order), releases capacity, cancels scheduled emails, and optionally notifies the attendee. Does not refund; use refund_order, or refund_to_credit to cancel and give account credit in one step.",
       inputSchema: {
         seatId: id,
         reason: z.string().min(1),

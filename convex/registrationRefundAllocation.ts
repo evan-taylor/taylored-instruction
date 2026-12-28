@@ -6,7 +6,9 @@ import type { MutationCtx } from "./_generated/server";
 export async function allocateRefund(
   ctx: MutationCtx,
   order: Doc<"registrationOrders">,
-  amount: number
+  amount: number,
+  /** Attendees whose lines are refunded first. */
+  first: string[] = []
 ) {
   const prior = await ctx.db
     .query("registrationRefunds")
@@ -29,7 +31,11 @@ export async function allocateRefund(
   }
   let remaining = amount;
   const allocations: { email: string; lineId: string; cents: number }[] = [];
-  for (const seat of order.seats) {
+  const seats = [
+    ...order.seats.filter((seat) => first.includes(seat.attendee.email)),
+    ...order.seats.filter((seat) => !first.includes(seat.attendee.email)),
+  ];
+  for (const seat of seats) {
     for (const line of seat.lines) {
       const available =
         line.cents -

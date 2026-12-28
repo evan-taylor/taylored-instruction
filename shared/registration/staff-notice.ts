@@ -34,6 +34,8 @@ export const staffNoticeMailValidator = v.object({
   coupon: v.optional(v.string()),
   tax: v.number(),
   total: v.number(),
+  /** The part of the total paid with account credit. */
+  credit: v.optional(v.number()),
   coveredBy: v.optional(v.string()),
   reference: v.string(),
 });
@@ -101,6 +103,11 @@ function paymentLines(mail: StaffNoticeMail) {
     );
   return [
     `Total paid: ${formatMoney(mail.total)}${taxNote}${covered}`,
+    ...(mail.credit
+      ? [
+          `Paid with account credit: ${formatMoney(mail.credit)} (card: ${formatMoney(mail.total - mail.credit)})`,
+        ]
+      : []),
     discount,
     ...(materials.length
       ? ["Materials and add-ons:", ...materials]

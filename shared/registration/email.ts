@@ -10,7 +10,8 @@ import TransactionalEmail, {
 } from "../../emails/TransactionalEmail";
 import { GOOGLE_REVIEW_URL } from "../../lib/business";
 import { attributedUrl, type EmailAttribution } from "../email-attribution";
-import { renderSubject } from "./domain";
+import type { CreditMail } from "./credit";
+import { formatMoney, renderSubject } from "./domain";
 import { EmailBody, emailBodyText } from "./email-body";
 
 type EmailDetail = { label: string; value: string };
@@ -338,6 +339,64 @@ export function onlineAccessEmail(mail: OnlineAccessMail, subject: string) {
           ? [{ label: "Skills session", value: mail.schedule }]
           : []),
       ],
+    }),
+  };
+}
+
+function creditWords(mail: CreditMail) {
+  const amount = formatMoney(mail.balance);
+  const until = mail.expires ? ` It expires on ${mail.expires}.` : "";
+  const from = mail.refundOf
+    ? `We refunded your payment for ${mail.refundOf} as account credit.`
+    : "We added account credit for you.";
+  return {
+    issued: {
+      title: `You have ${amount} in credit`,
+      lead: `${from} You can spend it on any class or self-paced course.`,
+    },
+    updated: {
+      title: `Your credit is now ${amount}`,
+      lead: `We updated your account credit. You have ${amount} to spend on any class or self-paced course.`,
+    },
+    reminder: {
+      title: `Your ${amount} in credit expires soon`,
+      lead: `You still have ${amount} to spend on any class or self-paced course.${until}`,
+    },
+  };
+}
+
+/** Tells someone about account credit they hold and how to spend it. */
+export function creditEmail(mail: CreditMail, subject: string, origin: string) {
+  if (mail.event === "voided") {
+    return {
+      subject,
+      ...brandedEmail({
+        title: "Your credit was canceled",
+        preview: `Credit code ${mail.code} can no longer be used.`,
+        paragraphs: [
+          `Credit code ${mail.code} was canceled and can no longer be used at checkout.`,
+          "If you weren’t expecting this, reply to this email and we’ll look into it.",
+        ],
+      }),
+    };
+  }
+  const words = creditWords(mail)[mail.event];
+  return {
+    subject,
+    ...brandedEmail({
+      title: words.title,
+      preview: `Use it on any class.${mail.expires ? ` Expires ${mail.expires}.` : ""}`,
+      paragraphs: [
+        words.lead,
+        "To use it, sign in with this email address when you register and it comes off your total. Or enter this code at checkout without signing in:",
+      ],
+      code: mail.code,
+      action: { label: "Find a class", url: new URL("/classes", origin).href },
+      details: [
+        { label: "Credit", value: formatMoney(mail.balance) },
+        { label: "Expires", value: mail.expires ?? "Never" },
+      ],
+      note: "If a class costs less than your credit, the rest stays on your account. Anyone with this code can spend the credit, so keep it private.",
     }),
   };
 }

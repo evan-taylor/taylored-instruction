@@ -8,13 +8,17 @@ import {
   EXTERNAL,
   errorMessage,
   fill,
+  formatMoney,
   type McpContext,
   ok,
+  operationKey,
   READ,
+  requestKey,
   run,
   UPSERT,
 } from "../context";
 import {
+  creditExpires,
   email,
   groupStatus,
   id,
@@ -28,6 +32,10 @@ import {
 } from "../shapes";
 
 const INVOICE_TERMS_DAYS = 30;
+const creditNotify = z
+  .boolean()
+  .default(true)
+  .describe("False makes the change without emailing anyone");
 
 export function registerSalesTools(server: McpServer, ctx: McpContext) {
   server.registerTool(
@@ -180,6 +188,129 @@ export function registerSalesTools(server: McpServer, ctx: McpContext) {
           enrollment: offering.state,
           coupon: check,
         });
+      })
+  );
+
+  server.registerTool(
+    "credit_list",
+    {
+      title: "List account credit",
+      description:
+        "Account credit (store credit people spend at checkout like a gift card), newest first, or for one email. Amounts are cents: available is spendable now, held is reserved by unfinished checkouts. Pass creditId instead for one credit with its full history.",
+      inputSchema: {
+        email: z.string().optional().describe("Email, or the start of one"),
+        creditId: id.optional(),
+        ...pagination,
+      },
+      annotations: READ,
+    },
+    (args) =>
+      run(async () =>
+        ok(
+          args.creditId
+            ? await ctx.convex.query(api.registrationCredits.ledger, {
+                id: args.creditId as Id<"registrationCredits">,
+              })
+            : await ctx.convex.query(api.registrationCredits.list, {
+                search: args.email,
+                paginationOpts: paginationOpts(args),
+              })
+        )
+      )
+  );
+
+  server.registerTool(
+    "credit_issue",
+    {
+      title: "Issue account credit",
+      description:
+        "Gives someone account credit for any class or self-paced course and emails them the code. To return money from an order, use refund_to_credit instead so the order can't be refunded twice.",
+      inputSchema: {
+        email,
+        cents: z.number().int().min(1),
+        expires: creditExpires,
+        reason: z.string().min(1).describe("Internal note; not shown to them"),
+        source: z.enum(["goodwill", "refund", "other"]).default("goodwill"),
+        notify: creditNotify,
+        operationKey,
+      },
+      annotations: EXTERNAL,
+    },
+    (args) =>
+      run(async () => {
+        const issued = await ctx.convex.mutation(
+          api.registrationCredits.issue,
+          {
+            requestKey: args.operationKey ?? requestKey(),
+            email: args.email,
+            cents: args.cents,
+            expires: args.expires,
+            source: args.source,
+            reason: args.reason,
+            notify: args.notify,
+          }
+        );
+        return ok(
+          issued,
+          `${formatMoney(args.cents)} credit issued to ${args.email}`
+        );
+      })
+  );
+
+  server.registerTool(
+    "credit_adjust",
+    {
+      title: "Adjust account credit",
+      description:
+        "Sets a credit's spendable balance, its expiration, or both. A new expiration on an expired credit brings its balance back.",
+      inputSchema: {
+        creditId: id,
+        availableCents: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("New spendable balance, not the change"),
+        expires: creditExpires.optional(),
+        reason: z.string().min(1),
+        notify: creditNotify,
+      },
+      annotations: DESTRUCTIVE_EXTERNAL,
+    },
+    (args) =>
+      run(async () => {
+        await ctx.convex.mutation(api.registrationCredits.adjust, {
+          id: args.creditId as Id<"registrationCredits">,
+          available: args.availableCents,
+          expires: args.expires,
+          reason: args.reason,
+          notify: args.notify,
+        });
+        return ok({ adjusted: args.creditId });
+      })
+  );
+
+  server.registerTool(
+    "credit_void",
+    {
+      title: "Void account credit",
+      description:
+        "Permanently takes away a credit's remaining balance. A checkout already holding some of it can still finish.",
+      inputSchema: {
+        creditId: id,
+        reason: z.string().min(1),
+        notify: creditNotify,
+      },
+      annotations: DESTRUCTIVE_EXTERNAL,
+    },
+    (args) =>
+      run(async () => {
+        await ctx.convex.mutation(api.registrationCredits.voidCredit, {
+          id: args.creditId as Id<"registrationCredits">,
+          reason: args.reason,
+          notify: args.notify,
+        });
+        return ok({ voided: args.creditId });
       })
   );
 

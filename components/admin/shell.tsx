@@ -10,6 +10,7 @@ import {
   IconCrossMedium,
   IconEmail1,
   IconFilePdf,
+  IconGift1,
   IconGraduateCap,
   IconKey2,
   IconLayoutDashboard,
@@ -104,6 +105,7 @@ const NAV: { group?: string; items: NavItem[] }[] = [
         icon: IconKey2,
       },
       { label: "Coupons", href: "/admin/coupons", icon: IconTicket },
+      { label: "Account credit", href: "/admin/credits", icon: IconGift1 },
       { label: "Course templates", href: "/admin/courses", icon: IconBook },
       {
         label: "Registration emails",

@@ -75,6 +75,7 @@ const PROPERTY_NAMES = new Set([
   "waived_count",
   "total_cents",
   "tax_cents",
+  "credit_cents",
   "currency",
   "payment_source",
   "status",

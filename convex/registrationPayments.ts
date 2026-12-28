@@ -5,6 +5,7 @@ import {
   boundedAnalytics,
   withWaitlistOffer,
 } from "../shared/registration/analytics-validator";
+import { cardRefundable } from "../shared/registration/credit";
 import {
   BATCH,
   CHECKOUT_HOLD_MINUTES,
@@ -15,9 +16,14 @@ import {
 import { assertRegistrationPaymentMode } from "../shared/registration/environment";
 import { paymentReceipt } from "../shared/registration/validators";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery, mutation } from "./_generated/server";
+import {
+  creditClaim,
+  holdCredit,
+  scheduleTaxReversal,
+} from "./registrationCreditLedger";
 import {
   audit,
   enqueue,
@@ -35,42 +41,48 @@ import {
 import { allocateRefund } from "./registrationRefundAllocation";
 import schema from "./schema";
 
+/** The order behind a live checkout, or an error saying why it can't be paid. */
+export async function payableOrder(
+  ctx: QueryCtx,
+  args: { orderId: Id<"registrationOrders">; requestKey: string }
+) {
+  const order = await ctx.db.get(args.orderId);
+  if (!order || order.requestKey !== args.requestKey) {
+    throw new ConvexError("Order not found");
+  }
+  if (order.status !== "hold" || order.expires <= Date.now()) {
+    throw new ConvexError("Checkout has expired or is already complete");
+  }
+  const { course, session, config } = await offering(
+    ctx,
+    order.courseId,
+    order.sessionId
+  );
+  const coupon = order.couponId ? await ctx.db.get(order.couponId) : null;
+  if (
+    !course.enrollmentOpen ||
+    course.publication !== "published" ||
+    coupon?.disabled ||
+    (session &&
+      (session.state !== "open" ||
+        Date.now() >= session.firstStart - config.cutoffMinutes * 60_000))
+  ) {
+    throw new ConvexError(
+      "This checkout is no longer eligible; contact us for help"
+    );
+  }
+  if (!(await hasClickThrough(ctx, order._id))) {
+    throw new ConvexError(
+      "Agree to the Cancellation Policy before paying. Nothing was charged."
+    );
+  }
+  return order;
+}
+
 export const checkoutOrder = internalQuery({
   args: { orderId: v.id("registrationOrders"), requestKey: v.string() },
   returns: doc(schema, "registrationOrders"),
-  handler: async (ctx, args) => {
-    const order = await ctx.db.get(args.orderId);
-    if (!order || order.requestKey !== args.requestKey) {
-      throw new ConvexError("Order not found");
-    }
-    if (order.status !== "hold" || order.expires <= Date.now()) {
-      throw new ConvexError("Checkout has expired or is already complete");
-    }
-    const { course, session, config } = await offering(
-      ctx,
-      order.courseId,
-      order.sessionId
-    );
-    const coupon = order.couponId ? await ctx.db.get(order.couponId) : null;
-    if (
-      !course.enrollmentOpen ||
-      course.publication !== "published" ||
-      coupon?.disabled ||
-      (session &&
-        (session.state !== "open" ||
-          Date.now() >= session.firstStart - config.cutoffMinutes * 60_000))
-    ) {
-      throw new ConvexError(
-        "This checkout is no longer eligible; contact us for help"
-      );
-    }
-    if (!(await hasClickThrough(ctx, order._id))) {
-      throw new ConvexError(
-        "Agree to the Cancellation Policy before paying. Nothing was charged."
-      );
-    }
-    return order;
-  },
+  handler: async (ctx, args) => await payableOrder(ctx, args),
 });
 export const attachCheckout = internalMutation({
   args: {
@@ -79,13 +91,16 @@ export const attachCheckout = internalMutation({
     /** Client secret for the on-page Payment Element. */
     secret: v.string(),
     termsConsent: v.optional(v.boolean()),
+    /** The card amount the session was opened for, when credit pays the rest. */
+    due: v.optional(v.number()),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const order = await ctx.db.get(args.orderId);
     if (
       !order ||
-      (order.stripeSession && order.stripeSession !== args.session)
+      (order.stripeSession && order.stripeSession !== args.session) ||
+      order.credit?.due !== args.due
     ) {
       throw new ConvexError("Checkout mismatch");
     }
@@ -117,6 +132,17 @@ export const checkoutFailed = internalMutation({
     return null;
   },
 });
+/**
+ * What Stripe should have charged for an order, and the order's sales tax.
+ * With account credit the tax was worked out before the card was charged, so
+ * Stripe only reports the amount left to pay.
+ */
+function expectedPayment(order: Doc<"registrationOrders">, stripeTax = 0) {
+  return order.credit
+    ? { amount: order.credit.due, tax: order.tax ?? 0 }
+    : { amount: order.total + stripeTax, tax: stripeTax };
+}
+
 export const paymentEvent = internalMutation({
   args: {
     eventId: v.string(),
@@ -143,17 +169,18 @@ export const paymentEvent = internalMutation({
     if (event) {
       return null;
     }
-    const tax = args.tax ?? 0;
     const stored = await ctx.db.get(args.orderId);
+    const expected = stored ? expectedPayment(stored, args.tax) : null;
     if (
-      !stored ||
+      !(stored && expected) ||
       (stored.stripeSession && stored.stripeSession !== args.session) ||
       stored.currency !== args.currency ||
-      tax < 0 ||
-      stored.total + tax !== args.amount
+      expected.tax < 0 ||
+      expected.amount !== args.amount
     ) {
       throw new ConvexError("Payment does not match the authoritative quote");
     }
+    const { tax } = expected;
     if (args.paid && tax !== (stored.tax ?? 0)) {
       await ctx.db.patch(stored._id, { tax });
     }
@@ -243,8 +270,7 @@ export const requestRefund = mutation({
     if (
       !order?.paymentIntent ||
       (order.status !== "settled" && order.status !== "exception") ||
-      args.cents >
-        order.total + (order.tax ?? 0) - order.refunded - order.refundReserved
+      args.cents > cardRefundable(order)
     ) {
       throw new ConvexError("Refund exceeds remaining Stripe payment");
     }
@@ -306,6 +332,7 @@ export const finishRefund = internalMutation({
       refunded: order.refunded + refund.cents,
       refundReserved: order.refundReserved - refund.cents,
     });
+    await scheduleTaxReversal(ctx, order, refund._id);
     await audit(
       ctx,
       refund.actor,
@@ -417,8 +444,13 @@ export const beginRequestedPayment = mutation({
     analytics: v.optional(analyticsContext),
     /** The payer's checkbox agreement on the payment page. */
     cancellationPolicy: v.optional(policyAgreement),
+    /** Account credit to hold for this payment. */
+    credit: v.optional(creditClaim),
   },
-  returns: v.object({ expires: v.number() }),
+  returns: v.object({
+    expires: v.number(),
+    credit: v.optional(v.number()),
+  }),
   handler: async (ctx, args) => {
     const order = await ctx.db.get(args.orderId);
     if (!order || order.requestKey !== args.requestKey) {
@@ -440,7 +472,7 @@ export const beginRequestedPayment = mutation({
       await ctx.db.patch(order._id, { analytics });
     }
     if (order.status === "hold" && order.expires > Date.now()) {
-      return { expires: order.expires };
+      return { expires: order.expires, credit: order.credit?.applied };
     }
     if (order.status !== "unpaid") {
       throw new ConvexError(
@@ -448,7 +480,13 @@ export const beginRequestedPayment = mutation({
       );
     }
     await preparePayment(ctx, order, args.requestKey);
-    return { expires: Date.now() + CHECKOUT_HOLD_MS };
+    const credit = order.organizationBalance
+      ? undefined
+      : await holdCredit(ctx, { ...order, status: "hold" }, args.credit);
+    return {
+      expires: Date.now() + CHECKOUT_HOLD_MS,
+      credit,
+    };
   },
 });
 
@@ -587,6 +625,7 @@ export const refundEvent = internalMutation({
         refunded: order.refunded + refund.cents,
         refundReserved: order.refundReserved - refund.cents,
       });
+      await scheduleTaxReversal(ctx, order, refund._id);
     }
     return null;
   },

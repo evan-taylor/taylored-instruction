@@ -63,6 +63,7 @@ export const GUIDE = `# Running Taylored Instruction from an agent
 
 ## Money
 - Amounts are integer cents. Tuition is pre-tax; Stripe Tax adds tax at checkout and on invoices.
+- Account credit is store credit tied to an email. refund_to_credit cancels attendees and gives the purchaser credit instead of money; credit_issue gives goodwill credit; credit_list, credit_adjust and credit_void manage it. Pass notify=false for a silent fix.
 - refund_order moves money; cancel_seat frees the seat. They are independent.
 - Test mode (dev/preview) uses Stripe test keys and redirects all mail to the tester mailbox; live mode is production only.
 

@@ -47,6 +47,7 @@ import {
 } from "@/shared/registration/certificate";
 import { formatMoney } from "@/shared/registration/domain";
 import { MyCertificates } from "./certificates";
+import { CreditBalance } from "./credit";
 import { errorText } from "./errors";
 import { formatMeeting, formatTime, shortZone } from "./format";
 
@@ -58,6 +59,7 @@ type PortalRow = {
   timeZone?: string;
   status?: string;
   total?: number;
+  credit?: number;
   refunded?: number;
   tax?: number;
   billedTo?: string;
@@ -646,7 +648,7 @@ function OrderCard({ row }: { row: PortalRow }) {
               </div>
               <div>
                 <dt className="text-slate-500 text-xs uppercase tracking-wide">
-                  Total charged
+                  Total
                 </dt>
                 <dd className="font-semibold text-slate-900 tabular-nums">
                   {formatMoney((row.total ?? 0) + row.tax)}
@@ -654,6 +656,16 @@ function OrderCard({ row }: { row: PortalRow }) {
               </div>
             </>
           )}
+          {row.credit ? (
+            <div>
+              <dt className="text-slate-500 text-xs uppercase tracking-wide">
+                Paid with account credit
+              </dt>
+              <dd className="text-slate-900 tabular-nums">
+                {formatMoney(row.credit)}
+              </dd>
+            </div>
+          ) : null}
         </dl>
         <div>
           <h3 className="mb-1 font-semibold text-slate-500 text-xs uppercase tracking-wide">
@@ -863,6 +875,7 @@ export function RegistrationPortal() {
             </Button>
           </div>
         ) : null}
+        {ready ? <CreditBalance /> : null}
         {ready ? <MyCertificates /> : null}
         {ready ? (
           <>
@@ -921,6 +934,7 @@ type HandoffOrder = {
   title: string;
   status: string;
   total: number;
+  credit?: number;
   tax?: number;
   refunded: number;
   billedTo?: string;
@@ -1219,6 +1233,7 @@ export function OrderHandoffPortal() {
                 total: order.total,
                 tax: order.tax,
                 refunded: order.refunded,
+                credit: order.credit,
                 billedTo: order.billedTo,
                 attendees: order.seats.map(({ name, email }) => ({
                   name,

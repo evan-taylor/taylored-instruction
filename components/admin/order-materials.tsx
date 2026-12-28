@@ -7,8 +7,8 @@ import { MaterialPicker } from "@/components/registration/material-picker";
 import {
   OrderInvoices,
   OrderPayments,
-  ReasonDialog,
 } from "@/components/registration/operations";
+import { ReasonDialog } from "@/components/registration/reason-dialog";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/badge";
 import { Money, Toggle } from "@/components/ui/field";

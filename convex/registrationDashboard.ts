@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { doc } from "convex-helpers/validators";
+import { netMoney } from "../shared/registration/credit";
 import { BATCH } from "../shared/registration/domain";
 import { variantTitle } from "../shared/shop/domain";
 import { query } from "./_generated/server";
@@ -143,14 +144,15 @@ export const summary = query({
           refunds,
           materials,
         ].some((rows) => rows.length === BATCH),
+      // Money kept: spent credit was counted when it was first paid for.
       // A returned duplicate card payment keeps the original offline sale,
       // including its tax; only its own refund is excluded.
       revenue: settled.reduce(
         (sum, o) =>
           sum +
-          o.total +
-          (o.tax ?? 0) -
-          (o.source === "invoice-extra-payment" ? 0 : o.refunded),
+          (o.source === "invoice-extra-payment"
+            ? o.total + (o.tax ?? 0)
+            : netMoney(o)),
         0
       ),
       // An organization balance order re-bills seats its covered orders already count.

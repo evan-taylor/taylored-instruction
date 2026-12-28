@@ -52,7 +52,9 @@ Funnel properties:
 `registration_settled` is the confirmation step. The server emits it after the
 payment webhook (or a free or billing-code reservation) commits, and webhook
 retries never emit it twice. It carries the same funnel properties plus
-`total_cents`, `tax_cents` and `payment_source`. A free order (`total_cents`
+`total_cents`, `tax_cents`, `payment_source` and, when account credit paid part or
+all of the order, `credit_cents`. An order credit covers in full has
+`payment_source: credit`. A free order (`total_cents`
 0) settles straight from `registration_submitted`. Waitlist joins are their own
 short funnel: `registration_waitlist_submitted` then `registration_waitlist_joined`,
 both with `registration_path: waitlist`.

@@ -41,6 +41,7 @@ export type EvidenceData = {
     total: number;
     tax: number;
     refunded: number;
+    credit?: number;
     createdAt: number;
     settledAt?: number;
     source?: string;
@@ -155,6 +156,14 @@ export function evidenceSections(
           "Amount",
           `${formatMoney(order.total + order.tax)} (tax ${formatMoney(order.tax)})`,
         ],
+        ...(order.credit
+          ? [
+              ["Paid with account credit", formatMoney(order.credit)] as [
+                string,
+                string,
+              ],
+            ]
+          : []),
         ["Refunded", formatMoney(order.refunded)],
         ["Created", evidenceTime(order.createdAt)],
         ["Paid", evidenceTime(order.settledAt)],

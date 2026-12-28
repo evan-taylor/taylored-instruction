@@ -9,13 +9,11 @@ import { useCourses, useSessions } from "@/components/registration/catalog";
 import { Button } from "@/components/ui/Button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/copy-button";
-import { ConfirmDialog } from "@/components/ui/dialog";
 import {
   Field,
   Money,
   MoneyInput,
   Select,
-  TextArea,
   TextInput,
   Toggle,
 } from "@/components/ui/field";
@@ -24,6 +22,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import { cardRefundable, creditRefundable } from "@/shared/registration/credit";
 import {
   effective,
   formatMoney,
@@ -34,6 +33,8 @@ import { RegistrationEngagement } from "./engagement";
 import { errorText } from "./errors";
 import { formatDate, formatDateTime, pluralize } from "./format";
 import { defaultMaterialIds, MaterialPicker } from "./material-picker";
+import { ReasonDialog } from "./reason-dialog";
+import { RefundToCreditButton } from "./refund-to-credit";
 
 type Order = Doc<"registrationOrders">;
 type Seat = Doc<"registrationSeats">;
@@ -42,13 +43,13 @@ type Question = Settings["questions"][number];
 export type AdjustmentChoiceValue = "keep" | "collect" | "refund";
 type PaymentHandling = "unpaid" | "offline" | "waived";
 
-/** Remaining Stripe amount that can still be refunded on an order. */
 /** Amount actually charged: quoted total plus any sales tax Stripe collected. */
 export function charged(order: Order) {
   return order.total + (order.tax ?? 0);
 }
+/** Remaining Stripe amount that can still be refunded on an order. */
 export function refundable(order: Order) {
-  return Math.max(0, charged(order) - order.refunded - order.refundReserved);
+  return cardRefundable(order);
 }
 
 export function sessionLabel(session: Session) {
@@ -80,130 +81,6 @@ export function NestedDialogBoundary({
     return () => node.removeEventListener("keydown", stop);
   }, []);
   return <div ref={ref}>{children}</div>;
-}
-
-/**
- * Confirmation that collects the audit reason every admin mutation requires.
- * Runs `onConfirm`, surfaces failures inline, and closes on success.
- */
-export function ReasonDialog({
-  open,
-  onClose,
-  onConfirm,
-  title,
-  description,
-  confirmLabel = "Confirm",
-  cancelLabel,
-  danger = false,
-  presets = [],
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onConfirm: (reason: string) => Promise<void>;
-  title: React.ReactNode;
-  description?: React.ReactNode;
-  confirmLabel?: string;
-  cancelLabel?: string;
-  danger?: boolean;
-  /** Common reasons offered as one-tap chips; the text stays editable. */
-  presets?: string[];
-  children?: React.ReactNode;
-}) {
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [missing, setMissing] = useState(false);
-  const [failure, setFailure] = useState("");
-  useEffect(() => {
-    if (open) {
-      setReason("");
-      setMissing(false);
-      setFailure("");
-    }
-  }, [open]);
-  const confirm = async () => {
-    if (!reason.trim()) {
-      setMissing(true);
-      return;
-    }
-    setBusy(true);
-    setFailure("");
-    try {
-      await onConfirm(reason.trim());
-      onClose();
-    } catch (error) {
-      setFailure(errorText(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <ConfirmDialog
-      busy={busy}
-      cancelLabel={cancelLabel}
-      confirmLabel={confirmLabel}
-      danger={danger}
-      description={description}
-      onClose={onClose}
-      onConfirm={confirm}
-      open={open}
-      title={title}
-    >
-      <div className="space-y-4">
-        {children}
-        <Field
-          error={
-            missing ? "A reason is required for the audit log." : undefined
-          }
-          hint="Recorded in the audit log with your name and the time."
-          label="Reason"
-          required
-        >
-          {(props) => (
-            <div className="space-y-2">
-              {presets.length ? (
-                <div className="flex flex-wrap gap-2">
-                  {presets.map((preset) => {
-                    const active = reason === preset;
-                    return (
-                      <button
-                        aria-pressed={active}
-                        className={cn(
-                          "min-h-9 rounded-full border px-3 py-1.5 font-medium text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/30",
-                          active
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                        )}
-                        key={preset}
-                        onClick={() => {
-                          setReason(preset);
-                          setMissing(false);
-                        }}
-                        type="button"
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-              <TextArea
-                {...props}
-                onChange={(e) => {
-                  setReason(e.target.value);
-                  setMissing(false);
-                }}
-                placeholder={presets.length ? "Or write your own…" : undefined}
-                rows={presets.length ? 2 : 3}
-                value={reason}
-              />
-            </div>
-          )}
-        </Field>
-        <ResultNotice message={failure} />
-      </div>
-    </ConfirmDialog>
-  );
 }
 
 const ADJUSTMENTS: {
@@ -885,6 +762,15 @@ function SeatActions({ seat }: { seat: Seat }) {
           Override completion
         </Button>
         <CancelSeatButton onDone={setMessage} seat={seat} />
+        {order && creditRefundable(order) > 0 && seat.state === "active" ? (
+          <RefundToCreditButton
+            chosen={[seat._id]}
+            label="Cancel and refund as credit"
+            onDone={setMessage}
+            order={order}
+            size="xs"
+          />
+        ) : null}
       </div>
       <ResultNotice message={message} />
       {seat.state === "held" &&
@@ -1429,6 +1315,27 @@ function RestoreCoupon({ order }: { order: Order }) {
   );
 }
 
+function CreditRefund({ order }: { order: Order }) {
+  const [message, setMessage] = useState("");
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <RefundToCreditButton
+          label="Refund as credit"
+          onDone={setMessage}
+          order={order}
+          size="sm"
+        />
+        <span className="text-slate-500 text-xs">
+          Up to {formatMoney(creditRefundable(order))}. Gives account credit
+          they can spend on any class. No money goes back to a card.
+        </span>
+      </div>
+      <ResultNotice message={message} />
+    </div>
+  );
+}
+
 /** Payment, refund, and coupon actions available for an order. */
 export function OrderPayments({ order }: { order: Order }) {
   const unpaid = order.status === "unpaid" || order.status === "hold";
@@ -1436,7 +1343,10 @@ export function OrderPayments({ order }: { order: Order }) {
     Boolean(order.paymentIntent) &&
     (order.status === "settled" || order.status === "exception");
   const coupon = Boolean(order.couponId) && order.status === "settled";
-  if (!(unpaid || refundableCard || coupon)) {
+  const credit =
+    (order.status === "settled" || order.status === "exception") &&
+    creditRefundable(order) > 0;
+  if (!(unpaid || refundableCard || coupon || credit)) {
     return (
       <div className="space-y-3">
         <ReleasedNotice order={order} />
@@ -1451,6 +1361,7 @@ export function OrderPayments({ order }: { order: Order }) {
     <div className="space-y-5">
       <ReleasedNotice order={order} />
       {unpaid ? <UnpaidActions order={order} /> : null}
+      {credit ? <CreditRefund order={order} /> : null}
       {refundableCard ? <RefundForm order={order} /> : null}
       {coupon ? <RestoreCoupon order={order} /> : null}
     </div>

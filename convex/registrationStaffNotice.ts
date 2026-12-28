@@ -24,6 +24,7 @@ const CUSTOMER_SOURCES = new Set([
   "stripe-live",
   "stripe-test",
   "invoice",
+  "credit",
   "free",
   "organization",
 ]);
@@ -175,6 +176,7 @@ export async function staffNoticeMail(
     ...(coupon ? { coupon: coupon.code } : {}),
     tax,
     total: order.total + tax,
+    ...(order.credit?.applied ? { credit: order.credit.applied } : {}),
     ...(order.billedTo ? { coveredBy: order.billedTo } : {}),
     reference: orderReference(order._id),
   };

@@ -165,6 +165,11 @@ export default function StaffRegistrationEmail({
             rows={paymentRows(mail)}
             total={{ label: "Total paid", value: formatMoney(mail.total) }}
           />
+          {mail.credit ? (
+            <Text style={styles.small}>
+              {`Paid with account credit: ${formatMoney(mail.credit)}. Card: ${formatMoney(mail.total - mail.credit)}.`}
+            </Text>
+          ) : null}
           {mail.coveredBy ? (
             <Text style={styles.small}>Covered by {mail.coveredBy}.</Text>
           ) : null}

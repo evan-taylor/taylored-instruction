@@ -1175,13 +1175,33 @@ export const restoreCoupon = mutation({
     return null;
   },
 });
-type CancelArgs = { reason: string; notify: boolean };
+type CancelArgs = {
+  reason: string;
+  notify: boolean;
+  /** The payment came back as account credit, so the email shouldn't say otherwise. */
+  refundedToCredit?: boolean;
+};
+
+const CANCELED_WITH_CREDIT =
+  "Your registration was canceled. The payment was returned as account credit to the person who paid, who gets a separate email about using it.";
+const CANCELED_WITHOUT_REFUND =
+  "Your registration was canceled. A cancellation does not automatically refund your payment. Please contact us for assistance.";
+
+function cancellationBody(
+  paid: Doc<"registrationOrders"> | null,
+  refundedToCredit = false
+) {
+  if (paid?.billedTo) {
+    return `Your registration was canceled. It was covered by ${paid.billedTo}, so nothing is due from you. Please contact us for assistance.`;
+  }
+  return refundedToCredit ? CANCELED_WITH_CREDIT : CANCELED_WITHOUT_REFUND;
+}
 
 /**
  * Cancels one seat, or releases its whole unpaid order when asked. Returns
  * how many seats this call canceled so bulk callers can report truthfully.
  */
-async function cancelOne(
+export async function cancelOne(
   ctx: MutationCtx,
   actor: { userId: string },
   seat: Doc<"registrationSeats">,
@@ -1251,9 +1271,7 @@ async function cancelOne(
       kind: "email",
       recipient: seat.email,
       subject: "Registration canceled",
-      body: order?.billedTo
-        ? `Your registration was canceled. It was covered by ${order.billedTo}, so nothing is due from you. Please contact us for assistance.`
-        : "Your registration was canceled. A cancellation does not automatically refund your payment. Please contact us for assistance.",
+      body: cancellationBody(order, args.refundedToCredit),
       due: Date.now(),
     });
   }
