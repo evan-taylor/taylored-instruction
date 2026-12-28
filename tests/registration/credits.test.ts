@@ -794,6 +794,44 @@ describe("refunding to credit", () => {
     expect(await f.order(order.orderId)).toMatchObject({ refunded: 22_001 });
   });
 
+  it("remembers an attendee's refunded tax after their email is corrected", async () => {
+    const f = await fixture();
+    const order = await f.reserve(f.t, { claim: false, attendees: 2 });
+    await f.pay(order, PRICE * 2, 2000);
+    const [one, two] = (await f.seats(order.orderId)).map((seat) => seat._id);
+    if (!(one && two)) {
+      throw new Error("Seats missing");
+    }
+    const { orderId } = order;
+    await f.staff.mutation(api.registrationPayments.requestRefund, {
+      orderId,
+      cents: 100,
+      key: key(),
+      reason: "Discount",
+    });
+    await f.staff.mutation(api.registrationCredits.refundToCredit, {
+      orderId,
+      seatIds: [two],
+      expires: null,
+      reason: "Refund",
+      key: key(),
+    });
+    await f.t.run(async (ctx) => await ctx.db.patch(two, { state: "active" }));
+    await f.staff.mutation(api.registrationAttendees.updateContact, {
+      seatId: two,
+      firstName: "Student",
+      lastName: "Corrected",
+      email: "corrected@example.test",
+    });
+    const left = (seatId: Id<"registrationSeats">) =>
+      f.staff.query(api.registrationCredits.refundAmount, {
+        orderId,
+        seatIds: [seatId],
+      });
+    expect(await left(two)).toBe(0);
+    expect(await left(one)).toBe(10_900);
+  });
+
   it("cancels an attendee listed twice only once", async () => {
     const f = await fixture();
     const order = await paidOrder(f, 2);

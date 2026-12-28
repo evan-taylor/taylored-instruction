@@ -21,6 +21,22 @@ function taxLine(attendee: string) {
   return `tax:${attendee}`;
 }
 
+/** Moves refunds already made to an attendee over to their corrected email. */
+export function renameAllocations(
+  allocations: NonNullable<Refund["allocations"]>,
+  from: string,
+  to: string
+) {
+  return allocations.map((entry) => {
+    if (entry.email === from) {
+      return { ...entry, email: to };
+    }
+    return entry.email === "order" && entry.lineId === taxLine(from)
+      ? { ...entry, lineId: taxLine(to) }
+      : entry;
+  });
+}
+
 /**
  * What's left to refund on each attendee's lines and on their share of the
  * sales tax. Shares are cut from running totals so they add up to the tax.

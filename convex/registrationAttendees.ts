@@ -4,6 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { mutation } from "./_generated/server";
 import { audit, staff } from "./registrationHelpers";
+import { renameAllocations } from "./registrationRefundAllocation";
 
 type Contact = {
   name: string;
@@ -137,17 +138,17 @@ async function renameInOrders(
         .withIndex("by_orderId", (q) => q.eq("orderId", item._id))
         .take(1000);
       await Promise.all(
-        refunds
-          .filter((refund) =>
-            refund.allocations?.some((a) => a.email === seat.email)
-          )
-          .map((refund) =>
-            ctx.db.patch(refund._id, {
-              allocations: refund.allocations?.map((a) =>
-                a.email === seat.email ? { ...a, email: next.email } : a
+        refunds.map(async ({ _id, allocations }) => {
+          if (allocations) {
+            await ctx.db.patch(_id, {
+              allocations: renameAllocations(
+                allocations,
+                seat.email,
+                next.email
               ),
-            })
-          )
+            });
+          }
+        })
       );
     })
   );
