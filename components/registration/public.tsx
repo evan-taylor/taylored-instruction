@@ -1821,7 +1821,8 @@ function ReviewSummary({ form }: { form: RegistrationForm }) {
       ))}
       <div className="flex items-baseline justify-between gap-3 border-slate-200 border-t pt-3">
         <span className="font-semibold text-slate-900">
-          Final total · {pluralize(form.attendees.length, "attendee")}
+          {review.credit ? "Before tax and credit" : "Final total"} ·{" "}
+          {pluralize(form.attendees.length, "attendee")}
         </span>
         <span className="font-bold text-slate-900 text-xl tabular-nums">
           {formatMoney(quoteResult?.total ?? review.total)}
@@ -2004,9 +2005,11 @@ function OrderSummary({
             {form.review ? "Order review" : "Order summary"}
           </CardTitle>
           <CardDescription>
-            {form.review
+            {form.review && !form.review.credit
               ? "Final total, confirmed before payment."
-              : summaryNote(form)}
+              : null}
+            {form.review?.credit ? "What you’re registering for." : null}
+            {form.review ? null : summaryNote(form)}
           </CardDescription>
         </div>
       </CardHeader>

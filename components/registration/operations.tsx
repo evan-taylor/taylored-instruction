@@ -1317,20 +1317,28 @@ function RestoreCoupon({ order }: { order: Order }) {
 
 function CreditRefund({ order }: { order: Order }) {
   const [message, setMessage] = useState("");
+  const most = creditRefundable(order);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <RefundToCreditButton
-          label="Refund as credit"
-          onDone={setMessage}
-          order={order}
-          size="sm"
-        />
-        <span className="text-slate-500 text-xs">
-          Up to {formatMoney(creditRefundable(order))}. Gives account credit
-          they can spend on any class. No money goes back to a card.
-        </span>
-      </div>
+      {most > 0 ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <RefundToCreditButton
+            label="Refund as credit"
+            onDone={setMessage}
+            order={order}
+            size="sm"
+          />
+          <span className="text-slate-500 text-xs">
+            Up to {formatMoney(most)}. Gives account credit they can spend on
+            any class. No money goes back to a card.
+          </span>
+        </div>
+      ) : (
+        <p className="text-slate-500 text-sm">
+          {formatMoney(order.refundedToCredit ?? 0)} was refunded as account
+          credit. Nothing is left to refund.
+        </p>
+      )}
       <ResultNotice message={message} />
     </div>
   );
@@ -1345,7 +1353,7 @@ export function OrderPayments({ order }: { order: Order }) {
   const coupon = Boolean(order.couponId) && order.status === "settled";
   const credit =
     (order.status === "settled" || order.status === "exception") &&
-    creditRefundable(order) > 0;
+    (creditRefundable(order) > 0 || Boolean(order.refundedToCredit));
   if (!(unpaid || refundableCard || coupon || credit)) {
     return (
       <div className="space-y-3">
