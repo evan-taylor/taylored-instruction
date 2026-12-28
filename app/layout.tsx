@@ -24,7 +24,7 @@ const defaultOgImage = {
   alt: "Professional CPR, BLS & Lifeguard Training | Taylored Instruction",
 };
 
-const siteTitle = "CPR & BLS Training in Vancouver WA | Taylored Instruction";
+const siteTitle = "Taylored Instruction: CPR & BLS Training in Vancouver WA";
 const siteDescription = `Professional CPR, BLS, First Aid & Lifeguard training in Vancouver WA and San Luis Obispo CA. ${ACCREDITATION_PHRASE}.`;
 
 const readexPro = Readex_Pro({

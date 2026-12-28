@@ -20,6 +20,7 @@ export const ACCREDITATION_SHORT = "Red Cross, AHA & HSI training provider";
 export const BUSINESS = {
   name: "Taylored Instruction",
   legalName: "Taylored Instruction LLC",
+  alternateNames: ["Taylored Instruction LLC", "tayloredinstruction.com"],
   url: SITE_URL,
   logoUrl: `${SITE_URL}/horizontal-logo-black.png`,
   imageUrl: `${SITE_URL}/og-image.png`,
