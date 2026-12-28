@@ -60,6 +60,10 @@ import {
   withCoupon,
 } from "@/shared/registration/coupon-link";
 import {
+  creditToward,
+  looksLikeCreditCode,
+} from "@/shared/registration/credit";
+import {
   type Attendee,
   CHECKOUT_HOLD_MINUTES,
   couponEstimate,
@@ -72,6 +76,7 @@ import { meetsOn } from "@/shared/registration/meeting-days";
 import { phoneProblem } from "@/shared/registration/phone";
 import { SessionCalendar } from "./calendar";
 import { ClassInterestForm } from "./class-interest";
+import { CreditCard, useCheckoutCredit } from "./credit";
 import { errorText } from "./errors";
 import {
   formatDateTime,
@@ -96,6 +101,7 @@ type Review = {
   total: number;
   status: string;
   expires: number;
+  credit?: number;
   requestKey: string;
 };
 
@@ -711,6 +717,7 @@ function useRegistrationForm(
   );
   const couponCheck =
     couponResult?.code === typedCoupon && typedCoupon ? couponResult : null;
+  const credit = useCheckoutCredit();
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
   const [attempted, setAttempted] = useState(false);
@@ -792,9 +799,17 @@ function useRegistrationForm(
       : 0;
   const estimate = subtotal - discount;
   const free = attendees.length > 0 && estimate <= 0;
+  const creditEstimate = free ? 0 : creditToward(estimate, credit.available);
   const agreeFirst = free
     ? "Agree to the Cancellation Policy to confirm your registration."
     : "Agree to the Cancellation Policy to continue to payment.";
+  /** The same form keeps its key, so a retry finds the seats it already holds. */
+  function keyFor(signature: string) {
+    if (attempt.current.signature !== signature) {
+      attempt.current = { signature, key: crypto.randomUUID() };
+    }
+    return attempt.current.key;
+  }
   async function submit() {
     if (submitting.current || review || seats) {
       return;
@@ -821,6 +836,13 @@ function useRegistrationForm(
     submitting.current = true;
     setBusy(true);
     setError("");
+    const claimed = await credit.claim();
+    if (!claimed) {
+      submitting.current = false;
+      setBusy(false);
+      setError("Fix or clear the account credit code to continue.");
+      return;
+    }
     try {
       const signature = JSON.stringify({
         purchaser,
@@ -828,11 +850,9 @@ function useRegistrationForm(
         phone,
         attendees,
         coupon,
+        credit: claimed.credit,
       });
-      if (attempt.current.signature !== signature) {
-        attempt.current = { signature, key: crypto.randomUUID() };
-      }
-      const requestKey = attempt.current.key;
+      const requestKey = keyFor(signature);
       const linkedAndInvalid =
         couponCheck?.kind === "invalid" && typedCoupon === linkedCoupon;
       const invitation =
@@ -851,6 +871,7 @@ function useRegistrationForm(
           requestKey,
           invitation,
           cancellationPolicy: policyAgreement(agreed),
+          credit: claimed.credit,
         });
       const sent = linkedAndInvalid ? undefined : coupon || undefined;
       const result = await reserveWith(sent).catch((e: unknown) => {
@@ -923,7 +944,9 @@ function useRegistrationForm(
     change,
     purchaser,
     setPurchaser,
-    notePurchaser: () => noteStarted(purchaser, firstName),
+    notePurchaser: () => {
+      noteStarted(purchaser, firstName);
+    },
     name,
     firstName,
     setFirstName: (value: string) => {
@@ -948,6 +971,8 @@ function useRegistrationForm(
     couponCheck,
     couponFromLink: Boolean(linkedCoupon) && typedCoupon === linkedCoupon,
     removeCoupon: () => setCoupon(""),
+    credit,
+    creditEstimate,
     agreed,
     setAgreed,
     error,
@@ -1685,6 +1710,9 @@ function couponError(form: RegistrationForm) {
   if (check?.kind !== "invalid") {
     return;
   }
+  if (looksLikeCreditCode(form.coupon)) {
+    return "That’s an account credit code. Enter it in the account credit field below.";
+  }
   return form.couponFromLink
     ? `${check.message.replace(SENTENCE_END, ".")} You can still register at the regular price.`
     : check.message;
@@ -1792,7 +1820,8 @@ function ReviewSummary({ form }: { form: RegistrationForm }) {
       ))}
       <div className="flex items-baseline justify-between gap-3 border-slate-200 border-t pt-3">
         <span className="font-semibold text-slate-900">
-          Final total · {pluralize(form.attendees.length, "attendee")}
+          {review.credit ? "Before tax and credit" : "Final total"} ·{" "}
+          {pluralize(form.attendees.length, "attendee")}
         </span>
         <span className="font-bold text-slate-900 text-xl tabular-nums">
           {formatMoney(quoteResult?.total ?? review.total)}
@@ -1800,6 +1829,9 @@ function ReviewSummary({ form }: { form: RegistrationForm }) {
       </div>
       <p className="text-slate-500 text-xs">
         Sales tax is added once you enter a billing address.
+        {review.credit
+          ? " Your account credit then comes off the total."
+          : null}
       </p>
     </div>
   );
@@ -1933,6 +1965,26 @@ function summaryNote(form: RegistrationForm) {
     : "Prices shown per attendee, before any coupon.";
 }
 
+function CreditEstimate({ form }: { form: RegistrationForm }) {
+  if (!form.creditEstimate) {
+    return null;
+  }
+  return (
+    <dl className="mt-3 space-y-1 text-sm">
+      <div className="flex items-center justify-between gap-3 text-emerald-800">
+        <dt>Account credit</dt>
+        <dd className="tabular-nums">− {formatMoney(form.creditEstimate)}</dd>
+      </div>
+      <div className="flex items-center justify-between gap-3 text-slate-700">
+        <dt>Left to pay before tax</dt>
+        <dd className="tabular-nums">
+          {formatMoney(form.estimate - form.creditEstimate)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 function OrderSummary({
   offering,
   sessionId,
@@ -1952,9 +2004,11 @@ function OrderSummary({
             {form.review ? "Order review" : "Order summary"}
           </CardTitle>
           <CardDescription>
-            {form.review
+            {form.review && !form.review.credit
               ? "Final total, confirmed before payment."
-              : summaryNote(form)}
+              : null}
+            {form.review?.credit ? "What you’re registering for." : null}
+            {form.review ? null : summaryNote(form)}
           </CardDescription>
         </div>
       </CardHeader>
@@ -2020,6 +2074,7 @@ function OrderSummary({
                 {form.discount ? "Coupon applied." : "Before any coupon."}{" "}
                 {form.free ? FREE_NOTE : TAX_NOTE}
               </p>
+              <CreditEstimate form={form} />
             </div>
             <OrderAction form={form} open={open} sessionId={sessionId} />
           </>
@@ -2301,6 +2356,7 @@ function OfferingPage({
               <Card>
                 <CardContent className="p-6">
                   <PaymentStep
+                    credit={Boolean(form.review.credit)}
                     expires={form.review.expires}
                     funnel={form.checkoutFunnel}
                     onStartOver={form.reset}
@@ -2345,6 +2401,7 @@ function OfferingPage({
                     <AttendeesSection config={offering.config} form={form} />
                   )}
                   {form.review ? null : <CouponCard form={form} />}
+                  <CreditCard credit={form.credit} disabled={form.busy} />
                   <PolicyAgreement
                     checked={form.agreed}
                     disabled={form.busy}
@@ -2450,6 +2507,20 @@ function SuccessBilling({ status }: { status: OrderStatus }) {
   }
   if (settled && isFreeOrder(status)) {
     return <p className="text-slate-500 text-sm">No payment was needed.</p>;
+  }
+  if (status.credit) {
+    const total = status.total + (status.tax ?? 0);
+    return (
+      <p className="text-slate-500 text-sm">
+        Total {formatMoney(total)}
+        {status.tax ? ` (includes ${formatMoney(status.tax)} sales tax)` : ""}:{" "}
+        {formatMoney(status.credit)} from your account credit
+        {total > status.credit
+          ? ` and ${formatMoney(total - status.credit)} by card`
+          : ""}
+        {settled ? "." : ". Check again in a moment."}
+      </p>
+    );
   }
   return (
     <p className="text-slate-500 text-sm">

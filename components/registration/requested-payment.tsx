@@ -16,6 +16,7 @@ import {
   CHECKOUT_HOLD_MINUTES,
   formatMoney,
 } from "@/shared/registration/domain";
+import { CreditCard, useCheckoutCredit } from "./credit";
 import { errorText } from "./errors";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
@@ -30,6 +31,8 @@ export function RequestedPayment() {
     api.registrationPortal.review,
     orderId && requestKey ? { orderId, requestKey } : "skip"
   );
+  const credit = useCheckoutCredit();
+  const [creditHeld, setCreditHeld] = useState(false);
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [expires, setExpires] = useState<number | null>(null);
@@ -40,6 +43,12 @@ export function RequestedPayment() {
     }
     setBusy(true);
     setError("");
+    const claimed = await credit.claim();
+    if (!claimed) {
+      setBusy(false);
+      setError("Fix or clear the account credit code to continue.");
+      return;
+    }
     try {
       const args = { orderId, requestKey };
       trackRegistration("registration_requested_payment_started", {
@@ -49,11 +58,13 @@ export function RequestedPayment() {
         ...args,
         analytics: registrationAnalyticsContext(),
         cancellationPolicy: policyAgreement(agreed),
+        credit: claimed.credit,
       });
       trackRegistration("registration_requested_payment_ready", {
         order_id: orderId,
       });
       sessionStorage.setItem("registration-order", JSON.stringify(args));
+      setCreditHeld(Boolean(result.credit));
       setExpires(result.expires);
     } catch (cause) {
       trackRegistration("registration_requested_payment_failed", {
@@ -115,6 +126,7 @@ export function RequestedPayment() {
           <Card>
             <CardContent className="p-6">
               <PaymentStep
+                credit={creditHeld}
                 expires={expires}
                 onStartOver={() => setExpires(null)}
                 orderId={orderId}
@@ -123,33 +135,36 @@ export function RequestedPayment() {
             </CardContent>
           </Card>
         ) : (
-          <Card>
-            <CardContent className="space-y-4">
-              <p className="text-slate-600">
-                Your seats are reserved for {CHECKOUT_HOLD_MINUTES} minutes once
-                you continue. Sales tax is calculated from your billing address
-                before you pay, and we’ll email your confirmation when payment
-                completes.
-              </p>
-              <PolicyAgreement
-                checked={agreed}
-                disabled={busy}
-                onChange={setAgreed}
-              />
-              {error ? <Notice tone="danger">{error}</Notice> : null}
-              <Button
-                disabled={busy || !agreed || !(orderId && requestKey)}
-                onClick={start}
-                type="button"
-              >
-                {busy ? "Reserving seats…" : "Continue to payment"}
-              </Button>
-              <p className="text-slate-500 text-sm">
-                Already paid or need help? Reply to your payment request email
-                before paying again.
-              </p>
-            </CardContent>
-          </Card>
+          <>
+            <CreditCard credit={credit} disabled={busy} />
+            <Card>
+              <CardContent className="space-y-4">
+                <p className="text-slate-600">
+                  Your seats are reserved for {CHECKOUT_HOLD_MINUTES} minutes
+                  once you continue. Sales tax is calculated from your billing
+                  address before you pay, and we’ll email your confirmation when
+                  payment completes.
+                </p>
+                <PolicyAgreement
+                  checked={agreed}
+                  disabled={busy}
+                  onChange={setAgreed}
+                />
+                {error ? <Notice tone="danger">{error}</Notice> : null}
+                <Button
+                  disabled={busy || !agreed || !(orderId && requestKey)}
+                  onClick={start}
+                  type="button"
+                >
+                  {busy ? "Reserving seats…" : "Continue to payment"}
+                </Button>
+                <p className="text-slate-500 text-sm">
+                  Already paid or need help? Reply to your payment request email
+                  before paying again.
+                </p>
+              </CardContent>
+            </Card>
+          </>
         )}
       </div>
     </div>

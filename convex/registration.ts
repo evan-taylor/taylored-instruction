@@ -50,6 +50,7 @@ import {
   coverSeats,
   recordCharges,
 } from "./registrationBillingLedger";
+import { creditClaim, holdCredit } from "./registrationCreditLedger";
 import {
   audit,
   enqueue,
@@ -676,12 +677,16 @@ export const reserve = mutation({
     invitation: v.optional(v.string()),
     /** The purchaser's checkbox agreement; required for public checkout. */
     cancellationPolicy: v.optional(policyAgreement),
+    /** Account credit to hold for this checkout. */
+    credit: v.optional(creditClaim),
   },
   returns: v.object({
     orderId: v.id("registrationOrders"),
     total: v.number(),
     status: v.string(),
     expires: v.number(),
+    /** Account credit held for this order, before sales tax is known. */
+    credit: v.optional(v.number()),
   }),
   handler: async (ctx, args) => {
     if (args.requestKey.length < 24 || args.requestKey.length > 100) {
@@ -698,6 +703,7 @@ export const reserve = mutation({
         total: previous.total,
         status: previous.status,
         expires: previous.expires,
+        credit: previous.credit?.applied,
       };
     }
     const actor = args.admin ? await staff(ctx) : null;
@@ -840,6 +846,7 @@ export const reserve = mutation({
       actor?.userId,
       args.cancellationPolicy
     );
+    const credit = await holdCredit(ctx, order, args.credit);
     const status = await settleReservation(ctx, order, args.admin);
     await audit(
       ctx,
@@ -859,6 +866,7 @@ export const reserve = mutation({
       total,
       status,
       expires,
+      credit,
     };
   },
 });

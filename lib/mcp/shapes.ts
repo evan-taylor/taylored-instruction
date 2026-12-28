@@ -2,6 +2,8 @@ import { z } from "zod";
 
 /** Zod mirrors of the Convex validators in shared/registration/validators.ts. */
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
 export const id = z.string().min(1).describe("Convex document id");
 export const email = z.string().trim().toLowerCase().email();
 
@@ -20,6 +22,14 @@ export function toEpoch(value: number | string, field = "date") {
   }
   return ms;
 }
+
+export const creditExpires = z
+  .string()
+  .regex(ISO_DATE)
+  .nullable()
+  .describe(
+    "Last day the credit works, YYYY-MM-DD Pacific, or null for no expiration. Ask when the person hasn't said; one year is usual."
+  );
 
 export const pagination = {
   cursor: z

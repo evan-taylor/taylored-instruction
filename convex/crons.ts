@@ -39,6 +39,18 @@ crons.interval(
   { minutes: 5 },
   internal.shopFulfillment.retryRefunds
 );
+crons.interval(
+  "Expire account credit",
+  { hours: 1 },
+  internal.registrationCredits.expire,
+  {}
+);
+crons.daily(
+  "Remind people about expiring credit",
+  { hourUTC: 17, minuteUTC: 0 },
+  internal.registrationCredits.remind,
+  {}
+);
 // 16:00 UTC is 8 or 9 a.m. in the Pacific time zone.
 crons.daily(
   "Instructor certification reminders",

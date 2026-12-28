@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { cardRefundable } from "../shared/registration/credit";
 import {
   type Attendee,
   BATCH,
@@ -571,7 +572,8 @@ async function refundPayment(
     Math.min(
       available,
       balance,
-      order.total - order.refunded - order.refundReserved
+      order.total - order.refunded - order.refundReserved,
+      cardRefundable(order)
     )
   );
   if (cents > 0) {

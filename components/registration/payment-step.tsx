@@ -20,7 +20,9 @@ import { trackRegistration } from "@/lib/registration-analytics";
 import { getStripe } from "@/lib/stripe-client";
 import { cn } from "@/lib/utils";
 import type { RegistrationFunnel } from "@/shared/registration/analytics";
+import type { CreditPrice } from "@/shared/registration/credit";
 import { CHECKOUT_HOLD_MINUTES } from "@/shared/registration/domain";
+import { CreditStep, PriceLines } from "./credit";
 import { errorText } from "./errors";
 
 /** Elements render inside Stripe iframes, so the site font is loaded by URL. */
@@ -96,12 +98,15 @@ export function HoldTimer({
 }
 
 function PaymentForm({
+  creditPrice,
   expired,
   funnel: funnelProps,
   orderId,
   termsConsent,
   onPaying,
 }: {
+  /** Set when account credit paid part and this card pays the rest. */
+  creditPrice: CreditPrice | null;
   expired: boolean;
   funnel?: RegistrationFunnel;
   orderId: string;
@@ -146,7 +151,7 @@ function PaymentForm({
     );
   }
   const { checkout } = state;
-  const tax = checkout.total.taxExclusive.minorUnitsAmount;
+  const tax = creditPrice?.tax ?? checkout.total.taxExclusive.minorUnitsAmount;
   const confirm = async () => {
     setBusy(true);
     setMessage("");
@@ -196,24 +201,26 @@ function PaymentForm({
         confirm();
       }}
     >
-      <fieldset className="min-w-0 space-y-2 border-0 p-0" disabled={busy}>
-        <legend className="mb-2 font-semibold text-slate-900">
-          Billing address
-        </legend>
-        <p className="text-slate-500 text-sm">
-          Sales tax is calculated from this address.
-        </p>
-        <BillingAddressElement
-          onChange={(event) => {
-            if (event.complete) {
-              trackRegistration("registration_billing_completed", {
-                ...funnel.current,
-                order_id: orderId,
-              });
-            }
-          }}
-        />
-      </fieldset>
+      {creditPrice ? null : (
+        <fieldset className="min-w-0 space-y-2 border-0 p-0" disabled={busy}>
+          <legend className="mb-2 font-semibold text-slate-900">
+            Billing address
+          </legend>
+          <p className="text-slate-500 text-sm">
+            Sales tax is calculated from this address.
+          </p>
+          <BillingAddressElement
+            onChange={(event) => {
+              if (event.complete) {
+                trackRegistration("registration_billing_completed", {
+                  ...funnel.current,
+                  order_id: orderId,
+                });
+              }
+            }}
+          />
+        </fieldset>
+      )}
       <fieldset className="min-w-0 space-y-2 border-0 p-0" disabled={busy}>
         <legend className="mb-2 font-semibold text-slate-900">Payment</legend>
         <PaymentElement
@@ -228,30 +235,36 @@ function PaymentForm({
         />
       </fieldset>
       {termsConsent ? <TermsElement /> : null}
-      <dl className="space-y-1.5 border-slate-200 border-t pt-4 text-sm">
-        <div className="flex items-center justify-between gap-3 text-slate-600">
-          <dt>Subtotal</dt>
-          <dd className="tabular-nums">{checkout.total.subtotal.amount}</dd>
-        </div>
-        {checkout.total.discount.minorUnitsAmount > 0 ? (
-          <div className="flex items-center justify-between gap-3 text-emerald-700">
-            <dt>Discount</dt>
-            <dd className="tabular-nums">− {checkout.total.discount.amount}</dd>
+      {creditPrice ? (
+        <PriceLines price={creditPrice} />
+      ) : (
+        <dl className="space-y-1.5 border-slate-200 border-t pt-4 text-sm">
+          <div className="flex items-center justify-between gap-3 text-slate-600">
+            <dt>Subtotal</dt>
+            <dd className="tabular-nums">{checkout.total.subtotal.amount}</dd>
           </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3 text-slate-600">
-          <dt>Sales tax</dt>
-          <dd className="tabular-nums">
-            {tax > 0 ? checkout.total.taxExclusive.amount : "Enter address"}
-          </dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3 pt-1">
-          <dt className="font-semibold text-slate-900">Total due today</dt>
-          <dd className="font-bold text-slate-900 text-xl tabular-nums">
-            {checkout.total.total.amount}
-          </dd>
-        </div>
-      </dl>
+          {checkout.total.discount.minorUnitsAmount > 0 ? (
+            <div className="flex items-center justify-between gap-3 text-emerald-700">
+              <dt>Discount</dt>
+              <dd className="tabular-nums">
+                − {checkout.total.discount.amount}
+              </dd>
+            </div>
+          ) : null}
+          <div className="flex items-center justify-between gap-3 text-slate-600">
+            <dt>Sales tax</dt>
+            <dd className="tabular-nums">
+              {tax > 0 ? checkout.total.taxExclusive.amount : "Enter address"}
+            </dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 pt-1">
+            <dt className="font-semibold text-slate-900">Total due today</dt>
+            <dd className="font-bold text-slate-900 text-xl tabular-nums">
+              {checkout.total.total.amount}
+            </dd>
+          </div>
+        </dl>
+      )}
       {message ? <Notice tone="danger">{message}</Notice> : null}
       <Button
         className="w-full"
@@ -279,6 +292,7 @@ export function PaymentStep({
   expires,
   onStartOver,
   releaseOnLeave = false,
+  credit = false,
   funnel: funnelProps,
 }: {
   orderId: Id<"registrationOrders">;
@@ -291,6 +305,8 @@ export function PaymentStep({
    * checkouts: a staff payment request must survive the student closing the tab.
    */
   releaseOnLeave?: boolean;
+  /** Account credit is held for this order, so it's priced before any card form. */
+  credit?: boolean;
   /** Offering facts added to every payment event of the registration funnel. */
   funnel?: RegistrationFunnel;
 }) {
@@ -302,6 +318,8 @@ export function PaymentStep({
     secret: string;
     termsConsent: boolean;
   } | null>(null);
+  const [creditPrice, setCreditPrice] = useState<CreditPrice | null>(null);
+  const needsCard = !credit || creditPrice !== null;
   const [failure, setFailure] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -365,6 +383,9 @@ export function PaymentStep({
     onStartOver();
   };
   useEffect(() => {
+    if (!needsCard) {
+      return;
+    }
     let cancelled = false;
     trackRegistration("registration_checkout_started", {
       ...funnel.current,
@@ -399,7 +420,7 @@ export function PaymentStep({
     return () => {
       cancelled = true;
     };
-  }, [checkout, orderId, requestKey, attempt]);
+  }, [checkout, needsCard, orderId, requestKey, attempt]);
   const expired = expires <= now;
   const expiryReported = useRef(false);
   useEffect(() => {
@@ -411,7 +432,11 @@ export function PaymentStep({
       });
     }
   }, [expired, orderId]);
-  if (!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) {
+  const holdOpen = (value: boolean) => {
+    payingRef.current = value;
+    setPaying(value);
+  };
+  if (needsCard && !process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) {
     return (
       <Notice tone="danger">
         Card payment isn’t configured for this site yet. Nothing was charged;
@@ -468,6 +493,14 @@ export function PaymentStep({
           </div>
         </Notice>
       ) : null}
+      {expired || needsCard ? null : (
+        <CreditStep
+          onCard={setCreditPrice}
+          onConfirming={holdOpen}
+          orderId={orderId}
+          requestKey={requestKey}
+        />
+      )}
       {!(expired || failure) && session ? (
         <CheckoutElementsProvider
           options={{
@@ -477,12 +510,10 @@ export function PaymentStep({
           stripe={getStripe()}
         >
           <PaymentForm
+            creditPrice={creditPrice}
             expired={expired}
             funnel={funnelProps}
-            onPaying={(value) => {
-              payingRef.current = value;
-              setPaying(value);
-            }}
+            onPaying={holdOpen}
             orderId={orderId}
             termsConsent={session.termsConsent}
           />
@@ -501,7 +532,7 @@ export function PaymentStep({
           </button>
         </p>
       ) : null}
-      {expired || failure || session ? null : (
+      {expired || failure || session || !needsCard ? null : (
         <div aria-busy="true" className="space-y-4" role="status">
           <span className="sr-only">Preparing secure payment…</span>
           <Skeleton className="h-28" />

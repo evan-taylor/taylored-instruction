@@ -8,6 +8,11 @@ import {
   interestTimeframe,
 } from "../shared/registration/class-interest";
 import {
+  creditEntryKind,
+  creditSource,
+  orderCredit,
+} from "../shared/registration/credit";
+import {
   certificateVerification,
   couponFields,
   courseFields,
@@ -174,6 +179,10 @@ export const registrationTables = {
     source: v.optional(v.string()),
     refunded: v.number(),
     refundReserved: v.number(),
+    /** The part of `refunded` that went back as account credit, not money. */
+    refundedToCredit: v.optional(v.number()),
+    /** Account credit paying for part or all of this order. */
+    credit: v.optional(orderCredit),
     /** Hosted Checkout URL from before the on-page payment flow; no longer set. */
     checkoutUrl: v.optional(v.string()),
     checkoutSecret: v.optional(v.string()),
@@ -745,10 +754,64 @@ export const registrationTables = {
     ),
     stripeId: v.optional(v.string()),
     error: v.optional(v.string()),
+    /** The credit this refund was issued as; no money moved. */
+    creditId: v.optional(v.id("registrationCredits")),
+    /** Reverses the sale in Stripe Tax when the order's tax was recorded there by us. */
+    taxReversal: v.optional(v.string()),
   })
     .index("by_key", ["key"])
     .index("by_orderId", ["orderId"])
     .index("by_state", ["state"]),
+  /** Account credit: money a person can spend at checkout, like a gift card. */
+  registrationCredits: defineTable({
+    requestKey: v.string(),
+    email: v.string(),
+    /** What a guest types to redeem it. */
+    code: v.string(),
+    /** Handed to a browser that proved it knows the code, so checkout never takes a guessable one. */
+    token: v.string(),
+    amount: v.number(),
+    /** Spendable now. */
+    available: v.number(),
+    /** Set aside by checkouts that haven't finished. */
+    held: v.number(),
+    /** Forfeited when it expired; an extension brings it back. */
+    lapsed: v.number(),
+    state: v.union(
+      v.literal("active"),
+      v.literal("expired"),
+      v.literal("voided")
+    ),
+    expires: v.optional(v.number()),
+    /** The expiration the holder was already reminded about. */
+    remindedFor: v.optional(v.number()),
+    source: creditSource,
+    reason: v.string(),
+    /** The refunded order this credit came from. */
+    orderId: v.optional(v.id("registrationOrders")),
+    createdBy: v.id("users"),
+  })
+    .index("by_requestKey", ["requestKey"])
+    .index("by_email", ["email"])
+    .index("by_code", ["code"])
+    .index("by_token", ["token"])
+    .index("by_state_and_expires", ["state", "expires"]),
+  /**
+   * Append-only history of every credit. `cents` is positive except for a
+   * downward adjustment; `balance` is what was spendable afterwards.
+   */
+  registrationCreditEntries: defineTable({
+    creditId: v.id("registrationCredits"),
+    kind: creditEntryKind,
+    cents: v.number(),
+    balance: v.number(),
+    orderId: v.optional(v.id("registrationOrders")),
+    actor: v.string(),
+    note: v.optional(v.string()),
+    at: v.number(),
+  })
+    .index("by_creditId", ["creditId"])
+    .index("by_orderId", ["orderId"]),
   /**
    * An agency's own roster upload workbook, uploaded by staff and filled in
    * on export. Kept out of the repository because the agency owns it.

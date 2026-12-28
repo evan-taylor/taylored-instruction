@@ -14,6 +14,7 @@ import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { syncSeatInventory } from "./inventoryHelpers";
 import { returnBalanceLines } from "./registrationBillingLedger";
+import { releaseCredit, spendCredit } from "./registrationCreditLedger";
 import { notifyStaffOfRegistration } from "./registrationStaffNotice";
 
 /** Scheduled with the business transaction; retries of settlement do not create new events. */
@@ -61,6 +62,9 @@ export async function trackRegistrationOrder(
         tax_cents: order.tax ?? 0,
         currency: order.currency,
         has_coupon: Boolean(order.couponId),
+        ...(order.credit?.applied
+          ? { credit_cents: order.credit.applied }
+          : {}),
         ...funnel,
         ...(order.billingCodeId && order.organizationId
           ? {
@@ -325,6 +329,7 @@ export async function release(
       })
   );
   await ctx.db.patch(order._id, { status: "expired", error: reason });
+  await releaseCredit(ctx, order, reason);
   await returnBalanceLines(ctx, order);
   await trackRegistrationOrder(ctx, order, "registration_released", {
     reason:
@@ -803,6 +808,7 @@ export async function settle(
     source,
     paymentIntent,
   });
+  await spendCredit(ctx, order);
   if (order.couponId) {
     const settledCoupon = await ctx.db.get(order.couponId);
     if (settledCoupon) {
@@ -879,7 +885,10 @@ async function enqueueReceipt(
 }
 
 function receiptBody(order: Doc<"registrationOrders">, attendees: string) {
-  return `Payment recorded: USD ${((order.total + (order.tax ?? 0)) / 100).toFixed(2)}${order.tax ? ` (includes USD ${(order.tax / 100).toFixed(2)} sales tax)` : ""}. Attendees: ${attendees}. Request secure purchaser access to view your order.`;
+  const credit = order.credit?.applied
+    ? ` Paid with account credit: USD ${(order.credit.applied / 100).toFixed(2)}.`
+    : "";
+  return `Payment recorded: USD ${((order.total + (order.tax ?? 0)) / 100).toFixed(2)}${order.tax ? ` (includes USD ${(order.tax / 100).toFixed(2)} sales tax)` : ""}.${credit} Attendees: ${attendees}. Request secure purchaser access to view your order.`;
 }
 
 async function settleMaterialOrder(
@@ -914,6 +923,7 @@ async function settleMaterialOrder(
       error:
         "Material payment received after the registration changed; reconcile or refund this payment",
     });
+    await releaseCredit(ctx, order, "Materials could not be added");
     return;
   }
   if (
@@ -930,6 +940,7 @@ async function settleMaterialOrder(
       paymentIntent,
       error: "Material already present; reconcile or refund duplicate payment",
     });
+    await releaseCredit(ctx, order, "Materials were already present");
     return;
   }
   await ctx.db.patch(order._id, {
@@ -938,6 +949,7 @@ async function settleMaterialOrder(
     source,
     paymentIntent,
   });
+  await spendCredit(ctx, order);
   await ctx.db.patch(seat._id, {
     snapshot: {
       ...seat.snapshot,

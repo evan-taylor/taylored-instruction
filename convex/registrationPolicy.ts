@@ -358,6 +358,7 @@ async function evidenceFor(
       total: order.total,
       tax: order.tax ?? 0,
       refunded: order.refunded,
+      credit: order.credit?.applied ?? 0,
       createdAt: order._creationTime,
       settledAt: order.settledAt,
       source: order.source,

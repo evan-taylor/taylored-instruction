@@ -129,6 +129,7 @@ export const open = mutation({
       total: v.number(),
       tax: v.optional(v.number()),
       refunded: v.number(),
+      credit: v.optional(v.number()),
       billedTo: v.optional(v.string()),
       expiresAt: v.number(),
       seats: v.array(handoffSeat),
@@ -159,6 +160,7 @@ export const open = mutation({
       total: order.total,
       tax: order.tax,
       refunded: order.refunded,
+      ...(order.credit?.applied ? { credit: order.credit.applied } : {}),
       ...(order.billedTo ? { billedTo: order.billedTo } : {}),
       expiresAt: handoff.expiresAt,
       seats: await Promise.all(

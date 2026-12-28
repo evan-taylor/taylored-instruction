@@ -974,3 +974,82 @@ it("builds coupon links only when the coupon applies", async () => {
   });
   expect(both.isError).toBe(true);
 });
+
+it("manages account credit through MCP, emailing unless told not to", async () => {
+  const { client, calls } = await connect({
+    "registrationCredits:issue": { code: "TI-0000-0000" },
+    "registrationCredits:refundToCredit": {
+      cents: 13_267,
+      code: "TI-1111-1111",
+      canceled: 1,
+    },
+  });
+  const issue = {
+    email: "Pat@Example.test",
+    cents: 7500,
+    expires: "2027-12-28",
+    reason: "Goodwill",
+    operationKey: "credit-issue-operation-0001",
+  };
+  await client.callTool({ name: "credit_issue", arguments: issue });
+  await client.callTool({
+    name: "credit_adjust",
+    arguments: {
+      creditId: "credit1",
+      availableCents: 5000,
+      reason: "Correction",
+      notify: false,
+    },
+  });
+  await client.callTool({
+    name: "credit_void",
+    arguments: { creditId: "credit1", reason: "Duplicate" },
+  });
+  const refunded = await client.callTool({
+    name: "refund_to_credit",
+    arguments: {
+      orderId: "order1",
+      seatIds: ["seat1"],
+      expires: null,
+      reason: "Cannot attend",
+      notify: false,
+      operationKey: "credit-refund-operation-0001",
+    },
+  });
+  await client.callTool({
+    name: "credit_list",
+    arguments: { email: "pat@" },
+  });
+  expect(refunded.isError).toBeFalsy();
+  expect(calls).toMatchObject([
+    {
+      name: "registrationCredits:issue",
+      args: {
+        email: "pat@example.test",
+        cents: 7500,
+        source: "goodwill",
+        requestKey: "credit-issue-operation-0001",
+        notify: true,
+      },
+    },
+    {
+      name: "registrationCredits:adjust",
+      args: { id: "credit1", available: 5000, notify: false },
+    },
+    {
+      name: "registrationCredits:voidCredit",
+      args: { id: "credit1", notify: true },
+    },
+    {
+      name: "registrationCredits:refundToCredit",
+      args: {
+        orderId: "order1",
+        seatIds: ["seat1"],
+        expires: null,
+        key: "credit-refund-operation-0001",
+        notify: false,
+      },
+    },
+    { name: "registrationCredits:list", args: { search: "pat@" } },
+  ]);
+});

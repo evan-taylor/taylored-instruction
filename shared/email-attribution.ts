@@ -131,6 +131,7 @@ const JOB_CAMPAIGNS: Record<string, string> = {
   schedule: "schedule_change",
   resend: "registration_resend",
   transfer: "registration_transfer",
+  credit: "account_credit",
   staff: "staff_message",
 };
 

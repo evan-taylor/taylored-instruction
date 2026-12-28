@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/convex/_generated/api", () => ({
   api: {
     registrationPayments: { beginRequestedPayment: {} },
+    registrationCredits: { mine: {}, redeem: {}, hint: {} },
     registrationPortal: { review: {} },
   },
 }));

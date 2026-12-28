@@ -199,6 +199,7 @@ export const orders = query({
         total: v.number(),
         tax: v.optional(v.number()),
         refunded: v.number(),
+        credit: v.optional(v.number()),
         billedTo: v.optional(v.string()),
         attendees: v.array(v.object({ name: v.string(), email: v.string() })),
       })
@@ -229,6 +230,7 @@ export const orders = query({
         total: order.total,
         tax: order.tax,
         refunded: order.refunded,
+        ...(order.credit?.applied ? { credit: order.credit.applied } : {}),
         ...(order.billedTo ? { billedTo: order.billedTo } : {}),
         attendees: order.seats.map((s) => ({
           name: s.attendee.name,
@@ -294,6 +296,7 @@ export const status = query({
       status: v.string(),
       total: v.number(),
       tax: v.optional(v.number()),
+      credit: v.optional(v.number()),
       billedTo: v.optional(v.string()),
     }),
     v.null()
@@ -305,6 +308,7 @@ export const status = query({
           status: order.status,
           total: order.total,
           tax: order.tax,
+          ...(order.credit?.applied ? { credit: order.credit.applied } : {}),
           ...(order.billedTo ? { billedTo: order.billedTo } : {}),
         }
       : null;

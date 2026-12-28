@@ -7,6 +7,12 @@ import {
   timeframeLabel,
 } from "../shared/registration/class-interest";
 import {
+  type CreditMail,
+  creditMailValidator,
+  creditSubject,
+  formatExpiry,
+} from "../shared/registration/credit";
+import {
   BATCH,
   effective,
   formatMoney,
@@ -24,6 +30,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { preferenceToken } from "./emailPreferences";
 import { certificateStatus } from "./registrationCertificates";
+import { live } from "./registrationCreditLedger";
 import {
   activeSeatMaterials,
   hash,
@@ -40,6 +47,22 @@ import {
 import { registered } from "./registrationWaitlist";
 import { certificateAgency } from "./studentCertificateSchema";
 import { reminderBlocked } from "./studentCertificates";
+
+/** How a total split between account credit and a card. */
+function creditDetails(order: Doc<"registrationOrders">) {
+  if (!order.credit?.applied) {
+    return [];
+  }
+  return [
+    {
+      label: "Paid with account credit",
+      value: formatMoney(order.credit.applied),
+    },
+    ...(order.credit.due
+      ? [{ label: "Paid by card", value: formatMoney(order.credit.due) }]
+      : []),
+  ];
+}
 
 function billingDetails(
   order: Doc<"registrationOrders"> | null,
@@ -62,6 +85,7 @@ function billingDetails(
         label: invoice ? "Invoice total" : "Total paid",
         value: formatMoney(waived ? 0 : order.total + tax),
       },
+      ...creditDetails(order),
       {
         label: "Attendees",
         value: order.seats.map((s) => s.attendee.name).join("\n"),
@@ -165,6 +189,12 @@ function receiptMessage(
     return {
       category: "Payment waived",
       body: "Your training payment has been waived. No payment was collected. Keep this confirmation for your records.",
+    };
+  }
+  if (order?.source === "credit") {
+    return {
+      category: "Payment receipt",
+      body: "Your account credit covered this order, so nothing was charged to a card. Keep this receipt for your records.\nClass details and materials are sent separately to each attendee.",
     };
   }
   if (order?.billedTo) {
@@ -852,6 +882,56 @@ async function recoveryMail(
   };
 }
 
+/** Credit emails name a balance, so theirs is written when they're sent. */
+function mailSubject(
+  job: Doc<"registrationJobs">,
+  credit: CreditMail | undefined
+) {
+  return credit ? creditSubject(credit) : job.subject;
+}
+
+/**
+ * An account credit email's content as the credit stands now: undefined for
+ * other jobs, null when the credit was spent or ended before it went out.
+ */
+async function creditMail(
+  ctx: MutationCtx,
+  job: Doc<"registrationJobs">
+): Promise<CreditMail | null | undefined> {
+  const [kind, reference, event] = job.key.split(":");
+  if (kind !== "credit") {
+    return;
+  }
+  const id = ctx.db.normalizeId("registrationCredits", reference ?? "");
+  const credit = id ? await ctx.db.get(id) : null;
+  if (!credit) {
+    return null;
+  }
+  const order = credit.orderId ? await ctx.db.get(credit.orderId) : null;
+  const mail = {
+    balance: credit.available,
+    code: credit.code,
+    ...(credit.expires === undefined
+      ? {}
+      : { expires: formatExpiry(credit.expires) }),
+    ...(order ? { refundOf: order.title } : {}),
+  };
+  if (event === "voided") {
+    return { ...mail, event };
+  }
+  if (!live(credit)) {
+    return null;
+  }
+  // Someone told their balance changed should hear it's now nothing.
+  if (event === "updated") {
+    return { ...mail, event };
+  }
+  if (credit.available === 0) {
+    return null;
+  }
+  return { ...mail, event: event === "reminder" ? event : "issued" };
+}
+
 async function paymentStillOpen(
   ctx: MutationCtx,
   job: Doc<"registrationJobs">
@@ -995,6 +1075,7 @@ export const claim = internalMutation({
       afterClass: v.boolean(),
       certificate: v.optional(certificateMailValidator),
       waitlist: v.optional(waitlistMailValidator),
+      credit: v.optional(creditMailValidator),
       recovery: v.optional(recoveryMailValidator),
       onlineAccess: v.optional(onlineAccessMailValidator),
       staffNotice: v.optional(
@@ -1044,6 +1125,7 @@ export const claim = internalMutation({
     const { certificate, afterClass, replaced, reviewAsked } =
       await certificateRouting(ctx, job, seat, session);
     const recovery = await recoveryMail(ctx, job, session);
+    const credit = await creditMail(ctx, job);
     const onlineAccess = await onlineAccessMail(
       ctx,
       job,
@@ -1060,6 +1142,7 @@ export const claim = internalMutation({
         !replaced
       ) ||
       recovery === null ||
+      credit === null ||
       onlineAccess === null ||
       (seat && seat.state !== "active" && !explicit) ||
       (session &&
@@ -1105,7 +1188,7 @@ export const claim = internalMutation({
     return {
       materials,
       ...context,
-      subject: job.subject,
+      subject: mailSubject(job, credit),
       recipient: job.recipient,
       name: seat?.name ?? "",
       ...scheduleContent(session, seat),
@@ -1113,6 +1196,7 @@ export const claim = internalMutation({
       afterClass,
       certificate,
       waitlist: await waitlistMail(ctx, job, session),
+      credit,
       recovery,
       onlineAccess,
       staffNotice: await staffNotice(ctx, job),

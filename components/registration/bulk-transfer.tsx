@@ -18,9 +18,9 @@ import {
   AdjustmentChoice,
   type AdjustmentChoiceValue,
   QuestionInput,
-  ReasonDialog,
   sessionLabel,
 } from "./operations";
+import { ReasonDialog } from "./reason-dialog";
 
 /** One line of a bulk operation outcome, keyed by the entity it touched. */
 export type BulkResult = {

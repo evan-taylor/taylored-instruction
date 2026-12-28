@@ -27,11 +27,11 @@ import {
   ManualEnrollment,
   OrderInvoices,
   OrderPayments,
-  ReasonDialog,
   refundable,
   SeatOperations,
 } from "@/components/registration/operations";
 import { PhoneContact } from "@/components/registration/phone-contact";
+import { ReasonDialog } from "@/components/registration/reason-dialog";
 import { Button } from "@/components/ui/Button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import {
@@ -362,10 +362,26 @@ function orderFacts(order: Order) {
       label: "Sales tax",
       value: order.tax === undefined ? "—" : <Money cents={order.tax} />,
     },
-    { label: "Total charged", value: <Money cents={charged(order)} /> },
+    { label: "Total", value: <Money cents={charged(order)} /> },
+    ...(order.credit?.applied
+      ? [
+          {
+            label: "Paid with account credit",
+            value: <Money cents={order.credit.applied} />,
+          },
+        ]
+      : []),
     { label: "Refunded", value: <Money cents={order.refunded} /> },
+    ...(order.refundedToCredit
+      ? [
+          {
+            label: "Refunded as credit",
+            value: <Money cents={order.refundedToCredit} />,
+          },
+        ]
+      : []),
     {
-      label: "Refundable remaining",
+      label: "Refundable to card",
       value: order.paymentIntent ? <Money cents={refundable(order)} /> : "—",
     },
     {
