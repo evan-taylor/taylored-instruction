@@ -11,11 +11,12 @@ const { POST } = await import("@/app/api/revnu-revalidate/route");
 const {
   buildRevnuSitemap,
   fetchRevnuPost,
+  getRevnuPostCacheTag,
   getRevnuPosts,
   resolveRevnuPost,
   rewriteRevnuBodyLinks,
 } = await import("@/lib/revnu");
-const { revalidateTag } = await import("next/cache");
+const { cacheTag, revalidatePath, revalidateTag } = await import("next/cache");
 
 const apiKey = "rvc_test_key";
 
@@ -273,6 +274,14 @@ describe("Revnu post resolution", () => {
     expect(resolution?.kind).toBe("post");
   });
 
+  it("tags the post under its own slug so a refresh can expire it alone", async () => {
+    mockFetch(listRoute([summary("a")], postResponse("a")));
+
+    await resolveRevnuPost("/a");
+
+    expect(cacheTag).toHaveBeenCalledWith("revnu", getRevnuPostCacheTag("a"));
+  });
+
   it("treats a post missing from the list as removed", async () => {
     mockFetch(listRoute([summary("other")], postResponse("a")));
 
@@ -400,33 +409,82 @@ describe("Revnu sitemap", () => {
 });
 
 describe("Revnu revalidation endpoint", () => {
-  it("rejects requests without the revalidation key", () => {
+  const revalidationRequest = (key: string, body?: unknown) =>
+    new Request(
+      `https://tayloredinstruction.com/api/revnu-revalidate?key=${key}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }
+    );
+
+  it("rejects requests without the revalidation key", async () => {
     vi.stubEnv("REVNU_REVALIDATE_KEY", "secret");
 
-    const response = POST(
-      new Request(
-        "https://tayloredinstruction.com/api/revnu-revalidate?key=x",
-        {
-          method: "POST",
-        }
-      )
+    const response = await POST(
+      revalidationRequest("x", {
+        event: "post.updated",
+        postSlug: "refreshed-post",
+      })
     );
 
     expect(response.status).toBe(401);
     expect(revalidateTag).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("expires cached Revnu data immediately", () => {
+  it("expires cached Revnu data immediately", async () => {
     vi.stubEnv("REVNU_REVALIDATE_KEY", "secret");
 
-    const response = POST(
-      new Request(
-        "https://tayloredinstruction.com/api/revnu-revalidate?key=secret",
-        { method: "POST" }
-      )
-    );
+    const response = await POST(revalidationRequest("secret"));
 
     expect(response.status).toBe(200);
     expect(revalidateTag).toHaveBeenCalledWith("revnu", { expire: 0 });
+    expect(revalidatePath).toHaveBeenCalledWith("/blog", "layout");
+  });
+
+  it("expires the refreshed post's own cache and page", async () => {
+    vi.stubEnv("REVNU_REVALIDATE_KEY", "secret");
+
+    const response = await POST(
+      revalidationRequest("secret", {
+        event: "post.updated",
+        blogSlug: "taylored-instruction",
+        postSlug: "refreshed-post",
+        updatedAt: Date.UTC(2026, 11, 27),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(revalidateTag).toHaveBeenCalledWith(
+      getRevnuPostCacheTag("refreshed-post"),
+      { expire: 0 }
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/blog/refreshed-post");
+    expect(revalidateTag).toHaveBeenCalledWith("revnu", { expire: 0 });
+  });
+
+  it.each([
+    ["a slug that is not a post path", { postSlug: "../../admin" }],
+    ["a non-string slug", { postSlug: 42 }],
+    ["a body that is not JSON", "not json"],
+  ])("still expires everything for %s", async (_case, body) => {
+    vi.stubEnv("REVNU_REVALIDATE_KEY", "secret");
+    const request =
+      typeof body === "string"
+        ? new Request(
+            "https://tayloredinstruction.com/api/revnu-revalidate?key=secret",
+            { method: "POST", body }
+          )
+        : revalidationRequest("secret", body);
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(200);
+    expect(revalidateTag).toHaveBeenCalledTimes(1);
+    expect(revalidateTag).toHaveBeenCalledWith("revnu", { expire: 0 });
+    expect(revalidatePath).toHaveBeenCalledTimes(1);
+    expect(revalidatePath).toHaveBeenCalledWith("/blog", "layout");
   });
 });

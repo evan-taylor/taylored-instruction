@@ -4,7 +4,9 @@ const getRevnuPostMetadata = vi.fn();
 const renderRevnuPost = vi.fn();
 const notFoundError = new Error("NEXT_NOT_FOUND");
 
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+const cacheTag = vi.fn();
+
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw notFoundError;
@@ -15,6 +17,7 @@ vi.mock("@/components/blog/revnuPostRoute", () => ({
   renderRevnuPost,
 }));
 vi.mock("@/lib/revnu", () => ({
+  getRevnuPostCacheTag: (slug: string) => `revnu-post:${slug}`,
   getRevnuPosts: vi.fn(),
   REVNU_CACHE_TAG: "revnu",
 }));
@@ -63,6 +66,10 @@ describe("blog post page", () => {
     });
     expect(renderRevnuPost).toHaveBeenCalledWith(
       "/aed-device-for-small-business"
+    );
+    expect(cacheTag).toHaveBeenCalledWith("revnu");
+    expect(cacheTag).toHaveBeenCalledWith(
+      "revnu-post:aed-device-for-small-business"
     );
   });
 });

@@ -17,6 +17,8 @@ const externalLinkAttributePattern = /\s(?:target|rel)="[^"]*"/gi;
 
 export const REVNU_CACHE_TAG = "revnu";
 
+export const getRevnuPostCacheTag = (slug: string) => `revnu-post:${slug}`;
+
 export type RevnuPostSummary = {
   slug: string;
   title: string;
@@ -226,7 +228,7 @@ export async function getRevnuPosts() {
 async function getRevnuPost(slug: string) {
   "use cache";
   cacheLife("minutes");
-  cacheTag(REVNU_CACHE_TAG);
+  cacheTag(REVNU_CACHE_TAG, getRevnuPostCacheTag(slug));
 
   return await fetchRevnuPost(slug);
 }
