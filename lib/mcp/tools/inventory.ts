@@ -33,6 +33,7 @@ async function inventory(ctx: McpContext) {
   return {
     items: data.items.map(({ materials, ...item }) => ({
       ...item,
+      lowStock: item.lowStock ?? null,
       materialIds: materials.map((material) => material.id),
     })),
     materials: data.materials.map((material) => ({
@@ -158,7 +159,7 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
     {
       title: "List physical inventory",
       description:
-        "Tracked physical items (on hand, reserved for upcoming classes, available, short, low-stock level, our cost in cents), the parts each is packed with (parts, with quantity per unit) and, for those, completeSets that can go out from available stock and limitedBy (the items that run out first), every physical registration material with the courses that use it and the item it counts from (linked is absent when it isn't counted yet), and the physical shop products a material can link to.",
+        "Tracked physical items (on hand, reserved for upcoming classes, available, short, lowStock alert level or null when off, our cost in cents), the parts each is packed with (parts, with quantity per unit) and, for those, completeSets that can go out from available stock and limitedBy (the items that run out first), every physical registration material with the courses that use it and the item it counts from (linked is absent when it isn't counted yet), and the physical shop products a material can link to.",
       inputSchema: {},
       annotations: READ,
     },
@@ -261,6 +262,42 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
         return ok(
           { productId, kind: args.kind, delta: args.delta },
           "Stock recorded; inventory_list shows the new counts"
+        );
+      })
+  );
+
+  server.registerTool(
+    "inventory_set_low_stock",
+    {
+      title: "Set low-stock alert",
+      description:
+        "Sets the available count at or below which staff get an email about an existing item; null turns the alert off. The email goes out when a stock change takes available from above the level to it or below, so setting a level the item is already at sends nothing. Audited under the token's administrator.",
+      inputSchema: {
+        productId: id.describe("shopProducts id"),
+        variantId: z
+          .string()
+          .optional()
+          .describe("Needed only when the product has several variants"),
+        lowStock: count
+          .nullable()
+          .describe("Whole number of units, 0 or more; null turns it off"),
+      },
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    (args) =>
+      run(async () => {
+        const productId = args.productId as Id<"shopProducts">;
+        const variantId = args.variantId ?? (await onlyVariant(ctx, productId));
+        await ctx.convex.mutation(api.inventory.setLowStock, {
+          productId,
+          variantId,
+          lowStock: args.lowStock ?? undefined,
+        });
+        return ok(
+          { productId, variantId, lowStock: args.lowStock },
+          args.lowStock === null
+            ? "Low-stock alert turned off"
+            : "Low-stock alert saved"
         );
       })
   );
