@@ -80,13 +80,39 @@ product. Admin → Shop → Inventory lists each tracked item with:
 - **Reserved**: units set aside for attendees of classes that haven't started
   (or, for a course without sessions, until the item is handed over).
 - **Available**: what's left for new registrations and shop orders.
-- **Short**: upcoming attendees who registered when none were left.
+- **Short**: units owed to upcoming attendees and missing from storage.
 - The low-stock alert level, "Our cost", and the on-hand value at cost.
 
 A product is listed in the shop only when "Visible in the shop" is on. An
 inventory-only item stays hidden and can have no price. The product editor
 refuses to remove a variant, turn off its stock tracking, or change its type
 while a registration material or an upcoming attendee counts from it.
+
+**Stock-only items.** "Add stock item" creates something staff only count, such
+as a binder: a name, optional SKU, cost, starting count and low-stock alert. It
+has no price or registration material and stays hidden from the shop.
+
+**Parts.** "Packed with" in an item's menu lists other tracked items that go out
+with each unit, such as 2 three-inch binders with an instructor's manual.
+Customers and students see and pay for the main item only. Part names and counts
+stay on staff pages, staff emails and the admin MCP; never add them to a public
+or portal query, a customer email or a Stripe line. The list is one level deep:
+a part can't have parts of its own.
+
+- Everything that takes or returns the main item does the same for its parts, in
+  the same mutation. Each hold and shop order records what it took, and that's
+  what comes back.
+- Shortages are per part: with 1 binder left, the manual and 1 binder are set
+  aside and 1 binder is short. New stock fills it.
+- Changing the list matches items set aside for upcoming attendees and not handed
+  out yet to the new list, adding or giving back parts. Items already handed out
+  and shop orders already placed don't change. No shortage email goes out for
+  this; the Inventory page shows what's short.
+- The Inventory page shows how many complete sets available stock allows and what
+  limits it. The shop and staff orders sell only complete sets, the same rule as
+  any out-of-stock item. Registration is blocked by a missing part only when the
+  material stops registrations while it's out of stock.
+- Order profit uses the main item's own cost, not the cost of its parts.
 
 **Registration materials.** A physical registration material links to one
 inventory item. A seat takes one unit for every linked material it includes,
@@ -109,7 +135,8 @@ stock"), off by default; admin registrations are never blocked.
 
 **Movement log.** Every change is logged with its reason: shop sale, shop
 checkout released, registration, cancellation, received, damaged or lost, count
-correction (with a required note), and starting count. Staff record received
+correction (with a required note), starting count, and parts changed. A part's
+entry names the item it was packed with. Staff record received
 and damaged stock and corrections from the item's menu. Both the stock list and
 the movement log export to CSV. Staff get a low-stock email when available
 stock falls to the item's alert level.

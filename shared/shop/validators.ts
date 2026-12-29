@@ -22,6 +22,13 @@ export const productOption = v.object({
   values: v.array(v.string()),
 });
 
+/** One stock item: a variant of a physical product, counted on its own. */
+export const stockItem = v.object({
+  productId: v.id("shopProducts"),
+  variantId: v.string(),
+});
+export type StockItem = Infer<typeof stockItem>;
+
 export const productVariant = v.object({
   /** Stable within the product; cart lines and order lines refer to it. */
   id: v.string(),
@@ -35,6 +42,13 @@ export const productVariant = v.object({
   stock: v.optional(v.number()),
   /** Staff are alerted when available stock falls to this. Admin-only. */
   lowStock: v.optional(v.number()),
+  /**
+   * Other stock items packed with each unit. They are taken and given back
+   * with it. Set on the Inventory page, never by a product save. Admin-only.
+   */
+  parts: v.optional(
+    v.array(v.object({ ...stockItem.fields, quantity: v.number() }))
+  ),
   /** Index into the product's images shown when this variant is chosen. */
   image: v.optional(v.number()),
   shopifyId: v.optional(v.string()),
@@ -158,12 +172,14 @@ export const inventoryMovementKind = v.union(
   v.literal("damaged"),
   v.literal("adjustment"),
   /** The count entered when a registration material became an inventory item. */
-  v.literal("starting-count")
+  v.literal("starting-count"),
+  /** Staff changed what an item is packed with while units were set aside. */
+  v.literal("parts-change")
 );
 export type InventoryMovementKind = Infer<typeof inventoryMovementKind>;
 
 export const inventoryHoldState = v.union(
-  /** One unit is set aside for the attendee. */
+  /** Set aside for the attendee. */
   v.literal("held"),
   /** None was left when the attendee registered; staff were alerted. */
   v.literal("short"),

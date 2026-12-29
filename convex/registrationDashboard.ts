@@ -4,6 +4,7 @@ import { netMoney } from "../shared/registration/credit";
 import { BATCH } from "../shared/registration/domain";
 import { variantTitle } from "../shared/shop/domain";
 import { query } from "./_generated/server";
+import { holdUnits } from "./inventoryHelpers";
 import {
   isAbandonedOrder,
   notAbandonedOrder,
@@ -110,11 +111,11 @@ export const summary = query({
       ctx.db
         .query("shopProducts")
         .withIndex("by_archived_and_sortOrder", (q) => q.eq("archived", false))
-        .take(BATCH),
+        .collect(),
       ctx.db
         .query("inventoryHolds")
         .withIndex("by_state", (q) => q.eq("state", "short"))
-        .take(BATCH),
+        .collect(),
     ]);
     const activity = await ctx.db
       .query("registrationActivity")
@@ -188,10 +189,12 @@ export const summary = query({
         })),
       lowInventory: products.flatMap((product) =>
         product.variants.flatMap((variant) => {
-          const short = shortHolds.filter(
-            (hold) =>
-              hold.productId === product._id && hold.variantId === variant.id
-          ).length;
+          const short = shortHolds
+            .filter(
+              (hold) =>
+                hold.productId === product._id && hold.variantId === variant.id
+            )
+            .reduce((sum, hold) => sum + holdUnits(hold), 0);
           const low =
             variant.stock !== undefined &&
             variant.lowStock !== undefined &&

@@ -59,6 +59,7 @@ export const GUIDE = `# Running Taylored Instruction from an agent
 ## Physical inventory
 - A physical registration material and a physical shop product share one count: the product variant's stock. inventory_list shows each material, the courses using it, and its linked item.
 - To set up an unlinked material, count what's in storage, then either inventory_convert_material (new item; listed=false keeps it out of the shop) or inventory_link_material (existing physical product). Both set units aside for paid attendees of upcoming classes, so available drops by that many.
+- An item can be packed with other counted items, such as 2 binders with each manual: create a stock-only item with inventory_create_item, then inventory_set_parts on the main item. Customers see and pay for the main item only; each part keeps its own count, shortages and low-stock alert.
 - inventory_record logs received, damaged, or corrected stock; delta is the change, not the new count.
 
 ## Money

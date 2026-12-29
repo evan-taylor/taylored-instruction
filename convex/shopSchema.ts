@@ -11,6 +11,7 @@ import {
   shippingState,
   shopOrderStatus,
   staffInvoiceState,
+  stockItem,
 } from "../shared/shop/validators";
 
 /** The in-house shop. Kept apart from registration orders and rosters. */
@@ -99,6 +100,8 @@ export const shopTables = {
           productId: v.id("shopProducts"),
           variantId: v.string(),
           quantity: v.number(),
+          /** The ordered item these units were packed with. */
+          partOf: v.optional(stockItem),
         })
       )
     ),
@@ -192,6 +195,8 @@ export const shopTables = {
     seatId: v.optional(v.id("registrationSeats")),
     actor: v.optional(v.string()),
     note: v.optional(v.string()),
+    /** The item these units are packed with, when they moved along with it. */
+    partOf: v.optional(stockItem),
     at: v.number(),
   })
     .index("by_at", ["at"])
@@ -200,13 +205,20 @@ export const shopTables = {
       "variantId",
       "at",
     ]),
-  /** One physical registration material owed to one attendee. */
+  /**
+   * A physical registration material owed to one attendee, and each stock item
+   * packed with it. A partly filled part has a held row and a short row.
+   */
   inventoryHolds: defineTable({
     seatId: v.id("registrationSeats"),
     materialId: v.id("registrationMaterials"),
     /** Where the unit came from, kept so a release returns it there. */
     productId: v.id("shopProducts"),
     variantId: v.string(),
+    /** Units on this row; absent means one. */
+    quantity: v.optional(v.number()),
+    /** The item this part is packed with; absent on the item itself. */
+    partOf: v.optional(stockItem),
     state: inventoryHoldState,
     at: v.number(),
   })

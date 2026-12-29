@@ -24,7 +24,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
-import { adjustStock, recordMovement } from "./inventoryHelpers";
+import { adjustStock, packedIn, recordMovement } from "./inventoryHelpers";
 import { audit, staff } from "./registrationHelpers";
 import schema from "./schema";
 import {
@@ -296,6 +296,11 @@ async function validateProduct(
   }
   return {
     ...input,
+    // Parts are set on the Inventory page, so a product save never carries them.
+    variants: input.variants.map((variant) => ({
+      ...variant,
+      parts: undefined,
+    })),
     title: input.title.trim(),
     taxCode: taxCode(input.taxCode),
     materialId: input.kind === "keycode" ? input.materialId : undefined,
@@ -412,6 +417,16 @@ async function keepInventoryLinks(
     .take(BATCH);
   const inUse = await Promise.all(
     dropped.map(async (variant) => {
+      if (variant.parts?.length) {
+        return "what it's packed with";
+      }
+      const [main] = await packedIn(ctx, {
+        productId: existing._id,
+        variantId: variant.id,
+      });
+      if (main) {
+        return main.title;
+      }
       const linked = materials.find(
         (material) => material.inventory?.variantId === variant.id
       );
@@ -437,7 +452,7 @@ async function keepInventoryLinks(
   const reason = inUse.find(Boolean);
   if (reason) {
     throw new ConvexError(
-      `Keep tracking stock for this item: ${reason} counts from it. Change the link on the Inventory page first.`
+      `Keep tracking stock for this item: ${reason} counts from it. Change that on the Inventory page first.`
     );
   }
 }
@@ -472,9 +487,10 @@ export const saveProduct = mutation({
         variants: variants.map((variant) => {
           const old = before(variant.id);
           const lowStock = variant.lowStock ?? old?.lowStock;
+          const kept = { ...variant, lowStock, parts: old?.parts };
           return old?.stock === undefined || variant.stock === undefined
-            ? { ...variant, lowStock }
-            : { ...variant, lowStock, stock: old.stock };
+            ? kept
+            : { ...kept, stock: old.stock };
         }),
         updatedAt: Date.now(),
       });
@@ -550,6 +566,19 @@ export const archiveProduct = mutation({
     const product = await ctx.db.get(args.id);
     if (!product) {
       throw new ConvexError("Product not found");
+    }
+    if (args.archived) {
+      const mains = await Promise.all(
+        product.variants.map((variant) =>
+          packedIn(ctx, { productId: product._id, variantId: variant.id })
+        )
+      );
+      const [main] = mains.flat();
+      if (main) {
+        throw new ConvexError(
+          `${main.title} is packed with this item. Change its parts on the Inventory page first.`
+        );
+      }
     }
     await ctx.db.patch(args.id, {
       archived: args.archived,

@@ -3,7 +3,9 @@ import {
   IconArrowInbox,
   IconChainLink2,
   IconHistory,
+  IconPackage,
   IconPackageAdd,
+  IconPlusMedium,
   IconSettingsSliderHor,
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import {
@@ -58,6 +60,7 @@ type ItemKey = { productId: Id<"shopProducts">; variantId: string };
 type Report = (message: string) => void;
 
 const WHOLE = /^-?\d+$/;
+const UNITS = /^\d+$/;
 const EXPORT_PAGE = 200;
 
 const KIND_LABELS: Record<InventoryMovementKind, string> = {
@@ -69,6 +72,7 @@ const KIND_LABELS: Record<InventoryMovementKind, string> = {
   damaged: "Damaged or lost",
   adjustment: "Adjustment",
   "starting-count": "Starting count",
+  "parts-change": "Parts changed",
 };
 
 function key(item: ItemKey) {
@@ -93,7 +97,10 @@ function exportStock(items: Item[]) {
       "On hand",
       "Reserved for upcoming classes",
       "Available",
-      "Attendees short",
+      "Short",
+      "Packed with",
+      "Complete sets available",
+      "Limited by",
       "Low-stock alert at",
       "Our cost",
       "On-hand value",
@@ -107,6 +114,9 @@ function exportStock(items: Item[]) {
       String(item.reserved),
       String(item.available),
       String(item.short),
+      partsText(item.parts),
+      item.completeSets === undefined ? "" : String(item.completeSets),
+      item.limitedBy?.join("; ") ?? "",
       item.lowStock === undefined ? "" : String(item.lowStock),
       item.costCents === undefined ? "" : formatMoney(item.costCents),
       item.costCents === undefined
@@ -117,9 +127,14 @@ function exportStock(items: Item[]) {
   ]);
 }
 
+function partsText(parts: Item["parts"]) {
+  return parts.map((part) => `${part.quantity} × ${part.title}`).join(", ");
+}
+
 function movementReason(movement: Movement) {
   return [
     KIND_LABELS[movement.kind],
+    movement.partOf ? `packed with ${movement.partOf}` : "",
     movement.order ? `order ${movement.order.number}` : "",
     movement.attendee ?? "",
     movement.note ?? "",
@@ -138,6 +153,8 @@ export function Inventory() {
   const [message, setMessage] = useState("");
   const [adjusting, setAdjusting] = useState<Item | null>(null);
   const [alerting, setAlerting] = useState<Item | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [packing, setPacking] = useState<Item | null>(null);
   const [linking, setLinking] = useState<Material | null>(null);
   const [history, setHistory] = useState<ItemKey | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -197,6 +214,10 @@ export function Inventory() {
               <IconArrowInbox aria-hidden="true" className="h-4 w-4" />
               {exporting ? "Exporting…" : "Export movements"}
             </Button>
+            <Button onClick={() => setCreating(true)} size="sm">
+              <IconPlusMedium aria-hidden="true" className="h-4 w-4" />
+              Add stock item
+            </Button>
           </>
         }
         description="One count for every physical item, whether a student gets it with a class or a customer buys it in the shop."
@@ -210,6 +231,7 @@ export function Inventory() {
           onAdjust={setAdjusting}
           onAlert={setAlerting}
           onHistory={(item) => setHistory(item)}
+          onParts={setPacking}
         />
       ) : null}
       {data ? (
@@ -240,6 +262,17 @@ export function Inventory() {
           report={report}
         />
       ) : null}
+      {creating ? (
+        <CreateModal onClose={() => setCreating(false)} report={report} />
+      ) : null}
+      {packing && data ? (
+        <PartsModal
+          item={packing}
+          items={data.items}
+          onClose={() => setPacking(null)}
+          report={report}
+        />
+      ) : null}
       {linking && data ? (
         <LinkModal
           material={linking}
@@ -257,8 +290,10 @@ function ItemsCard({
   onAdjust,
   onAlert,
   onHistory,
+  onParts,
 }: {
   items: Item[];
+  onParts: (item: Item) => void;
   onAdjust: (item: Item) => void;
   onAlert: (item: Item) => void;
   onHistory: (item: ItemKey) => void;
@@ -266,7 +301,7 @@ function ItemsCard({
   if (!items.length) {
     return (
       <EmptyState
-        description="Track stock on a physical shop product, or turn a physical registration material into an inventory item below."
+        description="Add a stock item, track stock on a physical shop product, or turn a physical registration material into an inventory item below."
         title="No tracked items yet"
       />
     );
@@ -276,9 +311,10 @@ function ItemsCard({
       <CardHeader>
         <CardTitle>Items</CardTitle>
         <CardDescription>
-          On hand is what should be in storage. Reserved units are set aside for
+          On hand is what should be in storage. Set aside units are for
           attendees of classes that haven't started; available is what's left
-          for new registrations and shop orders.
+          for new registrations and shop orders. Short units are owed to
+          attendees and missing from storage.
         </CardDescription>
       </CardHeader>
       <CardContent className="p-0">
@@ -287,8 +323,9 @@ function ItemsCard({
             <TR>
               <TH>Item</TH>
               <TH className="text-right">On hand</TH>
-              <TH className="text-right">Reserved</TH>
+              <TH className="text-right">Set aside</TH>
               <TH className="text-right">Available</TH>
+              <TH className="text-right">Short</TH>
               <TH className="text-right">Alert at</TH>
               <TH className="text-right">Our cost</TH>
               <TH className="text-right">Value</TH>
@@ -315,21 +352,20 @@ function ItemsCard({
                       <Badge tone={item.listed ? "success" : "neutral"}>
                         {item.listed ? "In the shop" : "Inventory only"}
                       </Badge>
-                      {item.short ? (
-                        <Badge tone="danger">{item.short} short</Badge>
-                      ) : null}
-                      {low && !item.short ? (
-                        <Badge tone="warning">Low</Badge>
-                      ) : null}
+                      {low ? <Badge tone="warning">Low</Badge> : null}
                       {item.materials.map((material) => (
                         <span key={material.id}>· {material.title}</span>
                       ))}
                     </div>
+                    <PartsSummary item={item} />
                   </TD>
                   <TD className="text-right tabular-nums">{item.onHand}</TD>
                   <TD className="text-right tabular-nums">{item.reserved}</TD>
                   <TD className="text-right font-medium tabular-nums">
                     {item.available}
+                  </TD>
+                  <TD className="text-right tabular-nums">
+                    {item.short ? <Badge tone="danger">{item.short}</Badge> : 0}
                   </TD>
                   <TD className="text-right tabular-nums">
                     {item.lowStock ?? "—"}
@@ -362,6 +398,14 @@ function ItemsCard({
                       >
                         Low-stock alert
                       </MenuItem>
+                      {item.partOf.length ? null : (
+                        <MenuItem
+                          icon={IconPackage}
+                          onSelect={() => onParts(item)}
+                        >
+                          Packed with
+                        </MenuItem>
+                      )}
                       <MenuItem
                         icon={IconHistory}
                         onSelect={() => onHistory(item)}
@@ -377,6 +421,33 @@ function ItemsCard({
         </Table>
       </CardContent>
     </Card>
+  );
+}
+
+function PartsSummary({ item }: { item: Item }) {
+  if (item.partOf.length) {
+    return (
+      <p className="mt-1 text-slate-500 text-xs">
+        Goes with {item.partOf.map((main) => main.title).join(", ")}
+      </p>
+    );
+  }
+  if (item.completeSets === undefined) {
+    return null;
+  }
+  return (
+    <div className="mt-1 space-y-0.5 text-slate-600 text-xs">
+      <p>Packed with {partsText(item.parts)}</p>
+      <p>
+        <span className="font-medium text-slate-900">
+          {item.completeSets} complete{" "}
+          {item.completeSets === 1 ? "set" : "sets"} available
+        </span>
+        {item.limitedBy?.length
+          ? `, limited by ${item.limitedBy.join(" and ")}`
+          : null}
+      </p>
+    </div>
   );
 }
 
@@ -529,6 +600,7 @@ function MovementsCard({
                   <TD className="text-right tabular-nums">{row.stock}</TD>
                   <TD className="text-slate-600">
                     {KIND_LABELS[row.kind]}
+                    {row.partOf ? ` · packed with ${row.partOf}` : null}
                     {row.order ? (
                       <>
                         {" · "}
@@ -758,6 +830,298 @@ function AlertModal({
             />
           )}
         </Field>
+      </form>
+    </Modal>
+  );
+}
+
+function CreateModal({
+  onClose,
+  report,
+}: {
+  onClose: () => void;
+  report: Report;
+}) {
+  const createItem = useMutation(api.inventory.createItem);
+  const [title, setTitle] = useState("");
+  const [sku, setSku] = useState("");
+  const [count, setCount] = useState("");
+  const [cost, setCost] = useState(0);
+  const [hasCost, setHasCost] = useState(false);
+  const [alertAt, setAlertAt] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const formId = "inventory-create-form";
+  return (
+    <Modal
+      description="Counted here only. Customers and students never see it."
+      footer={
+        <>
+          <Button onClick={onClose} size="sm" variant="secondary">
+            Cancel
+          </Button>
+          <Button disabled={saving} form={formId} size="sm" type="submit">
+            {saving ? "Saving…" : "Add item"}
+          </Button>
+        </>
+      }
+      onClose={onClose}
+      open
+      title="Add stock item"
+    >
+      <form
+        className="space-y-4"
+        id={formId}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setError("");
+          const units = count.trim();
+          const level = alertAt.trim();
+          if (!title.trim()) {
+            setError("Enter a name");
+            return;
+          }
+          if (!UNITS.test(units)) {
+            setError("Enter how many are in storage now");
+            return;
+          }
+          if (level && !UNITS.test(level)) {
+            setError("Enter a whole number for the alert, or leave it blank");
+            return;
+          }
+          setSaving(true);
+          try {
+            await createItem({
+              title,
+              sku: sku.trim() || undefined,
+              costCents: hasCost ? cost : undefined,
+              startingCount: Number(units),
+              lowStock: level ? Number(level) : undefined,
+            });
+            report(`Added ${title.trim()}.`);
+            onClose();
+          } catch (failure) {
+            setError(errorText(failure));
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        <Field label="Name" required>
+          {(p) => (
+            <TextInput
+              {...p}
+              maxLength={200}
+              onChange={(event) => setTitle(event.target.value)}
+              value={title}
+            />
+          )}
+        </Field>
+        <Field label="SKU">
+          {(p) => (
+            <TextInput
+              {...p}
+              maxLength={100}
+              onChange={(event) => setSku(event.target.value)}
+              value={sku}
+            />
+          )}
+        </Field>
+        <Field label="In storage now" required>
+          {(p) => (
+            <TextInput
+              {...p}
+              inputMode="numeric"
+              onChange={(event) => setCount(event.target.value)}
+              value={count}
+            />
+          )}
+        </Field>
+        <Field
+          hint="Staff get an email when available stock falls to this number. Leave it blank for no alert."
+          label="Low-stock alert at"
+        >
+          {(p) => (
+            <TextInput
+              {...p}
+              inputMode="numeric"
+              onChange={(event) => setAlertAt(event.target.value)}
+              value={alertAt}
+            />
+          )}
+        </Field>
+        <Toggle
+          checked={hasCost}
+          label="I know what each one costs us"
+          onChange={setHasCost}
+        />
+        {hasCost ? (
+          <Field label="Our cost per unit">
+            {(p) => <MoneyInput {...p} onChange={setCost} value={cost} />}
+          </Field>
+        ) : null}
+        {error ? (
+          <p className="text-rose-700 text-sm" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </Modal>
+  );
+}
+
+function PartsModal({
+  item,
+  items,
+  onClose,
+  report,
+}: {
+  item: Item;
+  items: Item[];
+  onClose: () => void;
+  report: Report;
+}) {
+  const setParts = useMutation(api.inventory.setParts);
+  const [rows, setRows] = useState(() =>
+    (item.parts.length ? item.parts : [undefined]).map((part) => ({
+      id: crypto.randomUUID(),
+      target: part ? key(part) : "",
+      quantity: String(part?.quantity ?? 1),
+    }))
+  );
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const choices = items.filter(
+    (choice) => key(choice) !== key(item) && !choice.parts.length
+  );
+  const update = (id: string, change: { target?: string; quantity?: string }) =>
+    setRows((current) =>
+      current.map((row) => (row.id === id ? { ...row, ...change } : row))
+    );
+  const formId = "inventory-parts-form";
+  return (
+    <Modal
+      description="Counted and taken from storage with every one that's registered or sold. Only staff see this list. Items set aside for attendees and not handed out yet are updated to match."
+      footer={
+        <>
+          <Button onClick={onClose} size="sm" variant="secondary">
+            Cancel
+          </Button>
+          <Button disabled={saving} form={formId} size="sm" type="submit">
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </>
+      }
+      onClose={onClose}
+      open
+      title={`Packed with each ${item.title}`}
+    >
+      <form
+        className="space-y-4"
+        id={formId}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setError("");
+          const parts = rows.flatMap((row) => {
+            const part = choices.find((choice) => key(choice) === row.target);
+            return part
+              ? [
+                  {
+                    productId: part.productId,
+                    variantId: part.variantId,
+                    quantity: UNITS.test(row.quantity.trim())
+                      ? Number(row.quantity)
+                      : 0,
+                  },
+                ]
+              : [];
+          });
+          setSaving(true);
+          try {
+            await setParts({
+              productId: item.productId,
+              variantId: item.variantId,
+              parts,
+            });
+            report(
+              parts.length
+                ? `Saved what ${item.title} is packed with.`
+                : `${item.title} no longer has parts.`
+            );
+            onClose();
+          } catch (failure) {
+            setError(errorText(failure));
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {rows.map((row) => (
+          <div className="flex items-end gap-2" key={row.id}>
+            <Field className="min-w-0 flex-1" label="Item">
+              {(p) => (
+                <Select
+                  {...p}
+                  onChange={(event) =>
+                    update(row.id, { target: event.target.value })
+                  }
+                  value={row.target}
+                >
+                  <option value="">Choose an item</option>
+                  {choices.map((choice) => (
+                    <option key={key(choice)} value={key(choice)}>
+                      {choice.title}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field className="w-20" label="Quantity">
+              {(p) => (
+                <TextInput
+                  {...p}
+                  inputMode="numeric"
+                  onChange={(event) =>
+                    update(row.id, { quantity: event.target.value })
+                  }
+                  value={row.quantity}
+                />
+              )}
+            </Field>
+            <Button
+              onClick={() =>
+                setRows((current) => current.filter((r) => r.id !== row.id))
+              }
+              size="sm"
+              variant="ghost"
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+        {rows.length ? null : (
+          <p className="text-slate-500 text-sm">
+            Nothing is packed with this item.
+          </p>
+        )}
+        <Button
+          onClick={() =>
+            setRows((current) => [
+              ...current,
+              { id: crypto.randomUUID(), target: "", quantity: "1" },
+            ])
+          }
+          size="sm"
+          variant="secondary"
+        >
+          <IconPlusMedium aria-hidden="true" className="h-4 w-4" />
+          Add another item
+        </Button>
+        {error ? (
+          <p className="text-rose-700 text-sm" role="alert">
+            {error}
+          </p>
+        ) : null}
       </form>
     </Modal>
   );

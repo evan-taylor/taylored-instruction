@@ -22,7 +22,7 @@ import {
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, query } from "./_generated/server";
-import { adjustStock } from "./inventoryHelpers";
+import { completeStock, lineLimits, takeStock } from "./inventoryHelpers";
 import { portalEmail, rate } from "./registrationHelpers";
 import {
   imageUrls,
@@ -61,13 +61,21 @@ async function visibleProducts(ctx: QueryCtx, instructorsOnly = false) {
   );
 }
 
-function inStock(variant: Doc<"shopProducts">["variants"][number]) {
-  return variant.stock === undefined || variant.stock > 0;
+/** Whether a complete unit can ship, counting what it's packed with. */
+async function inStock(
+  ctx: QueryCtx,
+  productId: Id<"shopProducts">,
+  variantId: string
+) {
+  return ((await completeStock(ctx, { productId, variantId })) ?? 1) > 0;
 }
 
 async function toCard(ctx: QueryCtx, item: Doc<"shopProducts">) {
   const [first] = item.images;
   const { min, max } = priceRange(item.variants);
+  const stocked = await Promise.all(
+    item.variants.map((variant) => inStock(ctx, item._id, variant.id))
+  );
   return {
     id: item._id,
     slug: item.slug,
@@ -82,7 +90,7 @@ async function toCard(ctx: QueryCtx, item: Doc<"shopProducts">) {
     minCents: min,
     maxCents: max,
     instructorsOnly: item.instructorsOnly,
-    inStock: item.variants.some(inStock),
+    inStock: stocked.some(Boolean),
   };
 }
 
@@ -207,6 +215,9 @@ async function productDetail(
     found.categoryIds.map((id) => ctx.db.get(id))
   );
   const images = await imageUrls(ctx, found.images);
+  const stocked = await Promise.all(
+    found.variants.map((variant) => inStock(ctx, found._id, variant.id))
+  );
   return {
     id: found._id,
     slug: found.slug,
@@ -216,13 +227,13 @@ async function productDetail(
     instructorsOnly: found.instructorsOnly,
     images: images.map((i) => ({ url: i.url, alt: i.alt || found.title })),
     options: found.options,
-    variants: found.variants.map((variant) => ({
+    variants: found.variants.map((variant, index) => ({
       id: variant.id,
       options: variant.options,
       title: variantLabel(found, variant),
       cents: variant.cents,
       sku: variant.sku,
-      inStock: inStock(variant),
+      inStock: stocked[index] ?? true,
       image: variant.image,
     })),
     categories: categoryDocs
@@ -307,8 +318,12 @@ async function priceCart(
     throw new ConvexError("Each item can appear in the cart only once");
   }
   const instructor = await instructorAccess(ctx);
+  const limits = await lineLimits(
+    ctx,
+    items.map((item) => ({ ...item, quantity: Math.trunc(item.quantity) }))
+  );
   return await Promise.all(
-    items.map(async (item): Promise<PricedLine> => {
+    items.map(async (item, index): Promise<PricedLine> => {
       const found = await ctx.db.get(item.productId);
       const variant = found?.variants.find((x) => x.id === item.variantId);
       if (!(found && variant) || found.archived || !found.active) {
@@ -350,7 +365,7 @@ async function priceCart(
           : null,
         problem: lineProblem(
           quantity,
-          variant.stock,
+          limits[index],
           found.instructorsOnly && !instructor
         ),
       };
@@ -486,7 +501,7 @@ export const createOrder = internalMutation({
     }
     const now = Date.now();
     if (existing) {
-      const held = await adjustStock(ctx, lines, -1, {
+      const held = await takeStock(ctx, lines, {
         kind: "shop-sale",
         orderId: existing._id,
       });
@@ -520,7 +535,7 @@ export const createOrder = internalMutation({
       refundReserved: 0,
       analytics: boundedAnalytics(args.analytics),
     });
-    const held = await adjustStock(ctx, lines, -1, {
+    const held = await takeStock(ctx, lines, {
       kind: "shop-sale",
       orderId: id,
     });
