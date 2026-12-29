@@ -1,9 +1,13 @@
 import { paginationOptsValidator } from "convex/server";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import { ADMIN_EMAILS } from "../shared/adminEmails";
 import { BATCH, cents } from "../shared/registration/domain";
 import { slugify } from "../shared/shop/domain";
-import { inventoryMovementKind } from "../shared/shop/validators";
+import {
+  inventoryMovementKind,
+  type StockItem,
+  stockItem,
+} from "../shared/shop/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -15,6 +19,10 @@ import {
 } from "./_generated/server";
 import {
   adjustStock,
+  completeSets,
+  holdUnits,
+  itemKey,
+  packedIn,
   recordMovement,
   settleStartedHolds,
   syncSeatInventory,
@@ -25,6 +33,10 @@ import { variantLabel } from "./shopHelpers";
 
 /** Attendees a session summary or a link backfill reads at most. */
 const SEAT_CAP = 500;
+const MAX_PARTS = 10;
+const MAX_PART_QUANTITY = 100;
+/** Attendees updated per run after a parts change; each can move many items. */
+const PARTS_PAGE = 20;
 
 async function admin(ctx: QueryCtx) {
   const actor = await staff(ctx);
@@ -42,6 +54,11 @@ function itemName(product: Doc<"shopProducts">, variantId: string) {
   const variant = product.variants.find((item) => item.id === variantId);
   const label = variant ? variantLabel(product, variant) : "";
   return label ? `${product.title} (${label})` : product.title;
+}
+
+async function titleOf(ctx: QueryCtx, item: StockItem) {
+  const product = await ctx.db.get(item.productId);
+  return product ? itemName(product, item.variantId) : "Deleted product";
 }
 
 /**
@@ -64,7 +81,7 @@ async function reservations(
           .eq("state", state)
       )
       .collect();
-    return holds.length;
+    return holds.reduce((sum, hold) => sum + holdUnits(hold), 0);
   };
   const [reserved, short] = await Promise.all([count("held"), count("short")]);
   return { reserved, short };
@@ -85,6 +102,21 @@ const itemRow = v.object({
   materials: v.array(
     v.object({ id: v.id("registrationMaterials"), title: v.string() })
   ),
+  /** What one unit is packed with. */
+  parts: v.array(
+    v.object({
+      ...stockItem.fields,
+      title: v.string(),
+      quantity: v.number(),
+      available: v.number(),
+    })
+  ),
+  /** The items this one is packed with. */
+  partOf: v.array(v.object({ ...stockItem.fields, title: v.string() })),
+  /** Complete sets that can go out from available stock; only with parts. */
+  completeSets: v.optional(v.number()),
+  /** The items that run out first at that number. */
+  limitedBy: v.optional(v.array(v.string())),
 });
 
 const materialRow = v.object({
@@ -123,7 +155,7 @@ export const items = query({
       ctx.db
         .query("shopProducts")
         .withIndex("by_archived_and_sortOrder", (q) => q.eq("archived", false))
-        .take(BATCH),
+        .collect(),
       ctx.db.query("registrationMaterials").take(BATCH * 2),
     ]);
     const physical = products.filter((product) => product.kind === "physical");
@@ -143,14 +175,36 @@ export const items = query({
         .filter((variant) => variant.stock !== undefined)
         .map((variant) => ({ product, variant }))
     );
+    const stockOf = new Map(
+      tracked.map(({ product, variant }) => [
+        itemKey({ productId: product._id, variantId: variant.id }),
+        variant.stock ?? 0,
+      ])
+    );
     const rows = await Promise.all(
       tracked.map(async ({ product, variant }) => {
         const available = variant.stock ?? 0;
-        const { reserved, short } = await reservations(
-          ctx,
-          product._id,
-          variant.id
-        );
+        const self = { productId: product._id, variantId: variant.id };
+        const [{ reserved, short }, sets, parts] = await Promise.all([
+          reservations(ctx, product._id, variant.id),
+          completeSets(ctx, self),
+          Promise.all(
+            (variant.parts ?? []).map(async (part) => ({
+              ...part,
+              title: await titleOf(ctx, part),
+              available: stockOf.get(itemKey(part)) ?? 0,
+            }))
+          ),
+        ]);
+        const partOf = tracked
+          .filter((main) =>
+            main.variant.parts?.some((part) => itemKey(part) === itemKey(self))
+          )
+          .map((main) => ({
+            productId: main.product._id,
+            variantId: main.variant.id,
+            title: itemName(main.product, main.variant.id),
+          }));
         return {
           productId: product._id,
           variantId: variant.id,
@@ -164,6 +218,12 @@ export const items = query({
           lowStock: variant.lowStock,
           costCents: variant.costCents,
           materials: linkedTo(product._id, variant.id),
+          parts,
+          partOf,
+          completeSets: sets?.count,
+          limitedBy:
+            sets &&
+            (await Promise.all(sets.limits.map((item) => titleOf(ctx, item)))),
         };
       })
     );
@@ -221,6 +281,8 @@ export const movements = query({
           v.object({ id: v.id("shopOrders"), number: v.string() })
         ),
         attendee: v.optional(v.string()),
+        /** The item these units were packed with, when they moved with it. */
+        partOf: v.optional(v.string()),
         sessionId: v.optional(v.id("registrationSessions")),
         actor: v.optional(v.string()),
       })
@@ -265,6 +327,9 @@ export const movements = query({
           note: movement.note,
           order: order ? { id: order._id, number: order.number } : undefined,
           attendee: seat?.name,
+          partOf: movement.partOf
+            ? await titleOf(ctx, movement.partOf)
+            : undefined,
           sessionId: seat?.sessionId,
           actor: actor?.email ?? undefined,
         };
@@ -356,6 +421,15 @@ export const adjust = mutation({
   },
 });
 
+function checkLowStock(lowStock: number | undefined) {
+  if (
+    lowStock !== undefined &&
+    !(Number.isSafeInteger(lowStock) && lowStock >= 0)
+  ) {
+    throw new ConvexError("Enter a whole number of units");
+  }
+}
+
 /** The available count at or below which staff get a low-stock email. */
 export const setLowStock = mutation({
   args: {
@@ -371,12 +445,7 @@ export const setLowStock = mutation({
       args.productId,
       args.variantId
     );
-    if (
-      args.lowStock !== undefined &&
-      !(Number.isSafeInteger(args.lowStock) && args.lowStock >= 0)
-    ) {
-      throw new ConvexError("Enter a whole number of units");
-    }
+    checkLowStock(args.lowStock);
     await ctx.db.patch(product._id, {
       variants: product.variants.map((variant) =>
         variant.id === args.variantId
@@ -569,6 +638,263 @@ export const linkMaterial = mutation({
   },
 });
 
+/** Adds a one-variant physical product and starts its count. */
+async function insertItem(
+  ctx: MutationCtx,
+  item: {
+    title: string;
+    description: string;
+    cents: number;
+    sku?: string;
+    costCents?: number;
+    lowStock?: number;
+    taxCode?: string;
+    active: boolean;
+  },
+  startingCount: number,
+  actor: string
+) {
+  const base = slugify(item.title) || "item";
+  const similar = await ctx.db
+    .query("shopProducts")
+    .withIndex("by_slug", (q) => q.gte("slug", base).lt("slug", `${base}.`))
+    .take(BATCH);
+  const used = new Set(similar.map((existing) => existing.slug));
+  const suffix =
+    Array.from({ length: BATCH }, (_, i) => i + 2).find(
+      (n) => !used.has(`${base}-${n}`)
+    ) ?? Date.now();
+  const slug = used.has(base) ? `${base}-${suffix}` : base;
+  const last = await ctx.db
+    .query("shopProducts")
+    .withIndex("by_archived_and_sortOrder", (q) => q.eq("archived", false))
+    .order("desc")
+    .first();
+  const productId = await ctx.db.insert("shopProducts", {
+    title: item.title,
+    slug,
+    description: item.description,
+    kind: "physical",
+    images: [],
+    options: [],
+    variants: [
+      {
+        id: "default",
+        options: [],
+        cents: item.cents,
+        sku: item.sku,
+        costCents: item.costCents,
+        lowStock: item.lowStock,
+      },
+    ],
+    taxCode: item.taxCode,
+    active: item.active,
+    archived: false,
+    categoryIds: [],
+    sortOrder: (last?.sortOrder ?? 0) + 1,
+    instructorsOnly: false,
+    updatedAt: Date.now(),
+  });
+  const product = (await ctx.db.get(productId)) as Doc<"shopProducts">;
+  await startCount(ctx, product, "default", startingCount, actor);
+  return productId;
+}
+
+/**
+ * Creates an item that only counts stock, such as a binder: hidden from the
+ * shop, without a price, and with no registration material.
+ */
+export const createItem = mutation({
+  args: {
+    title: v.string(),
+    sku: v.optional(v.string()),
+    costCents: v.optional(v.number()),
+    startingCount: v.number(),
+    lowStock: v.optional(v.number()),
+  },
+  returns: v.id("shopProducts"),
+  handler: async (ctx, args) => {
+    const actor = await admin(ctx);
+    const title = args.title.trim().slice(0, 200);
+    if (!title) {
+      throw new ConvexError("Enter a name");
+    }
+    if (args.costCents !== undefined) {
+      cents(args.costCents);
+    }
+    checkLowStock(args.lowStock);
+    const productId = await insertItem(
+      ctx,
+      {
+        title,
+        description: "",
+        cents: 0,
+        sku: args.sku?.trim() || undefined,
+        costCents: args.costCents,
+        lowStock: args.lowStock,
+        active: false,
+      },
+      args.startingCount,
+      actor.userId
+    );
+    await audit(
+      ctx,
+      actor.userId,
+      "inventory-item-created",
+      productId,
+      `${title}: ${args.startingCount} in storage`
+    );
+    return productId;
+  },
+});
+
+async function checkParts(
+  ctx: QueryCtx,
+  item: StockItem,
+  parts: (StockItem & { quantity: number })[]
+) {
+  if (parts.length > MAX_PARTS) {
+    throw new ConvexError(`An item can have at most ${MAX_PARTS} parts`);
+  }
+  if (new Set(parts.map(itemKey)).size !== parts.length) {
+    throw new ConvexError("Add each part once and set its quantity");
+  }
+  const [main] = await packedIn(ctx, item);
+  if (main) {
+    throw new ConvexError(
+      `This item is packed with ${main.title}, so it can't have parts of its own`
+    );
+  }
+  await Promise.all(
+    parts.map(async (part) => {
+      if (itemKey(part) === itemKey(item)) {
+        throw new ConvexError("An item can't be packed with itself");
+      }
+      const { product, variant } = await trackedVariant(
+        ctx,
+        part.productId,
+        part.variantId
+      );
+      const name = itemName(product, variant.id);
+      if (product.archived || variant.stock === undefined) {
+        throw new ConvexError(`Turn on stock tracking for ${name} first`);
+      }
+      if (variant.parts?.length) {
+        throw new ConvexError(
+          `${name} has parts of its own, so it can't be a part`
+        );
+      }
+      if (
+        !Number.isSafeInteger(part.quantity) ||
+        part.quantity < 1 ||
+        part.quantity > MAX_PART_QUANTITY
+      ) {
+        throw new ConvexError(
+          `Choose a quantity from 1 to ${MAX_PART_QUANTITY} for ${name}`
+        );
+      }
+    })
+  );
+}
+
+/**
+ * Says what an item is packed with; an empty list clears it. Items set aside
+ * for attendees and not handed out yet are matched to the new list. Shop
+ * orders keep what they already took.
+ */
+export const setParts = mutation({
+  args: {
+    ...stockItem.fields,
+    parts: v.array(v.object({ ...stockItem.fields, quantity: v.number() })),
+  },
+  returns: v.null(),
+  handler: async (ctx, { parts, ...item }) => {
+    const actor = await admin(ctx);
+    const { product, variant } = await trackedVariant(
+      ctx,
+      item.productId,
+      item.variantId
+    );
+    if (variant.stock === undefined) {
+      throw new ConvexError("Turn on stock tracking for this item first");
+    }
+    if (parts.length) {
+      await checkParts(ctx, item, parts);
+    }
+    await ctx.db.patch(product._id, {
+      variants: product.variants.map((existing) =>
+        existing.id === variant.id
+          ? { ...existing, parts: parts.length ? parts : undefined }
+          : existing
+      ),
+    });
+    const names = await Promise.all(
+      parts.map(
+        async (part) => `${part.quantity} × ${await titleOf(ctx, part)}`
+      )
+    );
+    await audit(
+      ctx,
+      actor.userId,
+      "inventory-parts-set",
+      product._id,
+      `${itemName(product, variant.id)}: ${names.join(", ") || "no parts"}`
+    );
+    await matchParts(ctx, item, "held", null);
+    return null;
+  },
+});
+
+/** Matches one page of set-aside items to their parts list, then the next. */
+async function matchParts(
+  ctx: MutationCtx,
+  item: StockItem,
+  state: "held" | "short",
+  cursor: string | null
+) {
+  const page = await ctx.db
+    .query("inventoryHolds")
+    .withIndex("by_productId_and_variantId_and_state", (q) =>
+      q
+        .eq("productId", item.productId)
+        .eq("variantId", item.variantId)
+        .eq("state", state)
+    )
+    .paginate({ cursor, numItems: PARTS_PAGE });
+  await page.page.reduce(async (before, hold) => {
+    await before;
+    if (await upcoming(ctx, await ctx.db.get(hold.seatId))) {
+      await syncSeatInventory(ctx, hold.seatId);
+    }
+  }, Promise.resolve());
+  if (!page.isDone) {
+    await ctx.scheduler.runAfter(0, internal.inventory.matchPartsPage, {
+      ...item,
+      state,
+      cursor: page.continueCursor,
+    });
+  } else if (state === "held") {
+    await ctx.scheduler.runAfter(0, internal.inventory.matchPartsPage, {
+      ...item,
+      state: "short",
+      cursor: null,
+    });
+  }
+}
+
+export const matchPartsPage = internalMutation({
+  args: {
+    ...stockItem.fields,
+    state: v.union(v.literal("held"), v.literal("short")),
+    cursor: v.union(v.string(), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { state, cursor, ...item }) => {
+    await matchParts(ctx, item, state, cursor);
+    return null;
+  },
+});
+
 /** Makes a new physical shop item from a material and links it. */
 export const convertMaterial = mutation({
   args: {
@@ -591,48 +917,20 @@ export const convertMaterial = mutation({
         "Give the material a price before listing it in the shop"
       );
     }
-    const base = slugify(material.title) || "item";
-    const similar = await ctx.db
-      .query("shopProducts")
-      .withIndex("by_slug", (q) => q.gte("slug", base).lt("slug", `${base}.`))
-      .take(BATCH);
-    const used = new Set(similar.map((existing) => existing.slug));
-    const suffix =
-      Array.from({ length: BATCH }, (_, i) => i + 2).find(
-        (n) => !used.has(`${base}-${n}`)
-      ) ?? Date.now();
-    const slug = used.has(base) ? `${base}-${suffix}` : base;
-    const last = await ctx.db
-      .query("shopProducts")
-      .withIndex("by_archived_and_sortOrder", (q) => q.eq("archived", false))
-      .order("desc")
-      .first();
-    const productId = await ctx.db.insert("shopProducts", {
-      title: material.title,
-      slug,
-      description: material.description ?? material.summary ?? "",
-      kind: "physical",
-      images: [],
-      options: [],
-      variants: [
-        {
-          id: "default",
-          options: [],
-          cents: price,
-          sku: material.sku,
-          costCents: args.costCents,
-        },
-      ],
-      taxCode: material.taxCode,
-      active: args.listed,
-      archived: false,
-      categoryIds: [],
-      sortOrder: (last?.sortOrder ?? 0) + 1,
-      instructorsOnly: false,
-      updatedAt: Date.now(),
-    });
-    const product = (await ctx.db.get(productId)) as Doc<"shopProducts">;
-    await startCount(ctx, product, "default", args.startingCount, actor.userId);
+    const productId = await insertItem(
+      ctx,
+      {
+        title: material.title,
+        description: material.description ?? material.summary ?? "",
+        cents: price,
+        sku: material.sku,
+        costCents: args.costCents,
+        taxCode: material.taxCode,
+        active: args.listed,
+      },
+      args.startingCount,
+      actor.userId
+    );
     await link(ctx, material, productId, "default");
     await audit(
       ctx,
@@ -645,6 +943,50 @@ export const convertMaterial = mutation({
   },
 });
 
+const partToBring = v.object({
+  title: v.string(),
+  quantity: v.number(),
+  short: v.number(),
+});
+
+/** Adds up rows for the same part. */
+function sumParts(parts: Infer<typeof partToBring>[]) {
+  const totals = new Map<string, Infer<typeof partToBring>>();
+  for (const part of parts) {
+    const sum = totals.get(part.title);
+    totals.set(part.title, {
+      title: part.title,
+      quantity: (sum?.quantity ?? 0) + part.quantity,
+      short: (sum?.short ?? 0) + part.short,
+    });
+  }
+  return totals.size ? [...totals.values()] : undefined;
+}
+
+/** The parts recorded for one material an attendee is owed or already has. */
+async function heldParts(
+  ctx: QueryCtx,
+  holds: Doc<"inventoryHolds">[],
+  materialId: Id<"registrationMaterials">
+) {
+  return sumParts(
+    await Promise.all(
+      holds
+        .filter(
+          (hold) =>
+            hold.partOf &&
+            hold.materialId === materialId &&
+            hold.state !== "released"
+        )
+        .map(async (hold) => ({
+          title: await titleOf(ctx, hold),
+          quantity: holdUnits(hold),
+          short: hold.state === "short" ? holdUnits(hold) : 0,
+        }))
+    )
+  );
+}
+
 /** What instructors bring to one class: each attendee's physical items. */
 export const sessionItems = query({
   args: { sessionId: v.id("registrationSessions") },
@@ -655,6 +997,8 @@ export const sessionItems = query({
         owed: v.number(),
         handedOut: v.number(),
         short: v.number(),
+        /** Parts still to bring with this item, across attendees. */
+        parts: v.optional(v.array(partToBring)),
       })
     ),
     attendees: v.array(
@@ -666,6 +1010,8 @@ export const sessionItems = query({
             title: v.string(),
             handedOut: v.boolean(),
             short: v.boolean(),
+            /** What was set aside with it. */
+            parts: v.optional(v.array(partToBring)),
           })
         ),
       })
@@ -689,24 +1035,29 @@ export const sessionItems = query({
           ctx.db
             .query("inventoryHolds")
             .withIndex("by_seatId", (q) => q.eq("seatId", seat._id))
-            .take(BATCH),
+            .collect(),
         ]);
-        const owed = entitlements
-          .filter(
-            (e) =>
-              e.kind === "physical" &&
-              (e.state === "pending" || e.state === "fulfilled")
-          )
-          .map((e) => ({
-            title: e.title,
-            handedOut: e.state === "fulfilled",
-            short:
-              e.state === "pending" &&
-              holds.some(
-                (hold) =>
-                  hold.materialId === e.materialId && hold.state === "short"
-              ),
-          }));
+        const owed = await Promise.all(
+          entitlements
+            .filter(
+              (e) =>
+                e.kind === "physical" &&
+                (e.state === "pending" || e.state === "fulfilled")
+            )
+            .map(async (e) => ({
+              title: e.title,
+              handedOut: e.state === "fulfilled",
+              short:
+                e.state === "pending" &&
+                holds.some(
+                  (hold) =>
+                    hold.materialId === e.materialId &&
+                    hold.state === "short" &&
+                    !hold.partOf
+                ),
+              parts: await heldParts(ctx, holds, e.materialId),
+            }))
+        );
         return { seatId: seat._id, name: seat.name, items: owed };
       })
     );
@@ -725,6 +1076,9 @@ export const sessionItems = query({
         owed: all.length,
         handedOut: all.filter((item) => item.handedOut).length,
         short: all.filter((item) => item.short).length,
+        parts: sumParts(
+          all.flatMap((item) => (item.handedOut ? [] : (item.parts ?? [])))
+        ),
       };
     });
     return { totals, attendees: withItems };
@@ -780,12 +1134,16 @@ export const shortageAlert = internalMutation({
       ? itemName(product, hold.variantId)
       : (material?.title ?? "A physical item");
     const where = session ? ` for ${session.title}` : "";
+    const student = seat?.name ?? "An attendee";
+    const body = hold.partOf
+      ? `${student} registered${where} and is owed ${name}, packed with ${await titleOf(ctx, hold.partOf)}, but ${holdUnits(hold)} more ${holdUnits(hold) === 1 ? "is" : "are"} needed than storage has. The registration went through. Record new stock on the Inventory page and it's set aside for them automatically.`
+      : `${student} registered${where} and is owed ${name}, but none are left in storage. The registration went through. Record new stock on the Inventory page and a unit is set aside for them automatically.`;
     await enqueue(ctx, {
       key: `inventory-short:${hold._id}`,
       kind: "email",
       recipient: staffInbox(),
       subject: `Out of stock: ${name}`,
-      body: `${seat?.name ?? "An attendee"} registered${where} and is owed ${name}, but none are left in storage. The registration went through. Record new stock on the Inventory page and a unit is set aside for them automatically.`,
+      body,
       due: Date.now(),
       seatId: seat?._id,
     });

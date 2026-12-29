@@ -552,6 +552,65 @@ describe("shop MCP tools", () => {
     expect((await products(f))[0]?.variants[0]?.stock).toBe(15);
   });
 
+  it("creates a stock-only item, packs it with another, and clears it", async () => {
+    const f = await setup();
+    const { material } = await physicalMaterial(f);
+    const converted = await f.call("inventory_convert_material", {
+      materialId: material,
+      startingCount: 5,
+    });
+    const created = await f.call("inventory_create_item", {
+      title: "3-inch binder",
+      sku: "BIND-3",
+      cost: 425,
+      startingCount: 7,
+      lowStock: 4,
+    });
+    expect(created.error).toBeUndefined();
+    const { productId: main } = converted.data;
+    const { productId: binder } = created.data;
+    const set = await f.call("inventory_set_parts", {
+      productId: main,
+      parts: [{ productId: binder, quantity: 2 }],
+    });
+    expect(set.error).toBeUndefined();
+    const listed = await f.call("inventory_list");
+    expect(listed.data.items).toEqual([
+      expect.objectContaining({
+        productId: main,
+        parts: [
+          expect.objectContaining({
+            productId: binder,
+            title: "3-inch binder",
+            quantity: 2,
+            available: 7,
+          }),
+        ],
+        completeSets: 3,
+        limitedBy: ["3-inch binder"],
+      }),
+      expect.objectContaining({
+        productId: binder,
+        listed: false,
+        available: 7,
+        lowStock: 4,
+        costCents: 425,
+      }),
+    ]);
+    const nested = await f.call("inventory_set_parts", {
+      productId: binder,
+      parts: [{ productId: main, quantity: 1 }],
+    });
+    expect(nested.error).toContain("can't have parts of its own");
+    const cleared = await f.call("inventory_set_parts", {
+      productId: main,
+      parts: [],
+    });
+    expect(cleared.error).toBeUndefined();
+    const after = await f.call("inventory_list");
+    expect((after.data.items as { parts: unknown[] }[])[0]?.parts).toEqual([]);
+  });
+
   it("links a material to an existing physical product with a starting count", async () => {
     const f = await setup();
     const { material } = await physicalMaterial(f);

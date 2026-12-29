@@ -11,7 +11,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { adjustStock } from "./inventoryHelpers";
+import { takeStock } from "./inventoryHelpers";
 import { audit, enqueue } from "./registrationHelpers";
 import schema from "./schema";
 import { orderDownloads } from "./shop";
@@ -390,7 +390,7 @@ async function trackPaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
  */
 export async function settlePaid(ctx: MutationCtx, order: Doc<"shopOrders">) {
   if (!order.heldStock) {
-    const taken = await adjustStock(ctx, order.lines, -1, {
+    const taken = await takeStock(ctx, order.lines, {
       kind: "shop-sale",
       orderId: order._id,
     });

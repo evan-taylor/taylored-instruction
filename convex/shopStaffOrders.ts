@@ -19,7 +19,7 @@ import {
   type QueryCtx,
   query,
 } from "./_generated/server";
-import { adjustStock } from "./inventoryHelpers";
+import { completeStock, lineLimits, takeStock } from "./inventoryHelpers";
 import { audit, staff } from "./registrationHelpers";
 import { nextOrderNumber } from "./shop";
 import { settlePaid } from "./shopFulfillment";
@@ -78,18 +78,25 @@ export const billableProducts = query({
       .query("shopProducts")
       .withIndex("by_archived_and_sortOrder", (q) => q.eq("archived", false))
       .collect();
-    return products.map((product) => ({
-      id: product._id,
-      title: product.title,
-      kind: product.kind,
-      active: product.active,
-      variants: product.variants.map((variant) => ({
-        id: variant.id,
-        title: variantLabel(product, variant),
-        cents: variant.cents,
-        stock: variant.stock,
-      })),
-    }));
+    return await Promise.all(
+      products.map(async (product) => ({
+        id: product._id,
+        title: product.title,
+        kind: product.kind,
+        active: product.active,
+        variants: await Promise.all(
+          product.variants.map(async (variant) => ({
+            id: variant.id,
+            title: variantLabel(product, variant),
+            cents: variant.cents,
+            stock: await completeStock(ctx, {
+              productId: product._id,
+              variantId: variant.id,
+            }),
+          }))
+        ),
+      }))
+    );
   },
 });
 
@@ -120,8 +127,9 @@ async function orderLines(
   if (keys.size !== items.length) {
     throw new ConvexError("Add each product variant once");
   }
+  const limits = await lineLimits(ctx, items);
   return await Promise.all(
-    items.map(async (item): Promise<OrderLine> => {
+    items.map(async (item, index): Promise<OrderLine> => {
       const product = await ctx.db.get(item.productId);
       const variant = product?.variants.find((x) => x.id === item.variantId);
       if (!(product && variant) || product.archived) {
@@ -136,9 +144,10 @@ async function orderLines(
           `Choose a quantity from 1 to ${MAX_LINE_QUANTITY} for ${product.title}`
         );
       }
-      if (variant.stock !== undefined && variant.stock < item.quantity) {
+      const limit = limits[index];
+      if (limit !== undefined && limit < item.quantity) {
         throw new ConvexError(
-          `Only ${variant.stock} of ${product.title} left in stock`
+          `Only ${limit} of ${product.title} left in stock`
         );
       }
       const price = item.cents ?? variant.cents;
@@ -262,7 +271,7 @@ export const createStaffOrder = mutation({
         daysUntilDue: args.daysUntilDue,
       },
     });
-    const held = await adjustStock(ctx, lines, -1, {
+    const held = await takeStock(ctx, lines, {
       kind: "shop-sale",
       orderId: id,
       actor: actor.userId,

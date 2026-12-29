@@ -72,11 +72,93 @@ async function onlyVariant(ctx: McpContext, productId: Id<"shopProducts">) {
 
 export function registerInventoryTools(server: McpServer, ctx: McpContext) {
   server.registerTool(
+    "inventory_create_item",
+    {
+      title: "Create stock-only item",
+      description:
+        "Creates an item that only counts stock, such as a binder: hidden from the shop, no price, no registration material. startingCount is the units in storage now, cost is our cost per unit in cents, lowStock is the available count at or below which staff get an email. Use inventory_set_parts to pack it with another item. Audited under the token's administrator.",
+      inputSchema: {
+        title: z.string().min(1).max(200),
+        sku: z.string().max(100).optional(),
+        cost: count.optional(),
+        startingCount: count,
+        lowStock: count.optional(),
+      },
+      annotations: WRITE,
+    },
+    (args) =>
+      run(async () => {
+        const productId = await ctx.convex.mutation(api.inventory.createItem, {
+          title: args.title,
+          sku: args.sku,
+          costCents: args.cost,
+          startingCount: args.startingCount,
+          lowStock: args.lowStock,
+        });
+        return ok({ productId }, "Stock-only item created");
+      })
+  );
+
+  server.registerTool(
+    "inventory_set_parts",
+    {
+      title: "Set what an item is packed with",
+      description:
+        "Replaces the list of tracked items packed with each unit of an item, such as 2 binders with a manual; an empty list clears it. Registrations and shop orders then take and return the parts with the item. Items already set aside for attendees and not handed out are matched to the new list right away; open shop orders keep what they took. The shop sells only complete sets. Parts are one level deep: a part can't have parts. Audited under the token's administrator.",
+      inputSchema: {
+        productId: id.describe("shopProducts id of the main item"),
+        variantId: z
+          .string()
+          .optional()
+          .describe("Needed only when the product has several variants"),
+        parts: z
+          .array(
+            z.object({
+              productId: id.describe("shopProducts id of the part"),
+              variantId: z
+                .string()
+                .optional()
+                .describe("Needed only when the product has several variants"),
+              quantity: z.number().int().min(1).max(100),
+            })
+          )
+          .max(10),
+      },
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    (args) =>
+      run(async () => {
+        const productId = args.productId as Id<"shopProducts">;
+        const parts = await Promise.all(
+          args.parts.map(async (part) => {
+            const partId = part.productId as Id<"shopProducts">;
+            return {
+              productId: partId,
+              variantId: part.variantId ?? (await onlyVariant(ctx, partId)),
+              quantity: part.quantity,
+            };
+          })
+        );
+        await ctx.convex.mutation(api.inventory.setParts, {
+          productId,
+          variantId: args.variantId ?? (await onlyVariant(ctx, productId)),
+          parts,
+        });
+        return ok(
+          { productId, parts },
+          parts.length
+            ? "Parts saved; inventory_list shows the new counts"
+            : "Parts cleared"
+        );
+      })
+  );
+
+  server.registerTool(
     "inventory_list",
     {
       title: "List physical inventory",
       description:
-        "Tracked physical items (on hand, reserved for upcoming classes, available, short, low-stock level, our cost in cents), every physical registration material with the courses that use it and the item it counts from (linked is absent when it isn't counted yet), and the physical shop products a material can link to.",
+        "Tracked physical items (on hand, reserved for upcoming classes, available, short, low-stock level, our cost in cents), the parts each is packed with (parts, with quantity per unit) and, for those, completeSets that can go out from available stock and limitedBy (the items that run out first), every physical registration material with the courses that use it and the item it counts from (linked is absent when it isn't counted yet), and the physical shop products a material can link to.",
       inputSchema: {},
       annotations: READ,
     },

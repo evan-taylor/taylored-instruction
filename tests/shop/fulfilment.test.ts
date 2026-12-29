@@ -504,6 +504,8 @@ async function manikinStock(f: Fixture) {
   return product?.variants[0]?.stock;
 }
 
+const PART_LEAK = /lung|partOf|"parts"/i;
+
 describe("shop stock", () => {
   it("holds stock while a checkout is open and gives it back when it ends unpaid", async () => {
     const f = await setup();
@@ -538,6 +540,119 @@ describe("shop stock", () => {
     const bought = await manikins(1);
     await pay(f, bought.order._id, 0);
     expect(await manikinStock(f)).toBe(4);
+  });
+
+  it("takes and returns parts with the item, sells only complete sets, and never shows parts", async () => {
+    const f = await setup();
+    const lung = await f.admin.mutation(api.inventory.createItem, {
+      title: "Spare lung bag",
+      startingCount: 5,
+    });
+    const setParts = (quantity: number) =>
+      f.admin.mutation(api.inventory.setParts, {
+        productId: f.manikin,
+        variantId: "single",
+        parts: [{ productId: lung, variantId: "default", quantity }],
+      });
+    await setParts(2);
+    const stock = async () => [
+      await manikinStock(f),
+      (await f.t.run((ctx) => ctx.db.get(lung)))?.variants[0]?.stock,
+    ];
+    const manikins = (quantity: number) =>
+      order(f, [{ productId: f.manikin, variantId: "single", quantity }], {
+        consent: true,
+      });
+    await expect(manikins(3)).rejects.toThrow(
+      "Adult manikin: Only 2 left in stock"
+    );
+    const placed = await manikins(2);
+    expect(await stock()).toEqual([3, 1]);
+    const page = await f.t.query(api.shop.product, { slug: "adult-manikin" });
+    expect(page?.variants[0]?.inStock).toBe(false);
+    await setParts(1);
+    await f.t.action(api.shopCheckout.cancelCheckout, {
+      requestKey: placed.order.requestKey,
+    });
+    expect(await stock()).toEqual([5, 5]);
+
+    const bought = await manikins(1);
+    await pay(f, bought.order._id, 0);
+    expect(await stock()).toEqual([4, 4]);
+    const buyer = await f.t.run((ctx) =>
+      ctx.db.insert("users", {
+        email: "buyer@example.test",
+        emailVerificationTime: Date.now(),
+      })
+    );
+    const seen = JSON.stringify([
+      page,
+      await f.t.query(api.shop.catalog, {}),
+      await f.t
+        .withIdentity({ subject: `${buyer}|session` })
+        .query(api.shop.myOrders, {}),
+      (await jobs(f)).filter((job) => job.recipient === "buyer@example.test"),
+      stripe.sessions,
+      stripe.invoices,
+      stripe.items,
+    ]);
+    expect(seen).toContain("Adult manikin");
+    expect(seen).not.toMatch(PART_LEAK);
+
+    const staffOrder = await f.admin.mutation(
+      api.shopStaffOrders.createStaffOrder,
+      {
+        email: "clinic@example.test",
+        name: "Clinic",
+        lines: [{ productId: f.manikin, variantId: "single", quantity: 2 }],
+        shippingAddress: ADDRESS,
+        daysUntilDue: 14,
+      }
+    );
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await stock()).toEqual([2, 2]);
+    expect(JSON.stringify(stripe.items)).not.toMatch(PART_LEAK);
+    await f.admin.mutation(api.shopStaffOrders.voidStaffOrder, {
+      id: staffOrder,
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await stock()).toEqual([4, 4]);
+  });
+
+  it("counts a part sold on its own against the sets in the same cart", async () => {
+    const f = await setup();
+    const spare = await f.admin.mutation(api.shopAdmin.saveProduct, {
+      title: "Spare face",
+      slug: "spare-face",
+      description: "",
+      kind: "physical",
+      images: [],
+      options: [],
+      variants: [variant("one", 900, 3)],
+      active: true,
+      categoryIds: [],
+      instructorsOnly: false,
+    });
+    await f.admin.mutation(api.inventory.setParts, {
+      productId: f.manikin,
+      variantId: "single",
+      parts: [{ productId: spare, variantId: "one", quantity: 1 }],
+    });
+    const cart = (quantity: number) =>
+      f.t.query(api.shop.quote, {
+        items: [
+          { productId: f.manikin, variantId: "single", quantity: 2 },
+          { productId: spare, variantId: "one", quantity },
+        ],
+      });
+    expect((await cart(1)).lines.map((line) => line.problem)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect((await cart(2)).lines.map((line) => line.problem)).toEqual([
+      undefined,
+      "Only 1 left in stock",
+    ]);
   });
 
   it("logs every shop movement against its order", async () => {

@@ -51,6 +51,26 @@ export function WhatToBring({
                     <Badge tone="danger">{item.short} out of stock</Badge>
                   ) : null}
                 </span>
+                {item.parts?.length ? (
+                  <ul className="w-full list-none space-y-1 p-0 pl-4 text-slate-600">
+                    {item.parts.map((part) => (
+                      <li
+                        className="flex flex-wrap items-center justify-between gap-2"
+                        key={part.title}
+                      >
+                        <span>with {part.title}</span>
+                        <span className="flex items-center gap-2 tabular-nums">
+                          {part.quantity} to bring
+                          {part.short ? (
+                            <Badge tone="danger">
+                              {part.short} out of stock
+                            </Badge>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </li>
             );
           })}

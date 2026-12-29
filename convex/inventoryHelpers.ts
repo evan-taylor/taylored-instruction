@@ -1,14 +1,17 @@
 import { ConvexError } from "convex/values";
 import { BATCH } from "../shared/registration/domain";
-import type { InventoryMovementKind } from "../shared/shop/validators";
+import type {
+  InventoryMovementKind,
+  StockItem,
+} from "../shared/shop/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
-type StockLine = {
-  productId: Id<"shopProducts">;
-  variantId: string;
+type StockLine = StockItem & {
   quantity: number;
+  /** The item these units are packed with. */
+  partOf?: StockItem;
 };
 
 type Movement = {
@@ -18,6 +21,163 @@ type Movement = {
   actor?: string;
   note?: string;
 };
+
+export function itemKey({ productId, variantId }: StockItem) {
+  return `${productId}:${variantId}`;
+}
+
+/** Units on a hold; holds from before parts existed carry no quantity. */
+export function holdUnits(hold: Doc<"inventoryHolds">) {
+  return hold.quantity ?? 1;
+}
+
+/** Runs each step after the last one, because they change the same counts. */
+async function inOrder<T>(items: T[], step: (item: T) => Promise<void>) {
+  await items.reduce(async (before, item) => {
+    await before;
+    await step(item);
+  }, Promise.resolve());
+}
+
+async function stockVariant(ctx: QueryCtx, item: StockItem) {
+  const product = await ctx.db.get(item.productId);
+  return product?.variants.find((variant) => variant.id === item.variantId);
+}
+
+/** Every item that has this one packed with it. */
+export async function packedIn(ctx: QueryCtx, item: StockItem) {
+  const products = await ctx.db.query("shopProducts").collect();
+  return products.flatMap((product) =>
+    product.variants
+      .filter((variant) =>
+        variant.parts?.some((part) => itemKey(part) === itemKey(item))
+      )
+      .map((variant) => ({
+        productId: product._id,
+        variantId: variant.id,
+        title: product.title,
+      }))
+  );
+}
+
+/**
+ * How many complete sets can go out from available stock, and the items that
+ * run out first. Undefined for an item without parts.
+ */
+export async function completeSets(ctx: QueryCtx, item: StockItem) {
+  const variant = await stockVariant(ctx, item);
+  if (variant?.stock === undefined || !variant.parts?.length) {
+    return;
+  }
+  const { productId, variantId } = item;
+  const each = [{ productId, variantId, quantity: 1 }, ...variant.parts];
+  const allowed = await Promise.all(
+    each.map(async ({ quantity, ...stock }) => ({
+      ...stock,
+      sets: Math.floor(
+        ((await stockVariant(ctx, stock))?.stock ?? 0) / quantity
+      ),
+    }))
+  );
+  const count = Math.min(...allowed.map(({ sets }) => sets));
+  return {
+    count,
+    limits: allowed
+      .filter(({ sets }) => sets === count)
+      .map((stock) => ({
+        productId: stock.productId,
+        variantId: stock.variantId,
+      })),
+  };
+}
+
+/** Adds the stock items each line is packed with. */
+async function withParts(ctx: QueryCtx, lines: StockLine[]) {
+  const parts = await Promise.all(
+    lines.map(async (line) => {
+      const variant = await stockVariant(ctx, line);
+      return (variant?.parts ?? []).map((part) => ({
+        ...part,
+        quantity: part.quantity * line.quantity,
+        partOf: { productId: line.productId, variantId: line.variantId },
+      }));
+    })
+  );
+  return [...lines, ...parts.flat()];
+}
+
+/**
+ * How many of each line its stock allows, counting the items it's packed with
+ * and what earlier lines already use. Undefined when stock isn't tracked.
+ */
+export async function lineLimits(ctx: QueryCtx, lines: StockLine[]) {
+  const needs = await Promise.all(
+    lines.map(async (line) => {
+      const variant = await stockVariant(ctx, line);
+      if (variant?.stock === undefined) {
+        return [];
+      }
+      const parts = await Promise.all(
+        (variant.parts ?? []).map(async (part) => ({
+          key: itemKey(part),
+          each: part.quantity,
+          stock: (await stockVariant(ctx, part))?.stock ?? 0,
+        }))
+      );
+      return [{ key: itemKey(line), each: 1, stock: variant.stock }, ...parts];
+    })
+  );
+  const left = new Map(
+    needs.flat().map((need) => [need.key, need.stock] as const)
+  );
+  return lines.map((line, index) => {
+    const need = needs[index] ?? [];
+    const limit = need.length
+      ? Math.min(
+          ...need.map(({ key, each }) =>
+            Math.floor((left.get(key) ?? 0) / each)
+          )
+        )
+      : undefined;
+    if (limit !== undefined && line.quantity > 0 && line.quantity <= limit) {
+      for (const { key, each } of need) {
+        left.set(key, (left.get(key) ?? 0) - line.quantity * each);
+      }
+    }
+    return limit;
+  });
+}
+
+/** Units that can go out complete, or undefined when stock isn't tracked. */
+export async function completeStock(ctx: QueryCtx, item: StockItem) {
+  const [limit] = await lineLimits(ctx, [{ ...item, quantity: 1 }]);
+  return limit;
+}
+
+/** Takes stock for a shop order, along with everything packed with it. */
+export async function takeStock(
+  ctx: MutationCtx,
+  lines: StockLine[],
+  movement: Movement
+) {
+  const wanted = lines.map(({ productId, variantId, quantity }) => ({
+    productId,
+    variantId,
+    quantity,
+  }));
+  return await adjustStock(ctx, await withParts(ctx, wanted), -1, movement);
+}
+
+/** One line per variant and the item it's packed with, in the order given. */
+function mergeLines(lines: StockLine[]) {
+  const merged = new Map<string, StockLine>();
+  for (const line of lines) {
+    const key = `${line.variantId}|${line.partOf ? itemKey(line.partOf) : ""}`;
+    const quantity = (merged.get(key)?.quantity ?? 0) + line.quantity;
+    merged.set(key, { ...line, quantity });
+  }
+  return [...merged.values()];
+}
 
 /**
  * Moves tracked stock and logs each change: -1 takes units, +1 gives them
@@ -30,7 +190,7 @@ export async function adjustStock(
   lines: StockLine[],
   direction: 1 | -1,
   movement: Movement
-) {
+): Promise<StockLine[]> {
   const productIds = [...new Set(lines.map((line) => line.productId))];
   const now = Date.now();
   const moved = await Promise.all(
@@ -39,51 +199,52 @@ export async function adjustStock(
       if (!found) {
         return [];
       }
-      const ordered = lines.filter((line) => line.productId === productId);
+      const counts = new Map(
+        found.variants.map((variant) => [variant.id, variant.stock])
+      );
       const changes: (StockLine & { before: number; after: number })[] = [];
-      const variants = found.variants.map((variant) => {
-        const count = ordered
-          .filter((line) => line.variantId === variant.id)
-          .reduce((sum, line) => sum + line.quantity, 0);
-        if (variant.stock === undefined || count === 0) {
-          return variant;
+      for (const line of mergeLines(
+        lines.filter((item) => item.productId === productId)
+      )) {
+        const before = counts.get(line.variantId);
+        if (before === undefined) {
+          continue;
         }
-        const stock = Math.max(0, variant.stock + direction * count);
-        if (stock !== variant.stock) {
+        const after = Math.max(0, before + direction * line.quantity);
+        if (after !== before) {
+          counts.set(line.variantId, after);
           changes.push({
-            productId,
-            variantId: variant.id,
-            quantity: Math.abs(stock - variant.stock),
-            before: variant.stock,
-            after: stock,
+            ...line,
+            quantity: Math.abs(after - before),
+            before,
+            after,
           });
         }
-        return { ...variant, stock };
+      }
+      await ctx.db.patch(found._id, {
+        variants: found.variants.map((variant) =>
+          variant.stock === undefined
+            ? variant
+            : { ...variant, stock: counts.get(variant.id) }
+        ),
       });
-      await ctx.db.patch(found._id, { variants });
-      await Promise.all(
-        changes.map((change) =>
-          recordMovement(ctx, found, change.variantId, change, {
-            ...movement,
-            at: now,
-          })
-        )
+      await inOrder(changes, (change) =>
+        recordMovement(ctx, found, change.variantId, change, {
+          ...movement,
+          partOf: change.partOf,
+          at: now,
+        })
       );
       return changes;
     })
   );
   const changed = moved.flat();
   if (direction === 1) {
-    await changed.reduce(async (before, change) => {
-      await before;
-      await fillShortages(ctx, change.productId, change.variantId);
-    }, Promise.resolve());
+    await inOrder(changed, (change) =>
+      fillShortages(ctx, change.productId, change.variantId)
+    );
   }
-  return changed.map(({ productId, variantId, quantity }) => ({
-    productId,
-    variantId,
-    quantity,
-  }));
+  return changed.map(({ before: _before, after: _after, ...line }) => line);
 }
 
 /** Logs one stock change and alerts staff when it crosses the low-stock line. */
@@ -92,7 +253,7 @@ export async function recordMovement(
   product: Doc<"shopProducts">,
   variantId: string,
   { before, after }: { before: number; after: number },
-  movement: Movement & { at: number }
+  movement: Movement & { partOf?: StockItem; at: number }
 ) {
   await ctx.db.insert("inventoryMovements", {
     productId: product._id,
@@ -168,11 +329,34 @@ async function owedMaterials(
   return { owed, handedOut };
 }
 
+function outstanding(hold: Doc<"inventoryHolds">) {
+  return hold.state === "held" || hold.state === "short";
+}
+
+/**
+ * Short rows come first: giving units back fills shortages, and a row about to
+ * be released must not be handed one of them.
+ */
+function shortFirst(holds: Doc<"inventoryHolds">[]) {
+  return [
+    ...holds.filter((hold) => hold.state === "short"),
+    ...holds.filter((hold) => hold.state !== "short"),
+  ];
+}
+
+function seatHolds(ctx: QueryCtx, seatId: Id<"registrationSeats">) {
+  return ctx.db
+    .query("inventoryHolds")
+    .withIndex("by_seatId", (q) => q.eq("seatId", seatId))
+    .collect();
+}
+
 /**
  * Brings a seat's set-aside physical items in line with what it is owed:
- * takes a unit for each newly owed item, and gives back units no longer owed
- * unless the class already started. Registration never fails for stock unless
- * `block` is set and the material refuses registrations when it is out.
+ * takes a unit for each newly owed item and what it's packed with, and gives
+ * back what each hold recorded once it's no longer owed, unless the class
+ * already started. Registration never fails for stock unless `block` is set
+ * and the material refuses registrations when it is out.
  */
 export async function syncSeatInventory(
   ctx: MutationCtx,
@@ -182,48 +366,63 @@ export async function syncSeatInventory(
   const seat = await ctx.db.get(seatId);
   const [{ owed, handedOut }, holds] = await Promise.all([
     owedMaterials(ctx, seat),
-    ctx.db
-      .query("inventoryHolds")
-      .withIndex("by_seatId", (q) => q.eq("seatId", seatId))
-      .take(BATCH),
+    seatHolds(ctx, seatId),
   ]);
   const owedIds = new Set(owed.map((material) => material._id));
-  const stale = holds.filter(
-    (hold) =>
-      (hold.state === "held" || hold.state === "short") &&
-      !owedIds.has(hold.materialId)
+  const stale = shortFirst(
+    holds.filter((hold) => outstanding(hold) && !owedIds.has(hold.materialId))
   );
   const started = stale.length ? await classStarted(ctx, seat) : false;
-  await stale.reduce(async (before, hold) => {
-    await before;
+  await inOrder(stale, async (hold) => {
     const kept = hold.state === "held" && started;
-    await ctx.db.patch(hold._id, {
-      state: kept ? "consumed" : "released",
-      at: Date.now(),
-    });
-    if (hold.state === "held" && !started) {
-      await adjustStock(
-        ctx,
-        [{ productId: hold.productId, variantId: hold.variantId, quantity: 1 }],
-        1,
-        { kind: "cancellation", seatId }
-      );
+    if (kept) {
+      await ctx.db.patch(hold._id, { state: "consumed", at: Date.now() });
+      return;
     }
-  }, Promise.resolve());
+    await releaseUnits(ctx, hold, holdUnits(hold), "cancellation");
+  });
+  const mains = holds.filter(
+    (hold) =>
+      !hold.partOf && hold.state !== "released" && owedIds.has(hold.materialId)
+  );
   const missing = owed.filter(
     (material) =>
       !(
         handedOut.has(material._id) ||
-        holds.some(
-          (hold) =>
-            hold.materialId === material._id && hold.state !== "released"
-        )
+        mains.some((hold) => hold.materialId === material._id)
       )
   );
-  await missing.reduce(async (before, material) => {
-    await before;
-    await takeUnit(ctx, seatId, material, block);
-  }, Promise.resolve());
+  await inOrder(missing, (material) => takeUnit(ctx, seatId, material, block));
+  const waiting = mains.filter(
+    (hold) => outstanding(hold) && !handedOut.has(hold.materialId)
+  );
+  if (waiting.length && (await upcoming(ctx, seat))) {
+    await inOrder(waiting, (hold) => syncParts(ctx, hold));
+  }
+}
+
+/** Lets go of some or all of a hold, returning any units it had set aside. */
+async function releaseUnits(
+  ctx: MutationCtx,
+  hold: Doc<"inventoryHolds">,
+  units: number,
+  kind: "cancellation" | "parts-change"
+) {
+  await ctx.db.patch(hold._id, {
+    at: Date.now(),
+    ...(units < holdUnits(hold)
+      ? { quantity: holdUnits(hold) - units }
+      : { state: "released" as const }),
+  });
+  if (hold.state === "held") {
+    const { productId, variantId, partOf } = hold;
+    await adjustStock(
+      ctx,
+      [{ productId, variantId, quantity: units, partOf }],
+      1,
+      { kind, seatId: hold.seatId }
+    );
+  }
 }
 
 async function takeUnit(
@@ -233,35 +432,104 @@ async function takeUnit(
   block: boolean
 ) {
   const link = material.inventory;
-  const product = link ? await ctx.db.get(link.productId) : null;
-  const variant = product?.variants.find((v) => v.id === link?.variantId);
+  const variant = link ? await stockVariant(ctx, link) : null;
   if (!(link && variant) || variant.stock === undefined) {
     return;
   }
-  if (block && material.blockWhenOut && variant.stock < 1) {
+  if (
+    block &&
+    material.blockWhenOut &&
+    ((await completeStock(ctx, link)) ?? 1) < 1
+  ) {
     throw new ConvexError(
       `${material.title} is out of stock, so this class can't take new registrations right now. Contact us and we'll help.`
     );
   }
-  const moved = await adjustStock(
-    ctx,
-    [{ productId: link.productId, variantId: link.variantId, quantity: 1 }],
-    -1,
-    { kind: "registration", seatId }
+  const owner = { seatId, materialId: material._id };
+  await setAside(ctx, owner, { ...link, quantity: 1 }, "registration");
+  await inOrder(variant.parts ?? [], (part) =>
+    setAside(ctx, owner, { ...part, partOf: link }, "registration")
   );
-  const holdId = await ctx.db.insert("inventoryHolds", {
-    seatId,
-    materialId: material._id,
-    productId: link.productId,
-    variantId: link.variantId,
-    state: moved.length ? "held" : "short",
-    at: Date.now(),
+}
+
+/**
+ * Takes what's available for an attendee and records the rest as short. Staff
+ * are emailed about a new registration's shortage; after a parts change they
+ * see it on the Inventory page instead of getting an email per attendee.
+ */
+async function setAside(
+  ctx: MutationCtx,
+  owner: Pick<Doc<"inventoryHolds">, "seatId" | "materialId">,
+  line: StockLine,
+  kind: "registration" | "parts-change"
+) {
+  const [moved] = await adjustStock(ctx, [line], -1, {
+    kind,
+    seatId: owner.seatId,
   });
-  if (!moved.length) {
-    await ctx.scheduler.runAfter(0, internal.inventory.shortageAlert, {
-      holdId,
+  const taken = moved?.quantity ?? 0;
+  const { quantity, ...item } = line;
+  const insert = (state: "held" | "short", units: number) =>
+    ctx.db.insert("inventoryHolds", {
+      ...owner,
+      ...item,
+      quantity: item.partOf ? units : undefined,
+      state,
+      at: Date.now(),
     });
+  if (taken) {
+    await insert("held", taken);
   }
+  if (taken < quantity) {
+    const holdId = await insert("short", quantity - taken);
+    if (kind === "registration") {
+      await ctx.scheduler.runAfter(0, internal.inventory.shortageAlert, {
+        holdId,
+      });
+    }
+  }
+}
+
+/**
+ * Matches the parts set aside with an attendee's item to what it's packed with
+ * now, so changing the parts reaches items that haven't been handed out yet.
+ */
+async function syncParts(ctx: MutationCtx, main: Doc<"inventoryHolds">) {
+  const { seatId, materialId, productId, variantId } = main;
+  const [variant, holds] = await Promise.all([
+    stockVariant(ctx, main),
+    seatHolds(ctx, seatId),
+  ]);
+  const wanted = variant?.parts ?? [];
+  const current = shortFirst(
+    holds.filter(
+      (hold) =>
+        hold.partOf && hold.materialId === materialId && outstanding(hold)
+    )
+  );
+  const keep = new Map(wanted.map((part) => [itemKey(part), part.quantity]));
+  const excess = [...current].reverse().flatMap((hold) => {
+    const key = itemKey(hold);
+    const kept = Math.min(keep.get(key) ?? 0, holdUnits(hold));
+    keep.set(key, (keep.get(key) ?? 0) - kept);
+    return kept < holdUnits(hold)
+      ? [{ hold, units: holdUnits(hold) - kept }]
+      : [];
+  });
+  await inOrder(excess.reverse(), ({ hold, units }) =>
+    releaseUnits(ctx, hold, units, "parts-change")
+  );
+  await inOrder(wanted, async (part) => {
+    const quantity = keep.get(itemKey(part)) ?? 0;
+    if (quantity) {
+      await setAside(
+        ctx,
+        { seatId, materialId },
+        { ...part, quantity, partOf: { productId, variantId } },
+        "parts-change"
+      );
+    }
+  });
 }
 
 /** Gives returned or received units to attendees still waiting, oldest first. */
@@ -289,17 +557,30 @@ async function fillShortages(
       await ctx.db.patch(hold._id, { state: "released", at: Date.now() });
       return false;
     }
-    const moved = await adjustStock(
+    const { partOf } = hold;
+    const wanted = holdUnits(hold);
+    const [moved] = await adjustStock(
       ctx,
-      [{ productId, variantId, quantity: 1 }],
+      [{ productId, variantId, quantity: wanted, partOf }],
       -1,
       { kind: "registration", seatId: hold.seatId, note: "Filled a shortage" }
     );
-    if (!moved.length) {
+    if (!moved) {
       return true;
     }
-    await ctx.db.patch(hold._id, { state: "held", at: Date.now() });
-    return false;
+    if (moved.quantity === wanted) {
+      await ctx.db.patch(hold._id, { state: "held", at: Date.now() });
+      return false;
+    }
+    const { _id, _creationTime, ...row } = hold;
+    await ctx.db.insert("inventoryHolds", {
+      ...row,
+      quantity: moved.quantity,
+      state: "held",
+      at: Date.now(),
+    });
+    await ctx.db.patch(_id, { quantity: wanted - moved.quantity });
+    return true;
   }, Promise.resolve(false));
   if (!outOfStock && short.length === BATCH) {
     await fillShortages(ctx, productId, variantId);
@@ -318,10 +599,7 @@ export async function moveHolds(
 ) {
   const [source, holds, entitlements] = await Promise.all([
     ctx.db.get(from),
-    ctx.db
-      .query("inventoryHolds")
-      .withIndex("by_seatId", (q) => q.eq("seatId", from))
-      .take(BATCH),
+    seatHolds(ctx, from),
     ctx.db
       .query("registrationEntitlements")
       .withIndex("by_seatId", (q) => q.eq("seatId", from))
@@ -391,23 +669,24 @@ export async function settleStartedHolds(
   return page;
 }
 
-/** Staff handed the item over, so its unit has left storage. */
+/** Staff handed the item over, so it and its parts have left storage. */
 export async function consumeHolds(
   ctx: MutationCtx,
   seatId: Id<"registrationSeats">,
   materialId: Id<"registrationMaterials">
 ) {
-  const holds = await ctx.db
-    .query("inventoryHolds")
-    .withIndex("by_seatId", (q) => q.eq("seatId", seatId))
-    .take(BATCH);
+  // A parts change reaches attendees a page at a time, so catch up first.
+  const main = (await seatHolds(ctx, seatId)).find(
+    (hold) =>
+      hold.materialId === materialId && !hold.partOf && outstanding(hold)
+  );
+  if (main && (await upcoming(ctx, await ctx.db.get(seatId)))) {
+    await syncParts(ctx, main);
+  }
+  const holds = await seatHolds(ctx, seatId);
   await Promise.all(
     holds
-      .filter(
-        (hold) =>
-          hold.materialId === materialId &&
-          (hold.state === "held" || hold.state === "short")
-      )
+      .filter((hold) => hold.materialId === materialId && outstanding(hold))
       .map((hold) =>
         ctx.db.patch(hold._id, { state: "consumed", at: Date.now() })
       )
