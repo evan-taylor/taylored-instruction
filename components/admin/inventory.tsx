@@ -1022,6 +1022,10 @@ function PartsModal({
         onSubmit={async (event) => {
           event.preventDefault();
           setError("");
+          if (rows.some((row) => !row.target)) {
+            setError("Choose an item on each line, or remove the line");
+            return;
+          }
           const parts = rows.flatMap((row) => {
             const part = choices.find((choice) => key(choice) === row.target);
             return part
