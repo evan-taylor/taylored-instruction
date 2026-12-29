@@ -611,6 +611,86 @@ describe("shop MCP tools", () => {
     expect((after.data.items as { parts: unknown[] }[])[0]?.parts).toEqual([]);
   });
 
+  it("sets and clears the low-stock alert on an existing item", async () => {
+    const f = await setup();
+    const created = await f.call("inventory_create_item", {
+      title: "3-inch binder",
+      startingCount: 8,
+    });
+    const { productId } = created.data;
+    const level = async () => {
+      const listed = await f.call("inventory_list");
+      return (listed.data.items as { lowStock: number | null }[])[0]?.lowStock;
+    };
+    expect(await level()).toBeNull();
+    const set = await f.call("inventory_set_low_stock", {
+      productId,
+      lowStock: 4,
+    });
+    expect(set.error).toBeUndefined();
+    expect(await level()).toBe(4);
+    const zero = await f.call("inventory_set_low_stock", {
+      productId,
+      lowStock: 0,
+    });
+    expect(zero.error).toBeUndefined();
+    expect(await level()).toBe(0);
+    for (const lowStock of [-1, 1.5, undefined]) {
+      // biome-ignore lint/performance/noAwaitInLoops: each case checks nothing was saved
+      const invalid = await f.call("inventory_set_low_stock", {
+        productId,
+        lowStock,
+      });
+      expect(invalid.error).toContain("lowStock");
+      expect(await level()).toBe(0);
+    }
+    const cleared = await f.call("inventory_set_low_stock", {
+      productId,
+      lowStock: null,
+    });
+    expect(cleared.error).toBeUndefined();
+    expect(await level()).toBeNull();
+    const [product] = await products(f);
+    expect(product?.variants[0]?.lowStock).toBeUndefined();
+    expect(product?.variants[0]?.stock).toBe(8);
+    expect(
+      (await activity(f)).filter(
+        (row) => row.action === "inventory-low-stock-set"
+      )
+    ).toHaveLength(3);
+  });
+
+  it("needs a variantId to set the alert on a product with several variants", async () => {
+    const f = await setup();
+    const created = await f.call("shop_create_product", {
+      title: "Adult manikin",
+      kind: "physical",
+      visible: true,
+      options: [{ name: "Pack", values: ["Single", "Four"] }],
+      variants: [
+        { options: ["Single"], price: 19_500, stock: 5 },
+        { options: ["Four"], price: 70_000, stock: 1 },
+      ],
+    });
+    const productId = created.data.id;
+    const ambiguous = await f.call("inventory_set_low_stock", {
+      productId,
+      lowStock: 2,
+    });
+    expect(ambiguous.error).toContain("several variants; pass variantId");
+    const levels = async () =>
+      (await products(f))[0]?.variants.map((variant) => variant.lowStock);
+    expect(await levels()).toEqual([undefined, undefined]);
+    const [product] = await products(f);
+    const set = await f.call("inventory_set_low_stock", {
+      productId,
+      variantId: product?.variants[1]?.id,
+      lowStock: 2,
+    });
+    expect(set.error).toBeUndefined();
+    expect(await levels()).toEqual([undefined, 2]);
+  });
+
   it("links a material to an existing physical product with a starting count", async () => {
     const f = await setup();
     const { material } = await physicalMaterial(f);
