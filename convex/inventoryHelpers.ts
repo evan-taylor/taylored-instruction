@@ -675,6 +675,14 @@ export async function consumeHolds(
   seatId: Id<"registrationSeats">,
   materialId: Id<"registrationMaterials">
 ) {
+  // A parts change reaches attendees a page at a time, so catch up first.
+  const main = (await seatHolds(ctx, seatId)).find(
+    (hold) =>
+      hold.materialId === materialId && !hold.partOf && outstanding(hold)
+  );
+  if (main && (await upcoming(ctx, await ctx.db.get(seatId)))) {
+    await syncParts(ctx, main);
+  }
   const holds = await seatHolds(ctx, seatId);
   await Promise.all(
     holds

@@ -568,6 +568,11 @@ export const archiveProduct = mutation({
       throw new ConvexError("Product not found");
     }
     if (args.archived) {
+      if (product.variants.some((variant) => variant.parts?.length)) {
+        throw new ConvexError(
+          `${product.title} is packed with other items. Clear its parts on the Inventory page first.`
+        );
+      }
       const mains = await Promise.all(
         product.variants.map((variant) =>
           packedIn(ctx, { productId: product._id, variantId: variant.id })

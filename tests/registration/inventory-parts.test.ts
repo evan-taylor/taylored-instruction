@@ -472,6 +472,25 @@ describe("Items packed with other items", () => {
     expect(emails.some((job) => job.subject.includes(BINDER))).toBe(false);
   });
 
+  it("charges new parts on a hand-out that beats the queued update", async () => {
+    const f = await fixture({ each: 0, manuals: 30, binders: 100 });
+    for (const n of Array.from({ length: 21 }, (_, i) => i)) {
+      // biome-ignore lint/performance/noAwaitInLoops: registrations share one count
+      await reserve(f, `student${n}@example.test`);
+    }
+    await pack(f, 2);
+    expect((await counts(f)).binder).toEqual([60, 40, 0]);
+    const last = await f.t.run((ctx) =>
+      ctx.db.query("registrationEntitlements").order("desc").first()
+    );
+    await f.admin.mutation(api.registrationOperations.fulfillPhysical, {
+      entitlementId: last?._id as Id<"registrationEntitlements">,
+    });
+    expect((await counts(f)).binder).toEqual([58, 40, 0]);
+    await settleJobs(f);
+    expect((await counts(f)).binder).toEqual([58, 40, 0]);
+  });
+
   it("matches set-aside parts to a changed list and returns what was taken", async () => {
     const f = await fixture();
     await reserve(f);
@@ -646,6 +665,12 @@ describe("Items packed with other items", () => {
         archived: true,
       })
     ).rejects.toThrow("packed with this item");
+    await expect(
+      f.admin.mutation(api.shopAdmin.archiveProduct, {
+        id: f.manual,
+        archived: true,
+      })
+    ).rejects.toThrow("Clear its parts");
   });
 
   it("never shows parts to students or customers", async () => {
