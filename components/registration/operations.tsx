@@ -30,6 +30,7 @@ import {
 } from "@/shared/registration/domain";
 import {
   type ExtraPayment,
+  extraPaymentSource,
   extraRefundable,
   outstandingExtras,
 } from "@/shared/registration/extra-payment";
@@ -1226,7 +1227,7 @@ function refundLabel(order: Order, extra?: ExtraPayment) {
     : "Refund amount";
 }
 
-/** Refunds the order's own card payment, or one extra invoice payment. */
+/** Refunds the order's own card payment, or one extra payment. */
 function RefundForm({ order, extra }: { order: Order; extra?: ExtraPayment }) {
   const requestRefund = useMutation(api.registrationPayments.requestRefund);
   const refund = useAction(api.registrationExternal.refund);
@@ -1285,7 +1286,7 @@ function RefundForm({ order, extra }: { order: Order; extra?: ExtraPayment }) {
             cents: amount,
             reason,
             key: crypto.randomUUID(),
-            extraInvoiceId: extra?.invoiceId,
+            paymentIntent: extra?.paymentIntent,
           });
           await refund({ id });
           setMessage(`Refund of ${formatMoney(amount)} confirmed.`);
@@ -1365,18 +1366,19 @@ function CreditRefund({ order }: { order: Order }) {
   );
 }
 
-/** Invoice payments that came in after the order was already settled. */
+/** Payments that came in after the order was already settled. */
 function ExtraPayments({ order }: { order: Order }) {
   return outstandingExtras(order).map((extra) => (
-    <div className="space-y-3" key={extra.invoiceId}>
+    <div className="space-y-3" key={extra.paymentIntent ?? extra.at}>
       <Notice tone="warning">
         <p className="font-medium">
-          Extra payment of {formatMoney(extra.cents)} on invoice {extra.number}
+          Extra payment of {formatMoney(extra.cents)} through{" "}
+          {extraPaymentSource(extra)}
         </p>
         <p>
           {extra.paymentIntent
             ? `Stripe took this payment (${extra.paymentIntent}) after the order was already settled. Refund it here; the order goes back to its earlier status once it’s returned in full.`
-            : "Stripe marked this invoice paid without a payment we can refund. Check the invoice in Stripe."}
+            : "Stripe reported this as paid without a payment we can refund. Check it in Stripe."}
         </p>
       </Notice>
       {extra.paymentIntent ? <RefundForm extra={extra} order={order} /> : null}

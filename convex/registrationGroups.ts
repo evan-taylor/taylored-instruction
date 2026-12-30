@@ -669,7 +669,9 @@ async function applyInvoicePayment(
     error: undefined,
   });
   if (extra) {
-    await recordExtraPayment(ctx, order, invoice, {
+    await recordExtraPayment(ctx, order, {
+      invoiceId: invoice._id,
+      number: invoice.number,
       cents: payment.amount,
       paymentIntent: payment.paymentIntent,
     });

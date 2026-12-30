@@ -27,6 +27,7 @@ import {
 } from "./registrationCreditLedger";
 import {
   failedRefundPatch,
+  recordExtraPayment,
   refundedPatch,
   reserveExtraRefund,
 } from "./registrationExtraPayments";
@@ -149,6 +150,43 @@ function expectedPayment(order: Doc<"registrationOrders">, stripeTax = 0) {
     : { amount: order.total + stripeTax, tax: stripeTax };
 }
 
+/**
+ * Flags a paid checkout on an order that something else already settled;
+ * returns whether it was one. An order has a single Checkout Session, so a
+ * Stripe-settled order is only seeing its own payment again.
+ */
+async function flagExtraCheckout(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders"> | null,
+  payment: {
+    paid: boolean;
+    session: string;
+    amount: number;
+    currency: string;
+    paymentIntent?: string;
+  }
+) {
+  if (
+    !(payment.paid && order?.source) ||
+    (order.status !== "settled" && order.status !== "exception") ||
+    order.source.startsWith("stripe-") ||
+    order.stripeSession !== payment.session ||
+    order.currency !== payment.currency
+  ) {
+    return false;
+  }
+  const flagged = order.extraPayments?.some(
+    (extra) => !extra.invoiceId && extra.paymentIntent === payment.paymentIntent
+  );
+  if (!flagged) {
+    await recordExtraPayment(ctx, order, {
+      cents: payment.amount,
+      paymentIntent: payment.paymentIntent,
+    });
+  }
+  return true;
+}
+
 export const paymentEvent = internalMutation({
   args: {
     eventId: v.string(),
@@ -176,6 +214,15 @@ export const paymentEvent = internalMutation({
       return null;
     }
     const stored = await ctx.db.get(args.orderId);
+    if (await flagExtraCheckout(ctx, stored, args)) {
+      await ctx.db.insert("registrationEvents", {
+        eventId: args.eventId,
+        orderId: args.orderId,
+        type: args.type,
+        at: Date.now(),
+      });
+      return null;
+    }
     const expected = stored ? expectedPayment(stored, args.tax) : null;
     if (
       !(stored && expected) ||
@@ -255,8 +302,8 @@ export const requestRefund = mutation({
     cents: v.number(),
     key: v.string(),
     reason: v.string(),
-    /** Refunds the extra payment made on this invoice, not the order's own. */
-    extraInvoiceId: v.optional(v.id("registrationInvoices")),
+    /** Refunds this extra payment, not the order's own. */
+    paymentIntent: v.optional(v.string()),
   },
   returns: v.id("registrationRefunds"),
   handler: async (ctx, args) => {
@@ -275,16 +322,10 @@ export const requestRefund = mutation({
       return previous._id;
     }
     const order = await ctx.db.get(args.orderId);
-    if (order && args.extraInvoiceId) {
-      const paymentIntent = await reserveExtraRefund(
-        ctx,
-        order,
-        args.extraInvoiceId,
-        args.cents
-      );
+    if (order && args.paymentIntent) {
+      await reserveExtraRefund(ctx, order, args.paymentIntent, args.cents);
       const id = await ctx.db.insert("registrationRefunds", {
         ...args,
-        paymentIntent,
         // An extra payment bought nothing, so no attendee's lines are refunded.
         allocations: [],
         actor: actor.userId,
@@ -295,13 +336,13 @@ export const requestRefund = mutation({
         actor.userId,
         "refund-requested",
         order._id,
-        `${args.cents} of extra payment ${paymentIntent}: ${args.reason}`
+        `${args.cents} of extra payment ${args.paymentIntent}: ${args.reason}`
       );
       return id;
     }
     if (order && !order.paymentIntent && outstandingExtras(order).length > 0) {
       throw new ConvexError(
-        "This order's own payment wasn't by card. Choose the extra invoice payment to refund it."
+        "This order's own payment wasn't by card. Choose the extra payment to refund it."
       );
     }
     if (
@@ -362,7 +403,7 @@ export const finishRefund = internalMutation({
       stripeId: args.stripeId,
     });
     await ctx.db.patch(order._id, refundedPatch(order, refund));
-    if (!refund.extraInvoiceId) {
+    if (!refund.paymentIntent) {
       await scheduleTaxReversal(ctx, order, refund._id);
     }
     await audit(
@@ -646,7 +687,7 @@ export const refundEvent = internalMutation({
         stripeId: args.stripeId,
       });
       await ctx.db.patch(order._id, refundedPatch(order, refund));
-      if (!refund.extraInvoiceId) {
+      if (!refund.paymentIntent) {
         await scheduleTaxReversal(ctx, order, refund._id);
       }
     }

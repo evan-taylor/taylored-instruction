@@ -209,7 +209,7 @@ export const registrationTables = {
     billedTo: v.optional(v.string()),
     /** Bundles an organization's unbilled balance lines so they can be invoiced. */
     organizationBalance: v.optional(v.boolean()),
-    /** Invoice payments that arrived after the order was already settled. */
+    /** Payments that arrived after the order was already settled another way. */
     extraPayments: v.optional(v.array(extraPayment)),
     /** The status and error to restore once those are returned. */
     beforeExtra: v.optional(beforeExtra),
@@ -769,9 +769,9 @@ export const registrationTables = {
     creditId: v.optional(v.id("registrationCredits")),
     /** Reverses the sale in Stripe Tax when the order's tax was recorded there by us. */
     taxReversal: v.optional(v.string()),
-    /** Set when this returns an extra invoice payment, not the order's own. */
+    /** Set on refunds from when only invoices could be paid twice; no longer written. */
     extraInvoiceId: v.optional(v.id("registrationInvoices")),
-    /** The extra payment's PaymentIntent; otherwise the order's is refunded. */
+    /** Set when this returns an extra payment, not the order's own. */
     paymentIntent: v.optional(v.string()),
   })
     .index("by_key", ["key"])

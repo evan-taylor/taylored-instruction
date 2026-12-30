@@ -2,10 +2,11 @@ import { ConvexError } from "convex/values";
 import {
   type ExtraPayment,
   extraPaymentError,
+  extraPaymentSource,
   extraRefundable,
   outstandingExtras,
 } from "../shared/registration/extra-payment";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { audit } from "./registrationHelpers";
 
@@ -15,19 +16,19 @@ type Refund = Doc<"registrationRefunds">;
 export const OFFLINE_THEN_CARD =
   "Card payment received after offline settlement; refund or reconcile the extra payment";
 
-/** Flags money that arrived on an invoice after its order was already settled. */
+/** Flags money that arrived after its order was already settled another way. */
 export async function recordExtraPayment(
   ctx: MutationCtx,
   order: Order,
-  invoice: Doc<"registrationInvoices">,
-  payment: { cents: number; paymentIntent?: string }
+  payment: Pick<
+    ExtraPayment,
+    "cents" | "paymentIntent" | "invoiceId" | "number"
+  >
 ) {
   const extraPayments = [
     ...(order.extraPayments ?? []),
     {
       ...payment,
-      invoiceId: invoice._id,
-      number: invoice.number,
       at: Date.now(),
       refunded: 0,
       refundReserved: 0,
@@ -52,40 +53,43 @@ export async function recordExtraPayment(
   await audit(
     ctx,
     "system",
-    "invoice-extra-payment",
+    payment.invoiceId ? "invoice-extra-payment" : "checkout-extra-payment",
     order._id,
-    `${invoice.number}: ${payment.paymentIntent ?? "no Stripe payment id"}`
+    `${payment.number ?? extraPaymentSource(payment)}: ${payment.paymentIntent ?? "no Stripe payment id"}`
   );
 }
 
-/** Reserves part of an extra payment for a refund; returns the payment to refund. */
+/** Reserves part of an extra payment for a refund. */
 export async function reserveExtraRefund(
   ctx: MutationCtx,
   order: Order,
-  invoiceId: Id<"registrationInvoices">,
+  paymentIntent: string,
   cents: number
 ) {
-  const extra = order.extraPayments?.find(
-    (item) => item.invoiceId === invoiceId
-  );
-  if (!extra?.paymentIntent || cents > extraRefundable(extra)) {
+  const extra = extraByIntent(order, paymentIntent);
+  if (!extra || cents > extraRefundable(extra)) {
     throw new ConvexError("Refund exceeds what is left of the extra payment");
   }
   await ctx.db.patch(order._id, {
-    extraPayments: withExtra(order, invoiceId, {
+    extraPayments: withExtra(order, paymentIntent, {
       refundReserved: extra.refundReserved + cents,
     }),
   });
-  return extra.paymentIntent;
+}
+
+function extraByIntent(order: Order, paymentIntent: string | undefined) {
+  return paymentIntent
+    ? order.extraPayments?.find((item) => item.paymentIntent === paymentIntent)
+    : undefined;
 }
 
 function withExtra(
   order: Order,
-  invoiceId: Id<"registrationInvoices">,
+  paymentIntent: string | undefined,
   patch: Partial<ExtraPayment>
 ) {
   return order.extraPayments?.map((extra) =>
-    extra.invoiceId === invoiceId ? { ...extra, ...patch } : extra
+    extra.paymentIntent === paymentIntent ? { ...extra, ...patch } : extra
   );
 }
 
@@ -128,11 +132,9 @@ function afterExtraRefund(order: Order) {
 
 /** The order's totals once Stripe confirms a refund. */
 export function refundedPatch(order: Order, refund: Refund) {
-  const extra = order.extraPayments?.find(
-    (item) => item.invoiceId === refund.extraInvoiceId
-  );
+  const extra = extraByIntent(order, refund.paymentIntent);
   if (extra) {
-    const extraPayments = withExtra(order, extra.invoiceId, {
+    const extraPayments = withExtra(order, extra.paymentIntent, {
       refunded: extra.refunded + refund.cents,
       refundReserved: extra.refundReserved - refund.cents,
     });
@@ -148,12 +150,10 @@ export function refundedPatch(order: Order, refund: Refund) {
 
 /** Frees the amount a failed refund had reserved. */
 export function failedRefundPatch(order: Order, refund: Refund) {
-  const extra = order.extraPayments?.find(
-    (item) => item.invoiceId === refund.extraInvoiceId
-  );
+  const extra = extraByIntent(order, refund.paymentIntent);
   return extra
     ? {
-        extraPayments: withExtra(order, extra.invoiceId, {
+        extraPayments: withExtra(order, extra.paymentIntent, {
           refundReserved: extra.refundReserved - refund.cents,
         }),
       }

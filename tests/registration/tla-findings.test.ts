@@ -279,7 +279,7 @@ function read(f: Fixture, orderId: OrderId) {
 async function refundExtra(
   f: Fixture,
   orderId: OrderId,
-  extraInvoiceId: Id<"registrationInvoices">,
+  paymentIntent: string,
   cents = PRICE
 ) {
   const id = await f.staff.mutation(api.registrationPayments.requestRefund, {
@@ -287,7 +287,7 @@ async function refundExtra(
     cents,
     reason: "Paid twice",
     key: crypto.randomUUID(),
-    extraInvoiceId,
+    paymentIntent,
   });
   return id;
 }
@@ -358,11 +358,11 @@ describe("V2: a second invoice payment", () => {
     await invoicePaid(f, first.stripeInvoiceId, "pi_extra", { event: "evt_2" });
     expect((await read(f, orderId)).order).toEqual(flagged.order);
 
-    await expect(refundExtra(f, orderId, first.id, PRICE + 1)).rejects.toThrow(
-      "extra payment"
-    );
-    const refund = await refundExtra(f, orderId, first.id);
-    await expect(refundExtra(f, orderId, first.id, 1)).rejects.toThrow(
+    await expect(
+      refundExtra(f, orderId, "pi_extra", PRICE + 1)
+    ).rejects.toThrow("extra payment");
+    const refund = await refundExtra(f, orderId, "pi_extra");
+    await expect(refundExtra(f, orderId, "pi_extra", 1)).rejects.toThrow(
       "extra payment"
     );
     await f.t.mutation(internal.registrationPayments.finishRefund, {
@@ -394,13 +394,13 @@ describe("V2: a second invoice payment", () => {
       paymentIntent: "pi_second",
     });
 
-    const failed = await refundExtra(f, orderId, first.id);
+    const failed = await refundExtra(f, orderId, "pi_first");
     await f.t.mutation(internal.registrationPayments.refundFailure, {
       id: failed,
       error: "Rejected",
       terminal: true,
     });
-    const refund = await refundExtra(f, orderId, first.id);
+    const refund = await refundExtra(f, orderId, "pi_first");
     const { refund: pending } = await f.t.query(
       internal.registrationPayments.refundData,
       { id: refund }
@@ -456,16 +456,16 @@ describe("V2: a second invoice payment", () => {
     await invoicePaid(f, second.stripeInvoiceId, "pi_second");
     expect((await read(f, orderId)).order.error).toContain(earlier);
 
-    const refund = async (id: Id<"registrationInvoices">) =>
+    const refund = async (id: string) =>
       f.t.mutation(internal.registrationPayments.finishRefund, {
         id: await refundExtra(f, orderId, id),
         stripeId: `re_${id}`,
       });
-    await refund(first.id);
+    await refund("pi_first");
     const { order } = await read(f, orderId);
     expect(order.error).toContain("pi_second");
     expect(order.error).not.toContain("pi_first");
-    await refund(second.id);
+    await refund("pi_second");
     expect((await read(f, orderId)).order).toMatchObject({
       status: "exception",
       error: earlier,
@@ -483,6 +483,132 @@ describe("V2: a second invoice payment", () => {
     expect(order).toMatchObject({ status: "settled", source: "invoice" });
     expect(order.extraPayments).toBeUndefined();
     expect(seats.map((seat) => seat.state)).toEqual(["active"]);
+  });
+});
+
+describe("V2 mirrored: a card checkout after the order settled another way", () => {
+  /** Staff void the invoice and send a card payment; the customer opens checkout. */
+  async function openCheckout(f: Fixture) {
+    const orderId = await enroll(f, ["Ada"]);
+    const voided = await invoice(f, orderId);
+    await voidInvoice(f, voided.id);
+    await f.staff.mutation(api.registrationPayments.createPaymentLink, {
+      orderId,
+      requestKey: crypto.randomUUID(),
+    });
+    const session = "cs_card";
+    await f.t.mutation(internal.registrationPayments.attachCheckout, {
+      orderId,
+      session,
+      secret: "secret",
+    });
+    return { orderId, session, voided };
+  }
+
+  it("flags and refunds the card payment, keeping the invoice's", async () => {
+    const f = await fixture();
+    const { orderId, session, voided } = await openCheckout(f);
+    await invoicePaid(f, voided.stripeInvoiceId, "pi_invoice");
+    const settled = await read(f, orderId);
+    expect(settled.order).toMatchObject({
+      status: "settled",
+      paymentIntent: "pi_invoice",
+    });
+
+    // Tax Stripe added at checkout makes the two amounts differ.
+    const pay = (eventId: string, type = "checkout.session.completed") =>
+      f.t.mutation(internal.registrationPayments.paymentEvent, {
+        eventId,
+        orderId,
+        session,
+        amount: PRICE + 850,
+        tax: 850,
+        currency: "usd",
+        paid: true,
+        live: false,
+        type,
+        paymentIntent: "pi_card",
+        paymentReceipt: { method: "Visa •••• 4242" },
+      });
+    await pay("evt_card");
+    const flagged = await read(f, orderId);
+    expect(flagged.order).toMatchObject({
+      status: "exception",
+      source: "invoice",
+      paymentIntent: "pi_invoice",
+      tax: 0,
+    });
+    expect(flagged.order.paymentReceipt).toBeUndefined();
+    expect(flagged.order.error).toContain("$108.50 through card checkout");
+    expect(flagged.order.error).toContain("pi_card");
+    expect(
+      flagged.audits.find((row) => row.action === "checkout-extra-payment")
+        ?.detail
+    ).toBe("card checkout: pi_card");
+    await pay("evt_card");
+    await pay("evt_async", "checkout.session.async_payment_succeeded");
+    expect((await read(f, orderId)).order).toEqual(flagged.order);
+
+    await f.t.mutation(internal.registrationPayments.finishRefund, {
+      id: await refundExtra(f, orderId, "pi_card", PRICE + 850),
+      stripeId: "re_card",
+    });
+    const returned = await read(f, orderId);
+    expect(returned.order).toMatchObject({
+      status: "settled",
+      paymentIntent: "pi_invoice",
+      refunded: 0,
+    });
+    expect(returned.order.error).toBeUndefined();
+    expect(returned.seats.map((seat) => seat.state)).toEqual(["active"]);
+  });
+
+  it("still settles a normal checkout once, however often Stripe repeats it", async () => {
+    const f = await fixture();
+    const order = await openCheckout(f);
+    await checkoutPaid(f, order, PRICE);
+    const { order: settled } = await read(f, order.orderId);
+    expect(settled).toMatchObject({ status: "settled", source: "stripe-test" });
+    await f.t.mutation(internal.registrationPayments.paymentEvent, {
+      eventId: "evt_async",
+      orderId: order.orderId,
+      session: order.session,
+      amount: PRICE,
+      currency: "usd",
+      paid: true,
+      live: false,
+      type: "checkout.session.async_payment_succeeded",
+      paymentIntent: "pi_cs_card",
+    });
+    expect((await read(f, order.orderId)).order).toEqual(settled);
+  });
+
+  it("keeps a late payment's own exception when Stripe repeats it", async () => {
+    const f = await fixture();
+    const late = await guestCheckout(f, "Cy");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    await f.t.mutation(internal.registrationPayments.expire, {});
+    await checkoutPaid(f, late, PRICE);
+    const { order } = await read(f, late.orderId);
+    await f.t.mutation(internal.registrationPayments.paymentEvent, {
+      eventId: "evt_async",
+      orderId: late.orderId,
+      session: late.session,
+      amount: PRICE,
+      currency: "usd",
+      paid: true,
+      live: false,
+      type: "checkout.session.async_payment_succeeded",
+      paymentIntent: order.paymentIntent,
+    });
+    const repeated = (await read(f, late.orderId)).order;
+    expect(repeated.extraPayments).toBeUndefined();
+    expect(repeated).toMatchObject({
+      status: "exception",
+      error: order.error,
+      paymentIntent: order.paymentIntent,
+    });
   });
 });
 
