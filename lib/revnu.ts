@@ -86,7 +86,14 @@ const getAuthHeaders = () => {
 let activeRequests = 0;
 const queuedRequests: (() => void)[] = [];
 
+// Workers cannot wait on another request's slot, and a cancelled request never
+// gives its slot back. Retries cover rate limits there.
+const isWorker = () => globalThis.navigator?.userAgent === "Cloudflare-Workers";
+
 const withRequestSlot = async <T>(request: () => Promise<T>) => {
+  if (isWorker()) {
+    return await request();
+  }
   if (activeRequests < maxConcurrentRequests) {
     activeRequests += 1;
   } else {

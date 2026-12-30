@@ -94,6 +94,15 @@ describe("blog path status", () => {
     );
   });
 
+  it("does not wait on a load another request abandoned", async () => {
+    fetchAllRevnuPosts.mockReturnValueOnce(Promise.race([]));
+    fetchAllRevnuPosts.mockResolvedValueOnce([revnuSummary("revnu-post", 1)]);
+
+    const abandoned = getBlogPathStatus("/revnu-post");
+    await expect(getBlogPathStatus("/revnu-post")).resolves.toBe("servable");
+    expect(abandoned).toBeInstanceOf(Promise);
+  });
+
   it("does not 404 anything while the post list is unreachable", async () => {
     fetchAllRevnuPosts.mockRejectedValue(new Error("Revnu down"));
 
