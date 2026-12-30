@@ -456,4 +456,24 @@ describe("hand-off routes", () => {
     expect(response.status).toBe(503);
     expect(response.headers.get("set-cookie")).toBeNull();
   });
+
+  it("forgets the order on screen, not a newer one from another tab", async () => {
+    const f = await fixture();
+    const { handoff } = await routes(f);
+    const path = "/api/registration/handoff";
+    const post = (body: unknown) =>
+      handoff.POST(request(path, { method: "POST", body }));
+    const shown = await f.checkout("buyer@example.test", "Ada");
+    await post(shown);
+    const newer = await f.checkout("buyer@example.test", "Grace");
+    const issued = await post(newer);
+    const cookie = (issued.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const response = await handoff.DELETE(
+      request(path, { method: "DELETE", cookie, body: shown })
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect((await post(shown)).status).not.toBe(200);
+    expect((await handoff.GET(request(path, { cookie }))).status).toBe(200);
+  });
 });

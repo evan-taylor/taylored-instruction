@@ -50,7 +50,7 @@ import { MyCertificates } from "./certificates";
 import { CreditBalance } from "./credit";
 import { errorText } from "./errors";
 import { formatMeeting, formatTime, shortZone } from "./format";
-import { forgetStoredOrder } from "./handoff";
+import { forgetOrder } from "./handoff";
 
 type PortalView = "registrations" | "orders";
 type PortalRow = {
@@ -1117,12 +1117,8 @@ export function OrderHandoffPortal() {
     setRefreshing(false);
     setMessage(null);
     try {
-      const response = await fetch(HANDOFF_ENDPOINT, { method: "DELETE" });
-      if (!response.ok) {
+      if (!(state.kind === "open" && (await forgetOrder(state.order.id)))) {
         throw new Error("Not removed");
-      }
-      if (state.kind === "open") {
-        forgetStoredOrder(state.order.id);
       }
       shown.current = false;
       setState({

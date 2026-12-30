@@ -266,7 +266,7 @@ async function rejectTakenLink(
       ? `${holder.name} (${holder.email})${session ? ` in ${session.title}` : ""}`
       : "a student in another class";
   throw new ConvexError(
-    `This link already belongs to ${who}. Nothing was saved. Paste the link made for ${student.name}.`
+    `This link already belongs to ${who}. Nothing was saved or sent. Make sure ${student.name} and the other student each have their own link.`
   );
 }
 
@@ -314,9 +314,8 @@ export const setOnlineAccess = mutation({
     if (!(changed || notify)) {
       return { result: "unchanged" as const, url };
     }
-    if (changed) {
-      await rejectTakenLink(ctx, url, seat, actor.admin);
-    }
+    // Resending counts too: two students may have shared a link before this check.
+    await rejectTakenLink(ctx, url, seat, actor.admin);
     const now = Date.now();
     await ctx.db.patch(entitlement._id, {
       url,

@@ -217,20 +217,28 @@ export const accessMaterial = mutation({
 /**
  * "Forget this order on this device" ends the hand-off early and for good:
  * the checkout's request key can't open the order again. A token that was
- * already replaced still counts, and its replacement ends with it.
+ * already replaced still counts, and its replacement ends with it. A tab
+ * whose cookie moved on to a newer order proves itself with the request key.
  */
 export const revoke = mutation({
-  args: { orderId: v.id("registrationOrders"), token: v.string() },
+  args: {
+    orderId: v.id("registrationOrders"),
+    token: v.optional(v.string()),
+    requestKey: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const handoff = await findHandoff(ctx, args.orderId, args.token);
-    if (!handoff) {
+    const order = await ctx.db.get(args.orderId);
+    const allowed =
+      (args.token && (await findHandoff(ctx, args.orderId, args.token))) ||
+      (args.requestKey && order?.requestKey === args.requestKey);
+    if (!allowed) {
       return null;
     }
     const now = Date.now();
     const rows = await ctx.db
       .query("registrationHandoffs")
-      .withIndex("by_orderId", (q) => q.eq("orderId", handoff.orderId))
+      .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
       .take(BATCH);
     await Promise.all(
       rows.map((row) =>

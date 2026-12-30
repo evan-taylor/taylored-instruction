@@ -547,6 +547,20 @@ describe("V3: one HSI link for two students", () => {
       ).result
     ).toBe("sent");
 
+    // Two students who already shared the link: neither can be sent it again.
+    await f.t.run((ctx) =>
+      ctx.db.patch(bo.entitlementId, { url: LINK, state: "ready" })
+    );
+    await expect(
+      f.staff.mutation(api.registrationOnlineAccess.setOnlineAccess, {
+        entitlementId: bo.entitlementId,
+        url: LINK,
+      })
+    ).rejects.toThrow("already belongs to Ada");
+    await f.t.run((ctx) =>
+      ctx.db.patch(bo.entitlementId, { url: undefined, state: "pending" })
+    );
+
     await f.staff.mutation(api.registrationOperations.cancelSeat, {
       seatId: ada.seatId,
       reason: "Wrong student",

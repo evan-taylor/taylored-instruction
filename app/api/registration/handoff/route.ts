@@ -105,14 +105,30 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/** The order the page is showing, with its request key when the tab has it. */
+async function shownOrder(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+  return typeof body?.orderId === "string"
+    ? {
+        orderId: body.orderId as Id<"registrationOrders">,
+        requestKey:
+          typeof body.requestKey === "string" ? body.requestKey : undefined,
+      }
+    : null;
+}
+
 export async function DELETE(request: NextRequest) {
   if (!sameOrigin(request)) {
     return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   }
   const handoff = handoffFrom(request);
-  if (handoff) {
+  const shown = await shownOrder(request);
+  // Another tab's checkout may have moved the cookie on to a newer order.
+  const moved = Boolean(shown && handoff && shown.orderId !== handoff.orderId);
+  const target = moved || !handoff ? shown : handoff;
+  if (target) {
     try {
-      await backend().mutation(api.registrationHandoff.revoke, handoff);
+      await backend().mutation(api.registrationHandoff.revoke, target);
     } catch {
       // Keep the cookie so trying again can still reach the server's record.
       return NextResponse.json(
@@ -121,5 +137,6 @@ export async function DELETE(request: NextRequest) {
       );
     }
   }
-  return forget(NextResponse.json({ ok: true }, { headers }));
+  const done = NextResponse.json({ ok: true }, { headers });
+  return moved ? done : forget(done);
 }
