@@ -38,6 +38,13 @@ had no failures. vinext is still beta, so its version is pinned.
 eventually consistent: after `revalidateTag`, other Cloudflare locations can
 serve the old page for about a minute.
 
+## Plan and limits
+
+Production needs Workers Paid. On the hosted preview, pages used 50 to 75 ms of
+CPU at the median and up to 475 ms, and share images about 450 ms. The Free plan
+allows 10 ms per request. Size is not the constraint: the Worker is about 3 MiB
+compressed.
+
 ## Search engines
 
 `next.config.js` sends `X-Robots-Tag: noindex, nofollow` on every `workers.dev`
