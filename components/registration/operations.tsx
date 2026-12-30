@@ -1217,6 +1217,15 @@ function UnpaidActions({ order }: { order: Order }) {
   );
 }
 
+function refundLabel(order: Order, extra?: ExtraPayment) {
+  if (extra) {
+    return "Extra payment refund";
+  }
+  return outstandingExtras(order).length > 0
+    ? "Original payment refund"
+    : "Refund amount";
+}
+
 /** Refunds the order's own card payment, or one extra invoice payment. */
 function RefundForm({ order, extra }: { order: Order; extra?: ExtraPayment }) {
   const requestRefund = useMutation(api.registrationPayments.requestRefund);
@@ -1236,7 +1245,7 @@ function RefundForm({ order, extra }: { order: Order; extra?: ExtraPayment }) {
               ? `Up to ${formatMoney(remaining)} remaining on the extra payment. The order’s own payment isn’t touched.`
               : `Up to ${formatMoney(remaining)} remaining on the card payment. Collected sales tax is refundable along with the lines.`
           }
-          label={extra ? "Extra payment refund" : "Refund amount"}
+          label={refundLabel(order, extra)}
         >
           {(props) => (
             <MoneyInput
