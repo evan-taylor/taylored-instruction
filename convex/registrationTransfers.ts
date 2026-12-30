@@ -7,6 +7,7 @@ import {
   quote,
   type Settings,
 } from "../shared/registration/domain";
+import { settledApartFromExtra } from "../shared/registration/extra-payment";
 import { answer } from "../shared/registration/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -74,7 +75,7 @@ async function paidMaterialOrders(
     (order) =>
       order.materialSeatId === seat._id &&
       order.settledAt &&
-      (order.status === "settled" || order.source === "invoice-extra-payment")
+      (settledApartFromExtra(order) || order.source === "invoice-extra-payment")
   );
 }
 

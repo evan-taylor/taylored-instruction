@@ -44,6 +44,7 @@ import type * as registrationEmailWebhook from "../registrationEmailWebhook.js";
 import type * as registrationEngagement from "../registrationEngagement.js";
 import type * as registrationEvidence from "../registrationEvidence.js";
 import type * as registrationExternal from "../registrationExternal.js";
+import type * as registrationExtraPayments from "../registrationExtraPayments.js";
 import type * as registrationFixtures from "../registrationFixtures.js";
 import type * as registrationGroups from "../registrationGroups.js";
 import type * as registrationHandoff from "../registrationHandoff.js";
@@ -123,6 +124,7 @@ declare const fullApi: ApiFromModules<{
   registrationEngagement: typeof registrationEngagement;
   registrationEvidence: typeof registrationEvidence;
   registrationExternal: typeof registrationExternal;
+  registrationExtraPayments: typeof registrationExtraPayments;
   registrationFixtures: typeof registrationFixtures;
   registrationGroups: typeof registrationGroups;
   registrationHandoff: typeof registrationHandoff;

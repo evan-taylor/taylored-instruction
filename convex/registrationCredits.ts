@@ -39,6 +39,7 @@ import {
   spendable,
   verifiedEmail,
 } from "./registrationCreditLedger";
+import { duplicateReturnedPatch } from "./registrationExtraPayments";
 import { audit, enqueue, rate, settle, staff } from "./registrationHelpers";
 import { cancelOne } from "./registrationOperations";
 import { payableOrder } from "./registrationPayments";
@@ -557,10 +558,7 @@ export const refundToCredit = mutation({
     await ctx.db.patch(order._id, {
       refunded,
       refundedToCredit: (order.refundedToCredit ?? 0) + amount,
-      ...(order.source === "invoice-extra-payment" &&
-      refunded >= order.total + (order.tax ?? 0)
-        ? { status: "settled" as const, error: undefined }
-        : {}),
+      ...duplicateReturnedPatch(order, refunded),
     });
     await scheduleTaxReversal(ctx, order, refundId);
     const enrolled = seats.filter(

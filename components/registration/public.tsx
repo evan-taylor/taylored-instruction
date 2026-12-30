@@ -90,7 +90,7 @@ import {
   pluralize,
   shortZone,
 } from "./format";
-import { rememberOrderInBrowser } from "./handoff";
+import { rememberOrderInBrowser, STORED_ORDER } from "./handoff";
 import { InvitationActions } from "./invitation";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
@@ -910,7 +910,7 @@ function useRegistrationForm(
         attendee_count: attendees.length,
       });
       sessionStorage.setItem(
-        "registration-order",
+        STORED_ORDER,
         JSON.stringify({ ...result, requestKey })
       );
       const order = { ...result, requestKey };
@@ -2507,7 +2507,7 @@ export function RegistrationSuccess() {
   const [missing, setMissing] = useState(false);
   useEffect(() => {
     try {
-      const value = sessionStorage.getItem("registration-order");
+      const value = sessionStorage.getItem(STORED_ORDER);
       const parsed = value ? JSON.parse(value) : null;
       if (parsed?.orderId && parsed?.requestKey) {
         setOrder({ orderId: parsed.orderId, requestKey: parsed.requestKey });

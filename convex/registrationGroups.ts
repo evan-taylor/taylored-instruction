@@ -23,6 +23,10 @@ import {
   mutation,
   query,
 } from "./_generated/server";
+import {
+  OFFLINE_THEN_CARD,
+  recordExtraPayment,
+} from "./registrationExtraPayments";
 import { audit, enqueue, rate, settle, staff } from "./registrationHelpers";
 import { linkStripePayment, recordDisclosure } from "./registrationPolicy";
 import schema from "./schema";
@@ -596,6 +600,98 @@ export const invoiceFailure = internalMutation({
     return null;
   },
 });
+type InvoicePayment = {
+  amount: number;
+  tax?: number;
+  currency: string;
+  paymentIntent?: string;
+};
+
+/** Stripe collected on an invoice staff had already recorded as paid offline. */
+async function flagDuplicatePayment(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">,
+  invoice: Doc<"registrationInvoices">,
+  payment: InvoicePayment
+) {
+  if (!payment.paymentIntent || order.paymentIntent) {
+    throw new ConvexError(
+      "Unexpected additional invoice payment requires reconciliation"
+    );
+  }
+  const tax = payment.tax ?? invoice.tax ?? 0;
+  if (
+    payment.currency !== order.currency ||
+    payment.amount !== order.total + tax
+  ) {
+    throw new ConvexError("Invoice payment mismatch");
+  }
+  await ctx.db.patch(order._id, {
+    status: "exception",
+    paymentIntent: payment.paymentIntent,
+    tax,
+    source: "invoice-extra-payment",
+    error: OFFLINE_THEN_CARD,
+  });
+  await audit(
+    ctx,
+    "system",
+    "invoice-extra-payment",
+    order._id,
+    payment.paymentIntent
+  );
+}
+
+/** Marks an invoice paid through Stripe and settles, or flags, its order. */
+async function applyInvoicePayment(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">,
+  invoice: Doc<"registrationInvoices">,
+  payment: InvoicePayment
+) {
+  const tax = payment.tax ?? invoice.tax ?? 0;
+  // Money already settled this order, so a mismatch must be flagged, not refused.
+  const extra = order.status === "settled" || order.status === "exception";
+  if (
+    payment.currency !== order.currency ||
+    tax < 0 ||
+    !(extra || payment.amount === order.total + tax)
+  ) {
+    throw new ConvexError(
+      "Invoice payment does not match the authoritative order"
+    );
+  }
+  await ctx.db.patch(invoice._id, {
+    status: "paid",
+    method: "stripe",
+    paidAt: Date.now(),
+    tax,
+    error: undefined,
+  });
+  if (extra) {
+    await recordExtraPayment(ctx, order, invoice, {
+      cents: payment.amount,
+      paymentIntent: payment.paymentIntent,
+    });
+  } else {
+    await ctx.db.patch(order._id, { tax });
+    await linkStripePayment(ctx, order._id, {
+      paymentIntent: payment.paymentIntent,
+    });
+    await settle(ctx, { ...order, tax }, "invoice", payment.paymentIntent);
+  }
+  if (order.status === "expired") {
+    await audit(
+      ctx,
+      "system",
+      "invoice-late-payment",
+      order._id,
+      `${invoice.number}: ${payment.paymentIntent ?? "no Stripe payment id"}`
+    );
+  }
+  await audit(ctx, "system", "invoice-paid", invoice._id, invoice.number);
+}
+
 export const invoicePaid = internalMutation({
   args: {
     eventId: v.string(),
@@ -626,62 +722,17 @@ export const invoicePaid = internalMutation({
     if (!(invoice && order)) {
       throw new ConvexError("Unknown invoice payment");
     }
-    if (
-      invoice.status === "paid" &&
-      order.paymentIntent !== args.paymentIntent
-    ) {
-      if (!args.paymentIntent || order.paymentIntent) {
-        throw new ConvexError(
-          "Unexpected additional invoice payment requires reconciliation"
-        );
-      }
-      const tax = args.tax ?? invoice.tax ?? 0;
-      if (
-        args.currency !== order.currency ||
-        args.amount !== order.total + tax
-      ) {
-        throw new ConvexError("Invoice payment mismatch");
-      }
-      await ctx.db.patch(order._id, {
-        status: "exception",
-        paymentIntent: args.paymentIntent,
-        tax,
-        source: "invoice-extra-payment",
-        error:
-          "Card payment received after offline settlement; refund or reconcile the extra payment",
-      });
-      await audit(
-        ctx,
-        "system",
-        "invoice-extra-payment",
-        order._id,
-        args.paymentIntent
-      );
-    }
     if (invoice.status !== "paid") {
-      const tax = args.tax ?? invoice.tax ?? 0;
-      if (
-        args.currency !== order.currency ||
-        tax < 0 ||
-        args.amount !== order.total + tax
-      ) {
-        throw new ConvexError(
-          "Invoice payment does not match the authoritative order"
-        );
-      }
-      await ctx.db.patch(invoice._id, {
-        status: "paid",
-        method: "stripe",
-        paidAt: Date.now(),
-        tax,
-        error: undefined,
-      });
-      await ctx.db.patch(order._id, { tax });
-      await linkStripePayment(ctx, order._id, {
-        paymentIntent: args.paymentIntent,
-      });
-      await settle(ctx, { ...order, tax }, "invoice", args.paymentIntent);
-      await audit(ctx, "system", "invoice-paid", invoice._id, invoice.number);
+      await applyInvoicePayment(ctx, order, invoice, args);
+    } else if (
+      order.paymentIntent !== args.paymentIntent &&
+      !order.extraPayments?.some(
+        (extra) =>
+          extra.invoiceId === invoice._id &&
+          extra.paymentIntent === args.paymentIntent
+      )
+    ) {
+      await flagDuplicatePayment(ctx, order, invoice, args);
     }
     await ctx.db.insert("registrationEvents", {
       eventId: args.eventId,

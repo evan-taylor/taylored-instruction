@@ -189,12 +189,13 @@ export const refund = action({
       internal.registrationPayments.refundData,
       args
     );
-    if (intent.state !== "pending" || !order.paymentIntent) {
+    const paymentIntent = intent.paymentIntent ?? order.paymentIntent;
+    if (intent.state !== "pending" || !paymentIntent) {
       return null;
     }
     const result = await stripe().refunds.create(
       {
-        payment_intent: order.paymentIntent,
+        payment_intent: paymentIntent,
         amount: intent.cents,
         metadata: { operation: intent._id },
       },
@@ -419,12 +420,13 @@ export const reconcileRefunds = internalAction({
             internal.registrationPayments.refundData,
             { id }
           );
-          if (!order.paymentIntent || intent.state !== "pending") {
+          const paymentIntent = intent.paymentIntent ?? order.paymentIntent;
+          if (!paymentIntent || intent.state !== "pending") {
             return;
           }
           const result = await stripe().refunds.create(
             {
-              payment_intent: order.paymentIntent,
+              payment_intent: paymentIntent,
               amount: intent.cents,
               metadata: { operation: intent._id },
             },
@@ -435,7 +437,7 @@ export const reconcileRefunds = internalAction({
               id,
               stripeId: result.id,
               amount: intent.cents,
-              paymentIntent: order.paymentIntent,
+              paymentIntent,
               succeeded: false,
               failed: true,
             });

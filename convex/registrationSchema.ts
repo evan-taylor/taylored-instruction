@@ -13,6 +13,10 @@ import {
   orderCredit,
 } from "../shared/registration/credit";
 import {
+  beforeExtra,
+  extraPayment,
+} from "../shared/registration/extra-payment";
+import {
   certificateVerification,
   couponFields,
   courseFields,
@@ -205,6 +209,10 @@ export const registrationTables = {
     billedTo: v.optional(v.string()),
     /** Bundles an organization's unbilled balance lines so they can be invoiced. */
     organizationBalance: v.optional(v.boolean()),
+    /** Invoice payments that arrived after the order was already settled. */
+    extraPayments: v.optional(v.array(extraPayment)),
+    /** The status and error to restore once those are returned. */
+    beforeExtra: v.optional(beforeExtra),
   })
     .index("by_requestKey", ["requestKey"])
     .index("by_parentOrderId", ["parentOrderId"])
@@ -437,6 +445,7 @@ export const registrationTables = {
     /** When the student was last emailed their pasted link. */
     accessNotifiedAt: v.optional(v.number()),
   })
+    .index("by_url_and_state", ["url", "state"])
     .index("by_seatId", ["seatId"])
     .index("by_seatId_and_state", ["seatId", "state"])
     .index("by_seatId_and_materialId", ["seatId", "materialId"])
@@ -733,6 +742,8 @@ export const registrationTables = {
     lastUsedAt: v.optional(v.number()),
     uses: v.number(),
     revokedAt: v.optional(v.number()),
+    /** "Forget this order" was used, so the order gets no further hand-offs. */
+    forgottenAt: v.optional(v.number()),
   })
     .index("by_tokenHash", ["tokenHash"])
     .index("by_orderId", ["orderId"]),
@@ -758,6 +769,10 @@ export const registrationTables = {
     creditId: v.optional(v.id("registrationCredits")),
     /** Reverses the sale in Stripe Tax when the order's tax was recorded there by us. */
     taxReversal: v.optional(v.string()),
+    /** Set when this returns an extra invoice payment, not the order's own. */
+    extraInvoiceId: v.optional(v.id("registrationInvoices")),
+    /** The extra payment's PaymentIntent; otherwise the order's is refunded. */
+    paymentIntent: v.optional(v.string()),
   })
     .index("by_key", ["key"])
     .index("by_orderId", ["orderId"])

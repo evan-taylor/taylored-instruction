@@ -47,7 +47,7 @@ export function registerOnlineAccessTools(server: McpServer, ctx: McpContext) {
     {
       title: "Set a student's online access link",
       description:
-        'Saves the online course link staff got from the agency (for example HSI\'s Otis) for one student, shows it in their portal, and with notify=true (default) emails it to them: "Your HSI online course is ready". Identify the student by entitlementId, by seatId, or by session (id or code) plus email. The link must be https. Saving the same link again with notify=true re-sends the email; changing it with notify=false updates the portal without emailing.',
+        'Saves the online course link staff got from the agency (for example HSI\'s Otis) for one student, shows it in their portal, and with notify=true (default) emails it to them: "Your HSI online course is ready". Identify the student by entitlementId, by seatId, or by session (id or code) plus email. The link must be https. Saving the same link again with notify=true re-sends the email; changing it with notify=false updates the portal without emailing. A link another active student already has is refused, naming that student.',
       inputSchema: {
         entitlementId: id.optional(),
         seatId: id.optional(),
