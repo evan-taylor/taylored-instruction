@@ -1,5 +1,3 @@
-"use cache";
-
 import {
   IconClock,
   IconEmail1,
@@ -47,6 +45,7 @@ export const metadata = buildPageMetadata({
 
 // --- Page Component ---
 export default async function ContactPage() {
+  "use cache";
   cacheLife("days");
   const contactPageSchema = {
     ...getContactPageSchema(),

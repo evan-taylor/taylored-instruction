@@ -1,5 +1,3 @@
-"use cache";
-
 import { IconCalendarDays } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
@@ -44,10 +42,12 @@ const formatPublishedDate = (date: Date) =>
   });
 
 export async function generateMetadata(): Promise<Metadata> {
+  "use cache";
   return buildPageMetadata(blogPageMetadata);
 }
 
 export default async function BlogPage() {
+  "use cache";
   cacheLife("minutes");
   cacheTag(REVNU_CACHE_TAG);
 

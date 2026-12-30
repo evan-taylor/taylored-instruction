@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import FirstAidCprAedPageContent from "@/components/FirstAidCprAedPageContent";
 import { firstAidFAQs, getFAQSchema } from "@/lib/faqSchema";
@@ -37,6 +35,7 @@ export const metadata = buildPageMetadata({
 });
 
 const FirstAidCprAedPage = async () => {
+  "use cache";
   // Live dates and prices are attached to the Course markup below.
   cacheLife("hours");
   const webPageSchema = getWebPageSchema({

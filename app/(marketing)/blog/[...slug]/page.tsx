@@ -1,5 +1,3 @@
-"use cache";
-
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
@@ -30,6 +28,7 @@ const isPostSlug = (slug: string[]) =>
   isBlogPostPath(toCanonicalPath(slug));
 
 export async function generateStaticParams() {
+  "use cache";
   const posts = await getRevnuPosts().catch(() => []);
 
   if (posts.length === 0) {
@@ -44,6 +43,7 @@ export async function generateStaticParams() {
 export async function generateMetadata(
   props: BlogPostPageProps
 ): Promise<Metadata> {
+  "use cache";
   const { slug } = await props.params;
   const canonicalPath = toCanonicalPath(slug);
   const metadata = isPostSlug(slug)
@@ -63,6 +63,7 @@ export async function generateMetadata(
 }
 
 export default async function BlogPostPage(props: BlogPostPageProps) {
+  "use cache";
   cacheLife("minutes");
   cacheTag(REVNU_CACHE_TAG);
 

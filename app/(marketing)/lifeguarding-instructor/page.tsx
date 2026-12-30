@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import LifeguardingInstructorPageContent from "@/components/LifeguardingInstructorPageContent";
 import { getFAQSchema, lifeguardInstructorFAQs } from "@/lib/faqSchema";
@@ -36,6 +34,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function Page() {
+  "use cache";
   cacheLife("days");
   const webPageSchema = getWebPageSchema({
     name: pageTitle,

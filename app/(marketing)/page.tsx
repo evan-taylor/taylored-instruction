@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import { AboutSection } from "@/components/home/AboutSection";
 import { CertificationsSection } from "@/components/home/CertificationsSection";
@@ -39,6 +37,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function Home() {
+  "use cache";
   cacheLife("days");
   const homePageSchema = getWebPageSchema({
     name: pageTitle,

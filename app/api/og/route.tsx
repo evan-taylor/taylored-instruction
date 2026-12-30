@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { OG_IMAGE_SIZE } from "@/lib/utils";
@@ -14,15 +14,26 @@ const MAX_EYEBROW_LENGTH = 48;
 const RING_RADIUS = 300;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-const asset = (file: string) =>
-  readFile(join(process.cwd(), "assets/og", file));
-
-const [regular, medium, semibold, lockup] = await Promise.all([
-  asset("ReadexPro-400.ttf"),
-  asset("ReadexPro-500.ttf"),
-  asset("ReadexPro-600.ttf"),
-  asset("lockup-light.png"),
-]);
+// Each path is spelled out so the Workers build can inline the file: Workers
+// have no project directory to read from at runtime.
+const regular = fs.readFileSync(
+  fileURLToPath(
+    new URL("../../../assets/og/ReadexPro-400.ttf", import.meta.url)
+  )
+);
+const medium = fs.readFileSync(
+  fileURLToPath(
+    new URL("../../../assets/og/ReadexPro-500.ttf", import.meta.url)
+  )
+);
+const semibold = fs.readFileSync(
+  fileURLToPath(
+    new URL("../../../assets/og/ReadexPro-600.ttf", import.meta.url)
+  )
+);
+const lockup = fs.readFileSync(
+  fileURLToPath(new URL("../../../assets/og/lockup-light.png", import.meta.url))
+);
 const lockupSrc = `data:image/png;base64,${lockup.toString("base64")}`;
 
 const arc = (degrees: number) => (RING_CIRCUMFERENCE * degrees) / 360;

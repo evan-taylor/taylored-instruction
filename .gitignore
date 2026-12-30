@@ -43,3 +43,9 @@ playwright-report/
 
 # Private source exports and redemption inventory
 /migration-backups/
+
+# Cloudflare Workers build
+/dist/
+.vinext/
+.wrangler/
+.dev.vars*

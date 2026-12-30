@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import { BUSINESS } from "@/lib/business";
 import { buildPageMetadata } from "@/lib/seo";
@@ -27,6 +25,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function PrivacyPolicyPage() {
+  "use cache";
   cacheLife("days");
   const webPageSchema = getWebPageSchema({
     name: pageTitle,

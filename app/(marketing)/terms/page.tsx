@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { CancellationPolicyDocument } from "@/components/cancellation-policy-document";
@@ -30,6 +28,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function TermsPage() {
+  "use cache";
   cacheLife("days");
   const webPageSchema = getWebPageSchema({
     name: pageTitle,

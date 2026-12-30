@@ -1,5 +1,3 @@
-"use cache";
-
 import FaCprAedInstructorPageContent from "@/components/FaCprAedInstructorPageContent";
 import { faCprAedInstructorFAQs, getFAQSchema } from "@/lib/faqSchema";
 import { buildPageMetadata } from "@/lib/seo";
@@ -35,6 +33,7 @@ export const metadata = buildPageMetadata({
 });
 
 const FaCprAedInstructorPage = async () => {
+  "use cache";
   const webPageSchema = getWebPageSchema({
     name: pageTitle,
     description: pageDescription,

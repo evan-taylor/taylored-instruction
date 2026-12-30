@@ -125,8 +125,12 @@ export default function RootLayout({
       <body className={readexPro.variable}>
         {children}
         <PostHogPageViewWrapper />
-        <PrivateAwareAnalytics />
-        <PrivateAwareSpeedInsights />
+        {process.env.VERCEL ? (
+          <>
+            <PrivateAwareAnalytics />
+            <PrivateAwareSpeedInsights />
+          </>
+        ) : null}
       </body>
     </html>
   );

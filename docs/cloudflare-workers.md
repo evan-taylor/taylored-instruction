@@ -1,0 +1,44 @@
+# Cloudflare Workers build
+
+The site builds for two hosts from the same code. Vercel runs `next build`
+(`bun run build:vercel`) and serves production. Cloudflare Workers runs
+[vinext](https://vinext.dev), which rebuilds the Next.js API on Vite, and only
+serves a preview for now.
+
+| Command | What it does |
+| --- | --- |
+| `bun run build:workers` | Builds the Worker into `dist/` |
+| `bun run preview:workers` | Runs that build locally in workerd |
+| `bun run deploy:workers` | Builds, then deploys to the account in `wrangler.jsonc` |
+
+`NEXT_PUBLIC_*` values are fixed at build time, so set them before building.
+Server-only values are Worker secrets (`wrangler secret put`). For a local
+preview, put them in `dist/server/.dev.vars`, which each build clears.
+
+## Why vinext
+
+Measured December 30, 2026 with Next 16.4.2. This site has Cache Components on,
+and OpenNext 1.21.2 does not fully support them: under mixed traffic in workerd,
+pages hung and missing products returned 500. The same traffic on vinext 1.4.9
+had no failures. vinext is still beta, so its version is pinned.
+
+## Writing code that runs on both
+
+- Put `"use cache"` inside the function, not at the top of a page file. vinext
+  drops `export const metadata` from a file-level cached page, and the page then
+  shows the home page's title and canonical URL.
+- Do not read the clock while a module loads. Workers report 1970 there.
+- Do not read project files with a path built from `process.cwd()`. Use
+  `fs.readFileSync(fileURLToPath(new URL("./file", import.meta.url)))` with a
+  literal path, which the Workers build inlines.
+
+## Caching
+
+`"use cache"` entries live in the `VINEXT_KV_CACHE` KV namespace. KV is
+eventually consistent: after `revalidateTag`, other Cloudflare locations can
+serve the old page for about a minute.
+
+## Search engines
+
+`next.config.js` sends `X-Robots-Tag: noindex, nofollow` on every `workers.dev`
+host.
