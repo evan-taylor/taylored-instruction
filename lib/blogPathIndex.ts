@@ -15,6 +15,9 @@ const redirectTargets = new Map<
 
 const loadKnownPaths = async (now: number) => {
   const revnuPosts = await fetchAllRevnuPosts();
+  if (knownPaths && knownPaths.loadedAt > now) {
+    return;
+  }
   knownPaths = {
     paths: new Set(revnuPosts.map((post) => post.canonicalPath)),
     loadedAt: now,
