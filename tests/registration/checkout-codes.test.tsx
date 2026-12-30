@@ -460,3 +460,37 @@ it("shows what is left after credit in the phone checkout bar", async () => {
   await click("Remove TI-7K2M-9XQD");
   expect(bar()).toBe("Estimated total$90.00");
 });
+
+it.each([
+  {
+    credits: [{ available: 7500 }],
+    shown: "Comes off your total after coupons and sales tax.",
+    hidden: "xpires",
+  },
+  {
+    credits: [
+      { available: 5000, expires: Date.UTC(2028, 2, 2, 7) },
+      { available: 7500 },
+    ],
+    shown: "$50.00 of it expires March 1, 2028.",
+    hidden: "tax. Expires",
+  },
+  {
+    credits: [{ available: 5000, expires: Date.UTC(2028, 2, 2, 7) }],
+    shown: "sales tax. Expires March 1, 2028.",
+    hidden: "of it",
+  },
+])("says only what expires: $shown", ({ credits, shown, hidden }) => {
+  mine.current = {
+    email: "pat@example.test",
+    total: credits.reduce((sum, credit) => sum + credit.available, 0),
+    credits: credits.map((credit, index) => ({
+      ...credit,
+      id: `credit${index}`,
+      code: `TI-0000-000${index}`,
+    })),
+  };
+  openForm();
+  expect(text()).toContain(shown);
+  expect(text()).not.toContain(hidden);
+});

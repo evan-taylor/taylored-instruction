@@ -6,11 +6,7 @@ import { Field, MoneyInput, Toggle } from "@/components/ui/field";
 import { Notice } from "@/components/ui/page-header";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import {
-  creditRefundable,
-  defaultExpiryDate,
-  taxStaysFiled,
-} from "@/shared/registration/credit";
+import { creditRefundable, taxStaysFiled } from "@/shared/registration/credit";
 import { formatMoney } from "@/shared/registration/domain";
 import { ExpirationField } from "./credit-fields";
 import { pluralize } from "./format";
@@ -81,7 +77,7 @@ export function RefundToCreditButton({
   const start = () => {
     key.current = crypto.randomUUID();
     choose(preset ?? active.map((seat) => seat._id));
-    setExpires(defaultExpiryDate());
+    setExpires(null);
     setNotify(true);
     setOpen(true);
   };

@@ -176,11 +176,23 @@ export function useCheckoutCodes(
 }
 export type CheckoutCodesState = ReturnType<typeof useCheckoutCodes>;
 
-function expiryNote(credits: { expires?: number }[]) {
-  const [first] = credits.flatMap((credit) => credit.expires ?? []);
-  return first === undefined
-    ? "Comes off your total after coupons and sales tax."
-    : `Comes off your total after coupons and sales tax. Expires ${formatExpiry(first)}.`;
+/** `credits` come soonest to expire first, with those that never do last. */
+function expiryNote(credits: { available: number; expires?: number }[]) {
+  const note = "Comes off your total after coupons and sales tax.";
+  const first = credits[0]?.expires;
+  if (first === undefined) {
+    return note;
+  }
+  const date = formatExpiry(first);
+  const expiring = credits.filter(
+    (credit) =>
+      credit.expires !== undefined && formatExpiry(credit.expires) === date
+  );
+  if (expiring.length === credits.length) {
+    return `${note} Expires ${date}.`;
+  }
+  const amount = expiring.reduce((sum, credit) => sum + credit.available, 0);
+  return `${note} ${formatMoney(amount)} of it expires ${date}.`;
 }
 
 const LINK_CLASS =

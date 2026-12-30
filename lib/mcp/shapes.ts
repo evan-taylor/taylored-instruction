@@ -23,13 +23,16 @@ export function toEpoch(value: number | string, field = "date") {
   return ms;
 }
 
-export const creditExpires = z
-  .string()
-  .regex(ISO_DATE)
-  .nullable()
+const lastDay = z.string().regex(ISO_DATE).nullable();
+
+export const refundCreditExpires = lastDay
+  .default(null)
   .describe(
-    "Last day the credit works, YYYY-MM-DD Pacific, or null for no expiration. Ask when the person hasn't said; one year is usual."
+    "Last day the credit works, YYYY-MM-DD Pacific. Leave out for no expiration, the default for refunds; set a date only when the person asks for one."
   );
+export const creditExpires = lastDay.describe(
+  "Last day the credit works, YYYY-MM-DD Pacific, or null for no expiration. Ask when the person hasn't said; one year is usual."
+);
 
 export const pagination = {
   cursor: z

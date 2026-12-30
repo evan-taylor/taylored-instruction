@@ -19,11 +19,11 @@ import {
 import {
   answer,
   attendee,
-  creditExpires,
   email,
   id,
   pagination,
   paginationOpts,
+  refundCreditExpires,
 } from "../shapes";
 
 export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
@@ -363,7 +363,7 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
     {
       title: "Refund as account credit",
       description:
-        "Returns what was paid as account credit instead of money: cancels the given attendees, issues the purchaser a new credit with its own code, and emails them. Nothing goes back to a card. Counts as a refund on the order. If the order was paid only by card, Stripe Tax keeps counting its sales tax, so mention that for the bookkeeper. Pass the same operationKey when retrying.",
+        "Returns what was paid as account credit instead of money: cancels the given attendees, issues the purchaser a new credit with its own code (no expiration unless you set one), and emails them. Nothing goes back to a card. Counts as a refund on the order. If the order was paid only by card, Stripe Tax keeps counting its sales tax, so mention that for the bookkeeper. Pass the same operationKey when retrying.",
       inputSchema: {
         orderId: id,
         seatIds: z
@@ -379,7 +379,7 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
           .describe(
             "Defaults to what those attendees paid, sales tax included"
           ),
-        expires: creditExpires,
+        expires: refundCreditExpires,
         reason: z.string().min(1),
         notify: z
           .boolean()
