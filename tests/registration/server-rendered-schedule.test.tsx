@@ -8,6 +8,7 @@ import {
 import { classListSchema } from "../../lib/registration-seo";
 
 vi.mock("convex/react", () => ({
+  useConvex: () => ({ query: vi.fn() }),
   useMutation: () => vi.fn(),
   useQuery: () => undefined,
   usePaginatedQuery: () => ({

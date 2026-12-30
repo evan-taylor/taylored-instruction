@@ -43,6 +43,10 @@ const reserve = vi.fn((_args: Record<string, unknown>) =>
 );
 
 vi.mock("convex/react", () => ({
+  useConvex: () => ({
+    query: (_ref: unknown, { code }: { code: string }) =>
+      Promise.resolve(previews[code]),
+  }),
   useMutation: (ref: FunctionReference<"mutation">) =>
     getFunctionName(ref) === "registration:reserve" ? reserve : vi.fn(),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => {
@@ -108,12 +112,24 @@ function open(search: string) {
   );
 }
 
-function couponInput() {
-  const input = [...container.querySelectorAll("input")].find(
-    (el) => el.placeholder === "Optional"
+function button(name: string) {
+  const found = [...container.querySelectorAll("button")].find(
+    (b) => (b.getAttribute("aria-label") ?? b.textContent) === name
   );
+  if (!found) {
+    throw new Error(`${name} button missing`);
+  }
+  return found;
+}
+
+const codeInput = () =>
+  container.querySelector<HTMLInputElement>("[data-code-field]");
+
+function openCodeField() {
+  act(() => button("Have a code?").click());
+  const input = codeInput();
   if (!input) {
-    throw new Error("coupon field missing");
+    throw new Error("code field missing");
   }
   return input;
 }
@@ -171,9 +187,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("pre-fills and applies a valid coupon from the link", async () => {
+it("applies a valid coupon from the link", async () => {
   open("?coupon=%20save25%20");
-  expect(couponInput().value).toBe("SAVE25");
+  expect(codeInput()).toBeNull();
   expect(checked).toContain("SAVE25");
   const text = container.textContent ?? "";
   expect(text).toContain("SAVE25 applied: 25% off per attendee.");
@@ -188,14 +204,14 @@ it("pre-fills and applies a valid coupon from the link", async () => {
 
 it("accepts ?code= as the coupon parameter", () => {
   open("?code=save25");
-  expect(couponInput().value).toBe("SAVE25");
+  expect(container.textContent).toContain("SAVE25 applied");
   expect(container.textContent).toContain("− $30.00");
 });
 
 it("shows the coupon error in place and still lets an invalid link register", async () => {
   open("?coupon=nope");
-  expect(couponInput().value).toBe("NOPE");
   const text = container.textContent ?? "";
+  expect(text).toContain("NOPE wasn’t applied.");
   expect(text).toContain("We don't recognize this code.");
   expect(text).toContain("You can still register at the regular price.");
   expect(text).not.toContain("applied:");
@@ -217,18 +233,17 @@ it("explains a coupon scoped to another course", () => {
 
 it("removes an applied coupon", () => {
   open("?coupon=save25");
-  const remove = [...container.querySelectorAll("button")].find(
-    (b) => b.textContent === "Remove"
-  );
-  act(() => remove?.click());
-  expect(couponInput().value).toBe("");
+  act(() => button("Remove SAVE25").click());
+  expect(document.activeElement).toBe(button("Have a code?"));
+  expect(container.textContent).not.toContain("SAVE25");
   expect(container.textContent).not.toContain("− $");
   expect(container.textContent).toContain("Before any coupon.");
 });
 
 it("leaves the form alone without a coupon in the link", () => {
   open("?utm_source=email");
-  expect(couponInput().value).toBe("");
+  expect(codeInput()).toBeNull();
+  expect(button("Have a code?")).toBeTruthy();
   expect(checked).toEqual([]);
 });
 
@@ -248,7 +263,7 @@ it("keeps the error for a typed coupon that checkout rejects", async () => {
     new ConvexError("Coupon is not valid for this course")
   );
   open("");
-  type(couponInput(), "save25");
+  type(openCodeField(), "save25");
   await submit();
   expect(reserve).toHaveBeenCalledTimes(1);
   expect(container.textContent).toContain(

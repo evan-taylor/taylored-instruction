@@ -13,6 +13,7 @@ import {
 } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import {
   type Preloaded,
+  useConvex,
   useMutation,
   usePaginatedQuery,
   usePreloadedQuery,
@@ -56,7 +57,6 @@ import { cn } from "@/lib/utils";
 import { offeringFunnel } from "@/shared/registration/analytics";
 import {
   couponFromSearch,
-  normalizeCouponCode,
   withCoupon,
 } from "@/shared/registration/coupon-link";
 import {
@@ -75,8 +75,12 @@ import {
 import { meetsOn } from "@/shared/registration/meeting-days";
 import { phoneProblem } from "@/shared/registration/phone";
 import { SessionCalendar } from "./calendar";
+import {
+  CheckoutCodes,
+  type CouponCheck,
+  useCheckoutCodes,
+} from "./checkout-codes";
 import { ClassInterestForm } from "./class-interest";
-import { CreditCard, useCheckoutCredit } from "./credit";
 import { errorText } from "./errors";
 import {
   formatDateTime,
@@ -698,26 +702,31 @@ function useRegistrationForm(
       ? [{ ...self, firstName, lastName, phone, email: purchaser }]
       : otherAttendees
   ).map((row) => ({ ...row, name: fullName(row.firstName, row.lastName) }));
-  const [coupon, setCoupon] = useState("");
+  const convex = useConvex();
+  const codes = useCheckoutCodes((code) =>
+    convex.query(api.registration.couponPreview, {
+      courseId: offering.courseId,
+      code,
+    })
+  );
+  const { setCoupon } = codes;
+  const coupon = codes.coupon?.code ?? "";
   const [linkedCoupon, setLinkedCoupon] = useState("");
   useEffect(() => {
     const fromLink = couponFromSearch(window.location.search);
     if (fromLink) {
       setLinkedCoupon(fromLink);
-      setCoupon(fromLink);
+      setCoupon({ code: fromLink });
     }
-  }, []);
-  const typedCoupon = normalizeCouponCode(coupon);
-  const debouncedCoupon = useDebounced(typedCoupon, 400);
-  const checkedCode =
-    typedCoupon === linkedCoupon ? linkedCoupon : debouncedCoupon;
+  }, [setCoupon]);
   const couponResult = useQuery(
     api.registration.couponPreview,
-    checkedCode ? { courseId: offering.courseId, code: checkedCode } : "skip"
+    coupon ? { courseId: offering.courseId, code: coupon } : "skip"
   );
   const couponCheck =
-    couponResult?.code === typedCoupon && typedCoupon ? couponResult : null;
-  const credit = useCheckoutCredit();
+    coupon && couponResult?.code === coupon
+      ? couponResult
+      : (codes.coupon?.check ?? null);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
   const [attempted, setAttempted] = useState(false);
@@ -768,7 +777,9 @@ function useRegistrationForm(
   const funnel = {
     ...offeringFunnel(offering, Boolean(offerToken)),
     attendee_count: attendees.length,
-    has_coupon: Boolean(coupon),
+    has_coupon:
+      Boolean(coupon) ||
+      (Boolean(codes.draft.trim()) && !looksLikeCreditCode(codes.draft)),
   };
   // A reservation is a purchase even when it takes the last seats.
   const checkoutFunnel = {
@@ -799,7 +810,7 @@ function useRegistrationForm(
       : 0;
   const estimate = subtotal - discount;
   const free = attendees.length > 0 && estimate <= 0;
-  const creditEstimate = free ? 0 : creditToward(estimate, credit.available);
+  const creditEstimate = free ? 0 : creditToward(estimate, codes.available);
   const agreeFirst = free
     ? "Agree to the Cancellation Policy to confirm your registration."
     : "Agree to the Cancellation Policy to continue to payment.";
@@ -836,25 +847,31 @@ function useRegistrationForm(
     submitting.current = true;
     setBusy(true);
     setError("");
-    const claimed = await credit.claim();
+    const claimed = await codes.claim();
     if (!claimed) {
       submitting.current = false;
       setBusy(false);
-      setError("Fix or clear the account credit code to continue.");
+      setError("Fix or clear the code you entered to continue.");
       return;
     }
+    const reserved = {
+      ...checkoutFunnel,
+      has_coupon: Boolean(claimed.coupon),
+    };
     try {
       const signature = JSON.stringify({
         purchaser,
         name,
         phone,
         attendees,
-        coupon,
+        coupon: claimed.coupon,
         credit: claimed.credit,
       });
       const requestKey = keyFor(signature);
       const linkedAndInvalid =
-        couponCheck?.kind === "invalid" && typedCoupon === linkedCoupon;
+        couponCheck?.kind === "invalid" &&
+        claimed.coupon === coupon &&
+        coupon === linkedCoupon;
       const invitation =
         new URLSearchParams(window.location.hash.slice(1)).get("invitation") ??
         undefined;
@@ -873,12 +890,12 @@ function useRegistrationForm(
           cancellationPolicy: policyAgreement(agreed),
           credit: claimed.credit,
         });
-      const sent = linkedAndInvalid ? undefined : coupon || undefined;
+      const sent = linkedAndInvalid ? undefined : claimed.coupon || undefined;
       const result = await reserveWith(sent).catch((e: unknown) => {
         // A linked coupon can expire or run out after the preview; it never blocks checkout.
         if (
           sent &&
-          typedCoupon === linkedCoupon &&
+          sent === linkedCoupon &&
           COUPON_REJECTED.test(errorText(e, ""))
         ) {
           return reserveWith(undefined);
@@ -886,7 +903,7 @@ function useRegistrationForm(
         throw e;
       });
       trackRegistration("registration_reservation_succeeded", {
-        ...checkoutFunnel,
+        ...reserved,
         order_id: result.orderId,
         total_cents: result.total,
         status: result.status,
@@ -904,14 +921,14 @@ function useRegistrationForm(
         return;
       }
       trackRegistration("registration_review_opened", {
-        ...checkoutFunnel,
+        ...reserved,
         order_id: order.orderId,
         total_cents: order.total,
       });
       setReview(order);
     } catch (e) {
       trackRegistration("registration_reservation_failed", {
-        ...checkoutFunnel,
+        ...reserved,
         course_id: offering.courseId,
         error_stage: "reserve",
       });
@@ -966,12 +983,9 @@ function useRegistrationForm(
     setPhone,
     attempted,
     markAttempted: () => setAttempted(true),
-    coupon,
-    setCoupon,
+    codes,
     couponCheck,
-    couponFromLink: Boolean(linkedCoupon) && typedCoupon === linkedCoupon,
-    removeCoupon: () => setCoupon(""),
-    credit,
+    couponFromLink: Boolean(linkedCoupon) && coupon === linkedCoupon,
     creditEstimate,
     agreed,
     setAgreed,
@@ -992,9 +1006,6 @@ function useRegistrationForm(
   };
 }
 type RegistrationForm = ReturnType<typeof useRegistrationForm>;
-type CouponCheck = NonNullable<
-  FunctionReturnType<typeof api.registration.couponPreview>
->;
 
 function CheckRow({
   checked,
@@ -1705,76 +1716,26 @@ function couponTerms(
 
 const SENTENCE_END = /[.!?]?$/u;
 
-function couponError(form: RegistrationForm) {
+function couponStatus(form: RegistrationForm) {
   const check = form.couponCheck;
-  if (check?.kind !== "invalid") {
-    return;
+  if (!check) {
+    return { text: "Checking…" };
   }
-  if (looksLikeCreditCode(form.coupon)) {
-    return "That’s an account credit code. Enter it in the account credit field below.";
+  if (check.kind === "coupon") {
+    return { text: `applied: ${couponTerms(check, form.attendees.length)}.` };
   }
-  return form.couponFromLink
-    ? `${check.message.replace(SENTENCE_END, ".")} You can still register at the regular price.`
-    : check.message;
-}
-
-function CouponStatus({ form }: { form: RegistrationForm }) {
-  const check = form.couponCheck;
-  if (check?.kind === "coupon") {
-    return (
-      <p
-        className="flex items-start gap-1.5 text-emerald-800 text-sm"
-        role="status"
-      >
-        <IconCircleCheck
-          aria-hidden="true"
-          className="mt-0.5 h-4 w-4 shrink-0"
-        />
-        <span>
-          <span className="font-mono font-semibold">{check.code}</span> applied:{" "}
-          {couponTerms(check, form.attendees.length)}.
-        </span>
-      </p>
-    );
+  if (check.kind === "billing") {
+    return {
+      text: "entered. Your organization’s billing is confirmed at checkout.",
+    };
   }
-  if (check?.kind === "billing") {
-    return (
-      <p className="text-slate-600 text-sm" role="status">
-        Organization code entered. Your organization’s billing is confirmed at
-        checkout.
-      </p>
-    );
-  }
-  return null;
-}
-
-function CouponCard({ form }: { form: RegistrationForm }) {
-  return (
-    <Card>
-      <CardContent className="space-y-3">
-        <Field
-          error={couponError(form)}
-          hint="Discounts are applied per attendee at checkout. If your organization gave you a billing code, enter it here and they'll be billed instead."
-          label="Coupon or organization code"
-        >
-          {(props) => (
-            <TextInput
-              {...props}
-              autoCapitalize="characters"
-              autoComplete="off"
-              autoCorrect="off"
-              disabled={form.busy}
-              onChange={(e) => form.setCoupon(e.target.value)}
-              placeholder="Optional"
-              spellCheck={false}
-              value={form.coupon}
-            />
-          )}
-        </Field>
-        <CouponStatus form={form} />
-      </CardContent>
-    </Card>
-  );
+  const message = check.message.replace(SENTENCE_END, ".");
+  return {
+    problem: true,
+    text: form.couponFromLink
+      ? `wasn’t applied. ${message} You can still register at the regular price.`
+      : `can’t be used. ${message}`,
+  };
 }
 
 function ReviewSummary({ form }: { form: RegistrationForm }) {
@@ -2050,7 +2011,7 @@ function OrderSummary({
                   <button
                     className="shrink-0 rounded font-medium text-slate-500 text-xs underline underline-offset-2 hover:text-slate-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50"
                     disabled={form.busy}
-                    onClick={form.removeCoupon}
+                    onClick={form.codes.removeCoupon}
                     type="button"
                   >
                     Remove
@@ -2400,8 +2361,11 @@ function OfferingPage({
                   {form.registeringSelf ? null : (
                     <AttendeesSection config={offering.config} form={form} />
                   )}
-                  {form.review ? null : <CouponCard form={form} />}
-                  <CreditCard credit={form.credit} disabled={form.busy} />
+                  <CheckoutCodes
+                    codes={form.codes}
+                    couponStatus={couponStatus(form)}
+                    disabled={form.busy}
+                  />
                   <PolicyAgreement
                     checked={form.agreed}
                     disabled={form.busy}

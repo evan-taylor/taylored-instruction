@@ -6,6 +6,7 @@ import {
 } from "../../components/registration/public";
 
 vi.mock("convex/react", () => ({
+  useConvex: () => ({ query: vi.fn() }),
   useMutation: () => vi.fn(),
   useQuery: () => undefined,
   usePreloadedQuery: (preloaded: { value: unknown }) => preloaded.value,

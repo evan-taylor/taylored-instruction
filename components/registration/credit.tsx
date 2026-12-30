@@ -1,5 +1,4 @@
 "use client";
-import { IconCircleCheck } from "@central-icons-react/round-outlined-radius-2-stroke-2";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -10,11 +9,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, Select, TextInput, Toggle } from "@/components/ui/field";
+import { Field, Select, TextInput } from "@/components/ui/field";
 import { Notice } from "@/components/ui/page-header";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { loginHref } from "@/shared/authRedirect";
 import {
   type CreditAddress,
   type CreditPrice,
@@ -22,200 +20,6 @@ import {
 } from "@/shared/registration/credit";
 import { formatMoney } from "@/shared/registration/domain";
 import { errorText } from "./errors";
-
-type Redeemed = {
-  code: string;
-  token: string;
-  available: number;
-  expires?: number;
-};
-
-/**
- * The account credit a checkout will ask for: the signed-in person's balance
- * and a code they typed. The server decides what actually applies.
- */
-export function useCheckoutCredit() {
-  const mine = useQuery(api.registrationCredits.mine, {});
-  const redeem = useMutation(api.registrationCredits.redeem);
-  const [account, setAccount] = useState(true);
-  const [code, setCode] = useState("");
-  const [redeemed, setRedeemed] = useState<Redeemed | null>(null);
-  const [error, setError] = useState("");
-  const [checking, setChecking] = useState(false);
-  const balance = mine?.total ?? 0;
-  const own = redeemed
-    ? mine?.credits.some((credit) => credit.code === redeemed.code)
-    : false;
-  const available =
-    (account ? balance : 0) +
-    (redeemed && !(account && own) ? redeemed.available : 0);
-
-  /** Checks the typed code; null means it can't be used and says why. */
-  async function apply(): Promise<Redeemed | null> {
-    setChecking(true);
-    setError("");
-    try {
-      const result = await redeem({ code });
-      if (!result.ok) {
-        setError(result.message);
-        return null;
-      }
-      setRedeemed(result);
-      setCode("");
-      return result;
-    } catch (cause) {
-      setError(errorText(cause, "We couldn’t check that code. Try again."));
-      return null;
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  return {
-    mine,
-    account,
-    setAccount,
-    code,
-    setCode: (value: string) => {
-      setCode(value);
-      setError("");
-    },
-    redeemed,
-    remove: () => setRedeemed(null),
-    error,
-    checking,
-    apply,
-    available,
-    /** The claim to send, applying a code left in the field; null when that code is bad. */
-    async claim() {
-      const applied = code.trim() ? await apply() : redeemed;
-      if (code.trim() && !applied) {
-        return null;
-      }
-      const wantsAccount = account && balance > 0;
-      return {
-        credit:
-          wantsAccount || applied
-            ? { account: wantsAccount, token: applied?.token }
-            : undefined,
-      };
-    },
-  };
-}
-export type CheckoutCredit = ReturnType<typeof useCheckoutCredit>;
-
-function expiryNote(credits: { expires?: number }[]) {
-  const [first] = credits.flatMap((credit) => credit.expires ?? []);
-  return first === undefined
-    ? "Comes off your total after coupons and sales tax."
-    : `Comes off your total after coupons and sales tax. Expires ${formatExpiry(first)}.`;
-}
-
-/** Account credit at checkout: use a balance, or redeem a code. */
-export function CreditCard({
-  credit,
-  disabled,
-}: {
-  credit: CheckoutCredit;
-  disabled: boolean;
-}) {
-  const { mine, redeemed } = credit;
-  return (
-    <Card>
-      <CardContent className="space-y-3">
-        {mine?.total ? (
-          <Toggle
-            checked={credit.account}
-            description={expiryNote(mine.credits)}
-            disabled={disabled}
-            label={`Use my ${formatMoney(mine.total)} account credit`}
-            onChange={credit.setAccount}
-          />
-        ) : null}
-        {mine === null ? (
-          <p className="text-slate-600 text-sm">
-            If you have account credit,{" "}
-            <a
-              className="font-medium text-primary underline underline-offset-2"
-              href={loginHref(
-                typeof window === "undefined"
-                  ? "/"
-                  : `${window.location.pathname}${window.location.search}`
-              )}
-            >
-              sign in to use it
-            </a>{" "}
-            or enter the credit code from your email.
-          </p>
-        ) : null}
-        {redeemed ? (
-          <p
-            className="flex items-start gap-1.5 text-emerald-800 text-sm"
-            role="status"
-          >
-            <IconCircleCheck
-              aria-hidden="true"
-              className="mt-0.5 h-4 w-4 shrink-0"
-            />
-            <span>
-              <span className="font-mono font-semibold">{redeemed.code}</span>{" "}
-              has {formatMoney(redeemed.available)} to use.{" "}
-              <button
-                className="rounded font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/30"
-                disabled={disabled}
-                onClick={credit.remove}
-                type="button"
-              >
-                Remove
-              </button>
-            </span>
-          </p>
-        ) : (
-          <div className="flex items-start gap-3">
-            <Field
-              className="min-w-0 flex-1"
-              error={credit.error || undefined}
-              hint="From a refund or a gift. Works like a gift card."
-              label="Account credit code"
-            >
-              {(props) => (
-                <TextInput
-                  {...props}
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  disabled={disabled || credit.checking}
-                  onChange={(e) => credit.setCode(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      if (credit.code.trim()) {
-                        credit.apply();
-                      }
-                    }
-                  }}
-                  placeholder="TI-XXXX-XXXX"
-                  spellCheck={false}
-                  value={credit.code}
-                />
-              )}
-            </Field>
-            <Button
-              className="mt-6.5"
-              disabled={disabled || credit.checking || !credit.code.trim()}
-              onClick={credit.apply}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {credit.checking ? "Checking…" : "Apply"}
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 const STATES =
   "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI AS MP".split(
