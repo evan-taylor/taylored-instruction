@@ -31,6 +31,11 @@ had no failures. vinext is still beta, so its version is pinned.
 - Do not read project files with a path built from `process.cwd()`. Use
   `fs.readFileSync(fileURLToPath(new URL("./file", import.meta.url)))` with a
   literal path, which the Workers build inlines.
+- Do not keep a pending promise, queue or lock at module level. On Workers, a
+  promise never settles once the request that started it has ended, so one
+  visitor leaving early breaks the page for everyone waiting on it. Finished
+  values are safe to keep. Local workerd does not show this; test the hosted
+  preview while dropping connections and watch `wrangler tail`.
 
 ## Caching
 
@@ -42,7 +47,7 @@ serve the old page for about a minute.
 
 Production needs Workers Paid. On the hosted preview, pages used 50 to 75 ms of
 CPU at the median and up to 475 ms, and share images about 450 ms. The Free plan
-allows 10 ms per request. Size is not the constraint: the Worker is about 3 MiB
+allows 10 ms per request, and under load it ended some requests with a 503. Size is not the constraint: the Worker is about 3 MiB
 compressed.
 
 ## Search engines
