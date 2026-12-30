@@ -14,6 +14,7 @@ export function ExpirationField({
     <div className="space-y-3">
       <Toggle
         checked={value !== null}
+        description={value === null ? "This credit never expires." : undefined}
         label="Expires"
         onChange={(expires) => onChange(expires ? defaultExpiryDate() : null)}
       />

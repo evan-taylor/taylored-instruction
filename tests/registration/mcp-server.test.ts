@@ -1016,6 +1016,16 @@ it("manages account credit through MCP, emailing unless told not to", async () =
       operationKey: "credit-refund-operation-0001",
     },
   });
+  const refund = {
+    orderId: "order1",
+    seatIds: ["seat1"],
+    reason: "Cannot attend",
+  };
+  await client.callTool({ name: "refund_to_credit", arguments: refund });
+  await client.callTool({
+    name: "refund_to_credit",
+    arguments: { ...refund, expires: "2028-06-30" },
+  });
   await client.callTool({
     name: "credit_list",
     arguments: { email: "pat@" },
@@ -1049,6 +1059,14 @@ it("manages account credit through MCP, emailing unless told not to", async () =
         key: "credit-refund-operation-0001",
         notify: false,
       },
+    },
+    {
+      name: "registrationCredits:refundToCredit",
+      args: { expires: null, notify: true },
+    },
+    {
+      name: "registrationCredits:refundToCredit",
+      args: { expires: "2028-06-30" },
     },
     { name: "registrationCredits:list", args: { search: "pat@" } },
   ]);
