@@ -166,6 +166,11 @@ export function defaultExpiryDate(now = Date.now()) {
   return pacificDate(now + DEFAULT_EXPIRY_DAYS * DAY_MS);
 }
 
+/** The last day a new credit starts with; a refund never expires on its own. */
+export function startingExpiry(source: Infer<typeof creditSource>) {
+  return source === "refund" ? null : defaultExpiryDate();
+}
+
 type PaidOrder = {
   total: number;
   tax?: number;

@@ -5,6 +5,7 @@ import { type FunctionReference, getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import { createMcpServer } from "../../lib/mcp/server";
+import { defaultExpiryDate } from "../../shared/registration/credit";
 
 type Call = {
   kind: "query" | "mutation" | "action";
@@ -1069,5 +1070,31 @@ it("manages account credit through MCP, emailing unless told not to", async () =
       args: { expires: "2028-06-30" },
     },
     { name: "registrationCredits:list", args: { search: "pat@" } },
+  ]);
+});
+
+it("leaves refund credit without an expiration unless a date is given", async () => {
+  const { client, calls } = await connect({
+    "registrationCredits:issue": { code: "TI-0000-0000" },
+  });
+  const issue = (extra: Record<string, unknown>) =>
+    client.callTool({
+      name: "credit_issue",
+      arguments: {
+        email: "pat@example.test",
+        cents: 7500,
+        reason: "Test",
+        ...extra,
+      },
+    });
+  await issue({ source: "refund" });
+  await issue({ source: "refund", expires: "2028-06-30" });
+  await issue({});
+  await issue({ expires: null });
+  expect(calls.map((call) => call.args)).toMatchObject([
+    { source: "refund", expires: null },
+    { source: "refund", expires: "2028-06-30" },
+    { source: "goodwill", expires: defaultExpiryDate() },
+    { source: "goodwill", expires: null },
   ]);
 });

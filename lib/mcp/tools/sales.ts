@@ -3,6 +3,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { withCoupon } from "@/shared/registration/coupon-link";
+import { startingExpiry } from "@/shared/registration/credit";
 import {
   DESTRUCTIVE_EXTERNAL,
   EXTERNAL,
@@ -229,7 +230,11 @@ export function registerSalesTools(server: McpServer, ctx: McpContext) {
       inputSchema: {
         email,
         cents: z.number().int().min(1),
-        expires: creditExpires,
+        expires: creditExpires
+          .optional()
+          .describe(
+            "Last day the credit works, YYYY-MM-DD Pacific, or null for no expiration. Left out, a refund never expires and anything else expires in one year."
+          ),
         reason: z.string().min(1).describe("Internal note; not shown to them"),
         source: z.enum(["goodwill", "refund", "other"]).default("goodwill"),
         notify: creditNotify,
@@ -245,7 +250,10 @@ export function registerSalesTools(server: McpServer, ctx: McpContext) {
             requestKey: args.operationKey ?? requestKey(),
             email: args.email,
             cents: args.cents,
-            expires: args.expires,
+            expires:
+              args.expires === undefined
+                ? startingExpiry(args.source)
+                : args.expires,
             source: args.source,
             reason: args.reason,
             notify: args.notify,
