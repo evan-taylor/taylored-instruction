@@ -39,6 +39,7 @@ import {
   defaultExpiryDate,
   formatExpiry,
   pacificDate,
+  startingExpiry,
 } from "@/shared/registration/credit";
 import { formatMoney } from "@/shared/registration/domain";
 
@@ -107,8 +108,11 @@ function IssueDialog({
   const key = useRef(crypto.randomUUID());
   const [email, setEmail] = useState("");
   const [amount, setAmount] = useState(0);
-  const [expires, setExpires] = useState<string | null>(defaultExpiryDate);
   const [source, setSource] = useState<Credit["source"]>("goodwill");
+  /** Undefined until staff touch it, so the type decides until then. */
+  const [pickedExpiry, setPickedExpiry] = useState<string | null>();
+  const expires =
+    pickedExpiry === undefined ? startingExpiry(source) : pickedExpiry;
   const [reason, setReason] = useState("");
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -197,7 +201,7 @@ function IssueDialog({
             )}
           </Field>
         </div>
-        <ExpirationField onChange={setExpires} value={expires} />
+        <ExpirationField onChange={setPickedExpiry} value={expires} />
         <Field hint="Only staff see this." label="Reason" required>
           {(props) => (
             <TextArea
