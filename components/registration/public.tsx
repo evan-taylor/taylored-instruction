@@ -1926,6 +1926,8 @@ function summaryNote(form: RegistrationForm) {
     : "Prices shown per attendee, before any coupon.";
 }
 
+const AFTER_CREDIT = "Left to pay before tax";
+
 function CreditEstimate({ form }: { form: RegistrationForm }) {
   if (!form.creditEstimate) {
     return null;
@@ -1937,7 +1939,7 @@ function CreditEstimate({ form }: { form: RegistrationForm }) {
         <dd className="tabular-nums">− {formatMoney(form.creditEstimate)}</dd>
       </div>
       <div className="flex items-center justify-between gap-3 text-slate-700">
-        <dt>Left to pay before tax</dt>
+        <dt>{AFTER_CREDIT}</dt>
         <dd className="tabular-nums">
           {formatMoney(form.estimate - form.creditEstimate)}
         </dd>
@@ -2069,9 +2071,11 @@ function MobileCheckoutBar({ form }: { form: RegistrationForm }) {
       ) : null}
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm">
-          <span className="block text-slate-500 text-xs">Estimated total</span>
+          <span className="block text-slate-500 text-xs">
+            {form.creditEstimate ? AFTER_CREDIT : "Estimated total"}
+          </span>
           <span className="font-semibold text-slate-900 tabular-nums">
-            {formatMoney(form.estimate)}
+            {formatMoney(form.estimate - form.creditEstimate)}
           </span>
         </p>
         <Button
