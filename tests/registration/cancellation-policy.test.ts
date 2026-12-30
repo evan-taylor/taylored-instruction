@@ -13,6 +13,8 @@ import {
   AGREEMENT_LABEL,
   CANCELLATION_POLICIES,
   type CancellationPolicy,
+  CURRENT_CANCELLATION_POLICY,
+  cancellationPolicy,
   policySnapshot,
   sha256,
 } from "../../shared/cancellation-policy";
@@ -91,7 +93,8 @@ const DELETE_OR_REPLACE = /db\.(delete|replace)\(/u;
 const PATCH = /db\.patch\(/gu;
 const INSERT = /db\.insert\(/gu;
 const NOT_CLICK_THROUGH = /^Not a click-through\./u;
-const CURRENT = CANCELLATION_POLICIES[0] as CancellationPolicy;
+const CURRENT: CancellationPolicy = CURRENT_CANCELLATION_POLICY;
+const PREVIOUS = cancellationPolicy("2026-11-25") as CancellationPolicy;
 const POLICY_URL = `https://tayloredinstruction.com/cancellation-policy/v/${CURRENT.version}`;
 const agreement = { version: CURRENT.version, label: AGREEMENT_LABEL };
 const modules = import.meta.glob("../../convex/**/*.ts");
@@ -499,9 +502,31 @@ describe("Cancellation policy acknowledgement record", () => {
     );
   });
 
+  it("drops the 90-day refund exception for new registrations only", async () => {
+    const f = await fixture();
+    policy.next = PREVIOUS;
+    const stale = { version: PREVIOUS.version, label: AGREEMENT_LABEL };
+    const before = await f.register("early", stale);
+    policy.next = null;
+    await expect(f.register("lagging", stale)).rejects.toThrow("was updated");
+    const after = await f.register("late");
+    await f.pay(before);
+    const [old] = await f.acknowledgements(before.orderId);
+    const [fresh] = await f.acknowledgements(after.orderId);
+    expect(old?.policyVersion).toBe("2026-11-25");
+    expect(old?.policySnapshot).toContain("within 90 days");
+    expect(fresh?.policyVersion).toBe("2026-12-29");
+    expect(fresh?.policySnapshot).not.toContain("90 days");
+    expect(fresh?.policySnapshot).not.toContain("exceptions above");
+    expect((await f.receipt(before.orderId)).mail?.policy?.url).toBe(
+      "https://tayloredinstruction.com/cancellation-policy/v/2026-11-25"
+    );
+  });
+
   it("pins every published version, so an old version can't be edited in place", async () => {
     const pinned: Record<string, string> = {
-      "2026-11-25": await sha256(policySnapshot(CURRENT)),
+      "2026-11-25": await sha256(policySnapshot(PREVIOUS)),
+      "2026-12-29": await sha256(policySnapshot(CURRENT)),
     };
     const hashes = Object.fromEntries(
       await Promise.all(
@@ -514,6 +539,9 @@ describe("Cancellation policy acknowledgement record", () => {
     expect(hashes).toEqual(pinned);
     expect(pinned["2026-11-25"]).toBe(
       "85688a2483513736a4727d85a96772085134eb9edd6008b59780bf8c93edfdd6"
+    );
+    expect(pinned["2026-12-29"]).toBe(
+      "c19922e8678f0fb2478a0c64a1ecc516c05d7695604109265d576ef43afcc8cf"
     );
   });
 });
