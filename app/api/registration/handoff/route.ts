@@ -114,7 +114,11 @@ export async function DELETE(request: NextRequest) {
     try {
       await backend().mutation(api.registrationHandoff.revoke, handoff);
     } catch {
-      // The cookie is cleared below either way; the token lapses on its own.
+      // Keep the cookie so trying again can still reach the server's record.
+      return NextResponse.json(
+        { error: "We couldn’t remove this order. Try again." },
+        { status: 503, headers }
+      );
     }
   }
   return forget(NextResponse.json({ ok: true }, { headers }));

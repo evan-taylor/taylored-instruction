@@ -6,6 +6,7 @@ import {
   BATCH,
   effective,
   email,
+  formatMoney,
   HOLD_MS,
 } from "../shared/registration/domain";
 import { defaultConfirmation } from "../shared/registration/email-defaults";
@@ -266,6 +267,87 @@ export async function withoutAbandonedSeats(
   );
   return seats.filter((_, index) => !abandoned[index]);
 }
+/** Cancels these seats and returns them to their session. */
+async function returnSeats(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">,
+  seats: Doc<"registrationSeats">[]
+) {
+  await Promise.all(
+    seats.map((seat) => ctx.db.patch(seat._id, { state: "canceled" }))
+  );
+  await seats.reduce(async (before, seat) => {
+    await before;
+    await syncSeatInventory(ctx, seat._id);
+  }, Promise.resolve());
+  const session = order.sessionId ? await ctx.db.get(order.sessionId) : null;
+  if (session) {
+    await ctx.db.patch(session._id, {
+      reserved: session.reserved - seats.length,
+    });
+    await ctx.scheduler.runAfter(0, internal.registrationWaitlist.advance, {
+      sessionId: session._id,
+    });
+  }
+}
+
+/** Gives back the coupon uses an order reserved but never consumed. */
+async function returnCouponUses(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">
+) {
+  const coupon = order.couponId ? await ctx.db.get(order.couponId) : null;
+  if (coupon) {
+    await ctx.db.patch(coupon._id, {
+      reserved: coupon.reserved - order.couponUses,
+    });
+  }
+}
+
+/**
+ * Access released before payment stays with its attendees, but anyone still
+ * held on an order that can't settle gives their seat back.
+ */
+async function releaseHeldSeats(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">
+) {
+  const seats = await ctx.db
+    .query("registrationSeats")
+    .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+    .collect();
+  await returnSeats(
+    ctx,
+    order,
+    seats.filter((seat) => seat.state === "held")
+  );
+  await returnCouponUses(ctx, order);
+}
+
+/** Tells staff a late payment used a coupon whose uses went back to others. */
+async function lateCouponNote(
+  ctx: MutationCtx,
+  order: Doc<"registrationOrders">
+) {
+  const coupon =
+    order.status === "expired" && order.couponUses > 0 && order.couponId
+      ? await ctx.db.get(order.couponId)
+      : null;
+  if (!coupon) {
+    return "";
+  }
+  const discount = order.seats
+    .flatMap((seat) => seat.lines)
+    .reduce((sum, line) => sum + line.discount, 0);
+  const counted = coupon.reserved + coupon.consumed;
+  const over = Math.min(
+    order.couponUses,
+    Math.max(0, counted + order.couponUses - coupon.limit)
+  );
+  const uses = (count: number) => (count === 1 ? "1 use" : `${count} uses`);
+  return `. Coupon ${coupon.code} took ${formatMoney(discount)} off this payment, but its ${uses(order.couponUses)} went back to the coupon when the hold lapsed and ${order.couponUses === 1 ? "isn't" : "aren't"} counted: ${counted} of ${coupon.limit} were taken when the payment arrived, ${over ? `so this is ${uses(over)} over the limit` : "so there was still room for it then"}`;
+}
+
 export async function release(
   ctx: MutationCtx,
   order: Doc<"registrationOrders">,
@@ -281,32 +363,8 @@ export async function release(
   const active = seats.filter(
     (seat) => seat.state === "held" || seat.state === "active"
   );
-  await Promise.all(
-    active.map((seat) => ctx.db.patch(seat._id, { state: "canceled" }))
-  );
-  await active.reduce(async (before, seat) => {
-    await before;
-    await syncSeatInventory(ctx, seat._id);
-  }, Promise.resolve());
-  if (order.sessionId) {
-    const session = await ctx.db.get(order.sessionId);
-    if (session) {
-      await ctx.db.patch(session._id, {
-        reserved: session.reserved - active.length,
-      });
-      await ctx.scheduler.runAfter(0, internal.registrationWaitlist.advance, {
-        sessionId: session._id,
-      });
-    }
-  }
-  if (order.couponId) {
-    const coupon = await ctx.db.get(order.couponId);
-    if (coupon) {
-      await ctx.db.patch(coupon._id, {
-        reserved: coupon.reserved - order.couponUses,
-      });
-    }
-  }
+  await returnSeats(ctx, order, active);
+  await returnCouponUses(ctx, order);
   const invoices = await ctx.db
     .query("registrationInvoices")
     .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
@@ -742,8 +800,7 @@ export async function settle(
       paymentIntent,
       source,
       settledAt: Date.now(),
-      error:
-        "Payment arrived after reservation release; reconcile or refund without overbooking",
+      error: `Payment arrived after reservation release; reconcile or refund without overbooking${await lateCouponNote(ctx, order)}`,
     });
     await trackRegistrationOrder(ctx, order, "registration_payment_exception", {
       reason: "reservation_released",
@@ -784,7 +841,9 @@ export async function settle(
       source !== "transfer" &&
       source !== "invoice")
   ) {
-    if (!order.releasedBeforePayment) {
+    if (order.releasedBeforePayment) {
+      await releaseHeldSeats(ctx, order);
+    } else {
       await release(ctx, order, "Session canceled");
     }
     await ctx.db.patch(order._id, {

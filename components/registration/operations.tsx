@@ -28,6 +28,11 @@ import {
   formatMoney,
   type Settings,
 } from "@/shared/registration/domain";
+import {
+  type ExtraPayment,
+  extraRefundable,
+  outstandingExtras,
+} from "@/shared/registration/extra-payment";
 import { AssignmentHistory } from "./assignment-history";
 import { RegistrationEngagement } from "./engagement";
 import { errorText } from "./errors";
@@ -1212,10 +1217,12 @@ function UnpaidActions({ order }: { order: Order }) {
   );
 }
 
-function RefundForm({ order }: { order: Order }) {
+/** Refunds the order's own card payment, or one extra invoice payment. */
+function RefundForm({ order, extra }: { order: Order; extra?: ExtraPayment }) {
   const requestRefund = useMutation(api.registrationPayments.requestRefund);
   const refund = useAction(api.registrationExternal.refund);
-  const remaining = refundable(order);
+  const remaining = extra ? extraRefundable(extra) : refundable(order);
+  const reserved = extra ? extra.refundReserved : order.refundReserved;
   const [amount, setAmount] = useState(remaining);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -1224,8 +1231,12 @@ function RefundForm({ order }: { order: Order }) {
       <div className="flex flex-wrap items-end gap-3">
         <Field
           className="w-48"
-          hint={`Up to ${formatMoney(remaining)} remaining on the card payment. Collected sales tax is refundable along with the lines.`}
-          label="Refund amount"
+          hint={
+            extra
+              ? `Up to ${formatMoney(remaining)} remaining on the extra payment. The order’s own payment isn’t touched.`
+              : `Up to ${formatMoney(remaining)} remaining on the card payment. Collected sales tax is refundable along with the lines.`
+          }
+          label={extra ? "Extra payment refund" : "Refund amount"}
         >
           {(props) => (
             <MoneyInput
@@ -1247,10 +1258,10 @@ function RefundForm({ order }: { order: Order }) {
           Refund…
         </Button>
       </div>
-      {order.refundReserved > 0 ? (
+      {reserved > 0 ? (
         <p className="text-slate-500 text-xs">
-          <Money cents={order.refundReserved} /> is reserved by refunds awaiting
-          Stripe confirmation.
+          <Money cents={reserved} /> is reserved by refunds awaiting Stripe
+          confirmation.
         </p>
       ) : null}
       <ResultNotice message={message} />
@@ -1265,12 +1276,13 @@ function RefundForm({ order }: { order: Order }) {
             cents: amount,
             reason,
             key: crypto.randomUUID(),
+            extraInvoiceId: extra?.invoiceId,
           });
           await refund({ id });
           setMessage(`Refund of ${formatMoney(amount)} confirmed.`);
         }}
         open={open}
-        title="Refund payment"
+        title={extra ? "Refund extra payment" : "Refund payment"}
       />
     </div>
   );
@@ -1344,6 +1356,25 @@ function CreditRefund({ order }: { order: Order }) {
   );
 }
 
+/** Invoice payments that came in after the order was already settled. */
+function ExtraPayments({ order }: { order: Order }) {
+  return outstandingExtras(order).map((extra) => (
+    <div className="space-y-3" key={extra.invoiceId}>
+      <Notice tone="warning">
+        <p className="font-medium">
+          Extra payment of {formatMoney(extra.cents)} on invoice {extra.number}
+        </p>
+        <p>
+          {extra.paymentIntent
+            ? `Stripe took this payment (${extra.paymentIntent}) after the order was already settled. Refund it here; the order goes back to its earlier status once it’s returned in full.`
+            : "Stripe marked this invoice paid without a payment we can refund. Check the invoice in Stripe."}
+        </p>
+      </Notice>
+      {extra.paymentIntent ? <RefundForm extra={extra} order={order} /> : null}
+    </div>
+  ));
+}
+
 /** Payment, refund, and coupon actions available for an order. */
 export function OrderPayments({ order }: { order: Order }) {
   const unpaid = order.status === "unpaid" || order.status === "hold";
@@ -1354,7 +1385,8 @@ export function OrderPayments({ order }: { order: Order }) {
   const credit =
     (order.status === "settled" || order.status === "exception") &&
     (creditRefundable(order) > 0 || Boolean(order.refundedToCredit));
-  if (!(unpaid || refundableCard || coupon || credit)) {
+  const extra = outstandingExtras(order).length > 0;
+  if (!(unpaid || refundableCard || coupon || credit || extra)) {
     return (
       <div className="space-y-3">
         <ReleasedNotice order={order} />
@@ -1369,6 +1401,7 @@ export function OrderPayments({ order }: { order: Order }) {
     <div className="space-y-5">
       <ReleasedNotice order={order} />
       {unpaid ? <UnpaidActions order={order} /> : null}
+      <ExtraPayments order={order} />
       {credit ? <CreditRefund order={order} /> : null}
       {refundableCard ? <RefundForm order={order} /> : null}
       {coupon ? <RestoreCoupon order={order} /> : null}

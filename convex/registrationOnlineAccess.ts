@@ -224,6 +224,52 @@ function checkedUrl(value: string) {
   return safeUrl(text);
 }
 
+/** Another person's live registration that already has this link, if any. */
+async function linkHolder(
+  ctx: QueryCtx,
+  url: string,
+  student: Doc<"registrationSeats">
+) {
+  const pages = await Promise.all(
+    (["ready", "fulfilled"] as const).map((state) =>
+      ctx.db
+        .query("registrationEntitlements")
+        .withIndex("by_url_and_state", (q) =>
+          q.eq("url", url).eq("state", state)
+        )
+        .take(BATCH)
+    )
+  );
+  const seats = await Promise.all(
+    pages.flat().map((entitlement) => ctx.db.get(entitlement.seatId))
+  );
+  return seats.find(
+    (seat) => seat?.state === "active" && seat.email !== student.email
+  );
+}
+
+/** One person's course link must never open for someone else. */
+async function rejectTakenLink(
+  ctx: QueryCtx,
+  url: string,
+  student: Doc<"registrationSeats">,
+  admin: boolean
+) {
+  const holder = await linkHolder(ctx, url, student);
+  if (!holder) {
+    return;
+  }
+  const session = holder.sessionId ? await ctx.db.get(holder.sessionId) : null;
+  // Instructors only see students in their own class.
+  const who =
+    admin || holder.sessionId === student.sessionId
+      ? `${holder.name} (${holder.email})${session ? ` in ${session.title}` : ""}`
+      : "a student in another class";
+  throw new ConvexError(
+    `This link already belongs to ${who}. Nothing was saved. Paste the link made for ${student.name}.`
+  );
+}
+
 /**
  * Saves the link staff pasted for one student and, unless told not to,
  * emails it to them. Saving the same link again only re-sends it.
@@ -267,6 +313,9 @@ export const setOnlineAccess = mutation({
     const changed = url !== entitlement.url || entitlement.state !== "ready";
     if (!(changed || notify)) {
       return { result: "unchanged" as const, url };
+    }
+    if (changed) {
+      await rejectTakenLink(ctx, url, seat, actor.admin);
     }
     const now = Date.now();
     await ctx.db.patch(entitlement._id, {

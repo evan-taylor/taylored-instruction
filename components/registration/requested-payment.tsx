@@ -18,6 +18,7 @@ import {
 } from "@/shared/registration/domain";
 import { CheckoutCodes, useCheckoutCodes } from "./checkout-codes";
 import { errorText } from "./errors";
+import { STORED_ORDER } from "./handoff";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
 
@@ -63,7 +64,7 @@ export function RequestedPayment() {
       trackRegistration("registration_requested_payment_ready", {
         order_id: orderId,
       });
-      sessionStorage.setItem("registration-order", JSON.stringify(args));
+      sessionStorage.setItem(STORED_ORDER, JSON.stringify(args));
       setCreditHeld(Boolean(result.credit));
       setExpires(result.expires);
     } catch (cause) {

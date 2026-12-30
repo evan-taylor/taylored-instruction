@@ -443,4 +443,17 @@ describe("hand-off routes", () => {
     );
     expect(after.status).toBe(401);
   });
+
+  it("keeps the cookie when the server can't record a forgotten order", async () => {
+    const { handoff } = await routes(await fixture());
+    backend.current = {
+      mutation: () => Promise.reject(new Error("offline")),
+    };
+    const cookie = `${HANDOFF_COOKIE}=order1.${token("a")}`;
+    const response = await handoff.DELETE(
+      request("/api/registration/handoff", { method: "DELETE", cookie })
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
 });

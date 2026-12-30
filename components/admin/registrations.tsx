@@ -56,6 +56,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { formatMoney, orderReference } from "@/shared/registration/domain";
+import { settledApartFromExtra } from "@/shared/registration/extra-payment";
 import { EditAttendeeButton } from "./attendee-edit";
 import { MaterialBalances, OrderMaterialEditor } from "./order-materials";
 import { PolicyEvidence } from "./policy-evidence";
@@ -327,6 +328,13 @@ function OrderSource({ order }: { order: Order }) {
   return order.source ? <Badge>{order.source}</Badge> : "—";
 }
 
+/** An order that never settled gave its uses back, so the coupon doesn't count them. */
+function couponUses(order: Order) {
+  return order.status === "exception" && !settledApartFromExtra(order)
+    ? `${order.couponUses} used, not counted against the coupon’s limit`
+    : `${order.couponUses} used · ${order.restoredUses} restored`;
+}
+
 function orderFacts(order: Order) {
   const items: { label: string; value: React.ReactNode }[] = [
     {
@@ -386,9 +394,7 @@ function orderFacts(order: Order) {
     },
     {
       label: "Coupon uses",
-      value: order.couponId
-        ? `${order.couponUses} used · ${order.restoredUses} restored`
-        : "—",
+      value: order.couponId ? couponUses(order) : "—",
     },
   ];
   if (order.pricingNote) {

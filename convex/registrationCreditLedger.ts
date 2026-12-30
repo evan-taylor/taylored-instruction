@@ -2,6 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { type Infer, v } from "convex/values";
 import { creditToward } from "../shared/registration/credit";
 import { BATCH, email } from "../shared/registration/domain";
+import { settledApartFromExtra } from "../shared/registration/extra-payment";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -291,7 +292,7 @@ export async function scheduleTaxReversal(
   refundId: Id<"registrationRefunds">
 ) {
   // Only a settled credit order was ever filed.
-  if (order.status === "settled" && order.credit?.taxCalculation) {
+  if (settledApartFromExtra(order) && order.credit?.taxCalculation) {
     await ctx.scheduler.runAfter(
       0,
       internal.registrationCreditCheckout.reverseSale,
