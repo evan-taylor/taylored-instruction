@@ -450,3 +450,13 @@ it("takes only credit codes on a payment request", async () => {
     expect.objectContaining({ credit: { account: false, token: "token" } })
   );
 });
+
+it("shows what is left after credit in the phone checkout bar", async () => {
+  openForm("?coupon=save25");
+  const bar = () => element("form > .sticky.bottom-0 p").textContent;
+  expect(bar()).toBe("Estimated total$90.00");
+  await applyCode("TI-7K2M-9XQD", "Add another code");
+  expect(bar()).toBe("Left to pay before tax$40.00");
+  await click("Remove TI-7K2M-9XQD");
+  expect(bar()).toBe("Estimated total$90.00");
+});
