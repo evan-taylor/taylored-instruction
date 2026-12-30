@@ -31,6 +31,7 @@ const coupons: Record<string, unknown> = {
 const orderStatus = { current: undefined as unknown };
 
 vi.mock("convex/react", () => ({
+  useConvex: () => ({ query: vi.fn() }),
   useMutation: () => vi.fn(),
   useQuery: (ref: FunctionReference<"query">, args: unknown) => {
     if (args === "skip") {

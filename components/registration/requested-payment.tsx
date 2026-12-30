@@ -16,7 +16,7 @@ import {
   CHECKOUT_HOLD_MINUTES,
   formatMoney,
 } from "@/shared/registration/domain";
-import { CreditCard, useCheckoutCredit } from "./credit";
+import { CheckoutCodes, useCheckoutCodes } from "./checkout-codes";
 import { errorText } from "./errors";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
@@ -31,7 +31,7 @@ export function RequestedPayment() {
     api.registrationPortal.review,
     orderId && requestKey ? { orderId, requestKey } : "skip"
   );
-  const credit = useCheckoutCredit();
+  const codes = useCheckoutCodes();
   const [creditHeld, setCreditHeld] = useState(false);
   const [busy, setBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -43,10 +43,10 @@ export function RequestedPayment() {
     }
     setBusy(true);
     setError("");
-    const claimed = await credit.claim();
+    const claimed = await codes.claim();
     if (!claimed) {
       setBusy(false);
-      setError("Fix or clear the account credit code to continue.");
+      setError("Fix or clear the code you entered to continue.");
       return;
     }
     try {
@@ -136,7 +136,7 @@ export function RequestedPayment() {
           </Card>
         ) : (
           <>
-            <CreditCard credit={credit} disabled={busy} />
+            <CheckoutCodes codes={codes} disabled={busy} />
             <Card>
               <CardContent className="space-y-4">
                 <p className="text-slate-600">
