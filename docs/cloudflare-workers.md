@@ -48,6 +48,12 @@ had no failures. vinext is still beta, so its version is pinned.
 eventually consistent: after `revalidateTag`, other Cloudflare locations can
 serve the old page for about a minute.
 
+`worker/index.ts` is the Worker's entry. It sends `Cache-Control: private,
+no-store` on every response to a signed-in visitor, and on any response that sets
+a session cookie, because those can carry the session token. Images, fonts,
+stylesheets and scripts keep their own caching unless they set that cookie. Vercel
+does not run this file. Do not add a Cloudflare "cache everything" rule.
+
 ## Plan and limits
 
 Production needs Workers Paid. On the hosted preview, pages used 50 to 75 ms of
