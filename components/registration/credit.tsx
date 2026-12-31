@@ -67,11 +67,16 @@ const EMPTY: CreditAddress = {
 export function CreditStep({
   orderId,
   requestKey,
+  price,
+  onPrice,
   onCard,
   onConfirming,
 }: {
   orderId: Id<"registrationOrders">;
   requestKey: string;
+  /** The total after tax and credit, once the address has set it. */
+  price: CreditPrice | null;
+  onPrice: (price: CreditPrice | null) => void;
   /** The buyer accepted a remaining balance and is ready to enter a card. */
   onCard: (price: CreditPrice) => void;
   /** Leaving mid-confirmation must not release the seats. */
@@ -80,7 +85,6 @@ export function CreditStep({
   const getPrice = useAction(api.registrationCreditCheckout.price);
   const confirm = useMutation(api.registrationCredits.confirm);
   const [address, setAddress] = useState(EMPTY);
-  const [price, setPrice] = useState<CreditPrice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (patch: Partial<CreditAddress>) =>
@@ -91,7 +95,7 @@ export function CreditStep({
     setBusy(true);
     setError("");
     try {
-      setPrice(
+      onPrice(
         await getPrice({
           orderId,
           requestKey,
@@ -155,7 +159,7 @@ export function CreditStep({
         <Button
           className="w-full"
           disabled={busy}
-          onClick={() => setPrice(null)}
+          onClick={() => onPrice(null)}
           size="sm"
           type="button"
           variant="ghost"

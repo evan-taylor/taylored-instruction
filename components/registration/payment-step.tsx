@@ -24,6 +24,17 @@ import type { CreditPrice } from "@/shared/registration/credit";
 import { CHECKOUT_HOLD_MINUTES } from "@/shared/registration/domain";
 import { CreditStep, PriceLines } from "./credit";
 import { errorText } from "./errors";
+import { showStep } from "./show-step";
+
+function paymentStage(expired: boolean, needsCard: boolean, quoted: boolean) {
+  if (expired) {
+    return "expired";
+  }
+  if (needsCard) {
+    return "card";
+  }
+  return quoted ? "total" : "address";
+}
 
 /** Elements render inside Stripe iframes, so the site font is loaded by URL. */
 const ELEMENT_FONTS = [
@@ -318,6 +329,7 @@ export function PaymentStep({
     secret: string;
     termsConsent: boolean;
   } | null>(null);
+  const [quoted, setQuoted] = useState<CreditPrice | null>(null);
   const [creditPrice, setCreditPrice] = useState<CreditPrice | null>(null);
   const needsCard = !credit || creditPrice !== null;
   const [failure, setFailure] = useState("");
@@ -448,7 +460,14 @@ export function PaymentStep({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold text-slate-900 text-xl">Payment</h2>
+          <h2
+            className="scroll-mt-32 font-semibold text-slate-900 text-xl outline-hidden"
+            key={paymentStage(expired, needsCard, quoted !== null)}
+            ref={showStep}
+            tabIndex={-1}
+          >
+            Payment
+          </h2>
           <p className="mt-0.5 text-slate-500 text-sm">
             Your seats are reserved while you enter payment details.
           </p>
@@ -497,7 +516,9 @@ export function PaymentStep({
         <CreditStep
           onCard={setCreditPrice}
           onConfirming={holdOpen}
+          onPrice={setQuoted}
           orderId={orderId}
+          price={quoted}
           requestKey={requestKey}
         />
       )}

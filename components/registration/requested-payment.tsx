@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Notice } from "@/components/ui/page-header";
@@ -21,6 +21,7 @@ import { errorText } from "./errors";
 import { STORED_ORDER } from "./handoff";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
+import { showStep } from "./show-step";
 
 /** Emailed payment request: review the order, then pay on this page. */
 export function RequestedPayment() {
@@ -38,6 +39,7 @@ export function RequestedPayment() {
   const [agreed, setAgreed] = useState(false);
   const [expires, setExpires] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const title = useRef<HTMLHeadingElement>(null);
   const start = async () => {
     if (!(orderId && requestKey)) {
       return;
@@ -83,7 +85,11 @@ export function RequestedPayment() {
           <p className="font-medium text-primary text-xs uppercase tracking-wide">
             Taylored Instruction
           </p>
-          <h1 className="mt-2 font-bold text-3xl text-slate-900">
+          <h1
+            className="mt-2 scroll-mt-32 font-bold text-3xl text-slate-900 outline-hidden"
+            ref={title}
+            tabIndex={-1}
+          >
             Complete your training payment
           </h1>
         </div>
@@ -129,7 +135,10 @@ export function RequestedPayment() {
               <PaymentStep
                 credit={creditHeld}
                 expires={expires}
-                onStartOver={() => setExpires(null)}
+                onStartOver={() => {
+                  setExpires(null);
+                  showStep(title.current);
+                }}
                 orderId={orderId}
                 requestKey={requestKey}
               />
