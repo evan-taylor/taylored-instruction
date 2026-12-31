@@ -1,5 +1,3 @@
-"use cache";
-
 import { captureException } from "@sentry/nextjs";
 import { fetchQuery } from "convex/nextjs";
 import { cacheLife } from "next/cache";
@@ -34,6 +32,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function ShopPage() {
+  "use cache";
   cacheLife("minutes");
   // The build prerenders this before Convex deploys the shop functions, so a
   // missing or unreachable backend renders an empty shop that revalidates.

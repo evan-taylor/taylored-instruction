@@ -44,6 +44,8 @@ const convexHost = process.env.NEXT_PUBLIC_CONVEX_URL
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: {
+    // Stamped at build: Workers report 1970 to code that runs at import time.
+    COPYRIGHT_YEAR: String(new Date().getFullYear()),
     PAGE_LAST_MODIFIED: JSON.stringify(readPageLastModified()),
   },
   reactStrictMode: true,
@@ -179,6 +181,12 @@ const nextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      // Cloudflare preview hosts must never compete with the live site in search.
+      {
+        source: "/(.*)",
+        has: [{ type: "host", value: "(?:.+\\.)?workers\\.dev" }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
     ];
   },

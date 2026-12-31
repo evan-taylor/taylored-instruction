@@ -7,8 +7,7 @@ const refreshIntervalMs = 60_000;
 const maxRememberedLookups = 500;
 
 let knownPaths: { paths: Set<string>; loadedAt: number } | null = null;
-let lastAttemptAt = Number.NEGATIVE_INFINITY;
-let pendingLoad: Promise<boolean> | null = null;
+let lastFailureAt = Number.NEGATIVE_INFINITY;
 const redirectTargets = new Map<
   string,
   { target: string | null; checkedAt: number }
@@ -16,6 +15,9 @@ const redirectTargets = new Map<
 
 const loadKnownPaths = async (now: number) => {
   const revnuPosts = await fetchAllRevnuPosts();
+  if (knownPaths && knownPaths.loadedAt > now) {
+    return;
+  }
   knownPaths = {
     paths: new Set(revnuPosts.map((post) => post.canonicalPath)),
     loadedAt: now,
@@ -24,20 +26,17 @@ const loadKnownPaths = async (now: number) => {
 
 // Returns the paths and whether they are current. After a failed refresh the
 // previous paths still prove a post exists, but not that one is missing.
+// Each request loads for itself: on Workers a load shared between requests
+// never settles once the request that started it has ended.
 const getKnownPaths = async (now: number) => {
   const isFresh = () =>
     knownPaths !== null && now - knownPaths.loadedAt < refreshIntervalMs;
-  if (!isFresh() && now - lastAttemptAt >= refreshIntervalMs) {
-    lastAttemptAt = now;
-    pendingLoad ??= loadKnownPaths(now)
-      .then(() => true)
-      .catch(() => false)
-      .finally(() => {
-        pendingLoad = null;
-      });
-  }
-  if (pendingLoad) {
-    await pendingLoad;
+  if (!isFresh() && now - lastFailureAt >= refreshIntervalMs) {
+    try {
+      await loadKnownPaths(now);
+    } catch {
+      lastFailureAt = now;
+    }
   }
   return knownPaths ? { paths: knownPaths.paths, fresh: isFresh() } : null;
 };
@@ -86,7 +85,6 @@ export const getBlogPathStatus = async (
 
 export const resetBlogPathIndex = () => {
   knownPaths = null;
-  lastAttemptAt = Number.NEGATIVE_INFINITY;
-  pendingLoad = null;
+  lastFailureAt = Number.NEGATIVE_INFINITY;
   redirectTargets.clear();
 };

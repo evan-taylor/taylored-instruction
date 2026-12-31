@@ -1,5 +1,3 @@
-"use cache";
-
 import { fetchQuery } from "convex/nextjs";
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
@@ -20,6 +18,7 @@ type Props = { params: Promise<{ slug: string }> };
 const PLACEHOLDER = "__no-shop-categories__";
 
 export async function generateStaticParams() {
+  "use cache";
   const { categories } = await fetchQuery(api.shop.sitemap, {}).catch(() => ({
     categories: [],
   }));
@@ -29,6 +28,7 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  "use cache";
   const { slug } = await params;
   const catalog =
     slug === PLACEHOLDER
@@ -49,6 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function CategoryPage({ params }: Props) {
+  "use cache";
   cacheLife("minutes");
   const { slug } = await params;
   if (slug === PLACEHOLDER) {

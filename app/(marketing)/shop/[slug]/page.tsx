@@ -1,5 +1,3 @@
-"use cache";
-
 import { fetchQuery } from "convex/nextjs";
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
@@ -28,6 +26,7 @@ const productFor = cache(async (slug: string) =>
 );
 
 export async function generateStaticParams() {
+  "use cache";
   const { products } = await fetchQuery(api.shop.sitemap, {}).catch(() => ({
     products: [],
   }));
@@ -37,6 +36,7 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  "use cache";
   const { slug } = await params;
   const product = await productFor(slug);
   return product
@@ -50,6 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ProductPage({ params }: Props) {
+  "use cache";
   cacheLife("minutes");
   const { slug } = await params;
   const product = await productFor(slug);

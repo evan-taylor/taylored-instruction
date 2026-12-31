@@ -1,5 +1,3 @@
-"use cache";
-
 import {
   IconEmail1,
   IconTelephone,
@@ -45,6 +43,7 @@ export const metadata = buildPageMetadata({
 
 // --- Page Component ---
 export default async function AboutPage() {
+  "use cache";
   cacheLife("days");
   const webPageSchema = getWebPageSchema({
     name: pageTitle,

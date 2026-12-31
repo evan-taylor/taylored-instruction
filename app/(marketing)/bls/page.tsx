@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import BlsPageContent from "@/components/BlsPageContent";
 import { blsFAQs, getFAQSchema } from "@/lib/faqSchema";
@@ -40,6 +38,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function BlsPage() {
+  "use cache";
   // Live dates and prices are attached to the Course markup below.
   cacheLife("hours");
   const webPageSchema = getWebPageSchema({

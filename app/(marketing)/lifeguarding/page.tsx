@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import LifeguardingPageContent from "@/components/LifeguardingPageContent";
 import { getFAQSchema, lifeguardFAQs } from "@/lib/faqSchema";
@@ -37,6 +35,7 @@ export const metadata = buildPageMetadata({
 });
 
 const LifeguardingPage = async () => {
+  "use cache";
   // Live dates and prices are attached to the Course markup below.
   cacheLife("hours");
   const webPageSchema = getWebPageSchema({

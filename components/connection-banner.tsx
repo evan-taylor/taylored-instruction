@@ -7,8 +7,17 @@ const GRACE_MS = 6000;
 /**
  * Tells the user when the live connection has dropped, so screens that keep
  * showing skeletons or stale data read as "offline" rather than broken.
+ *
+ * Reading the connection state opens the Convex socket, so wait for the
+ * browser: a socket opened while rendering on the server is never closed.
  */
 export function ConnectionBanner() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted ? <OfflineBanner /> : null;
+}
+
+function OfflineBanner() {
   const state = useConvexConnectionState();
   const offline =
     !state.isWebSocketConnected &&

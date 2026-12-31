@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import Image from "next/image";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +36,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function AedPage() {
+  "use cache";
   cacheLife("days");
   const webPageSchema = getWebPageSchema({
     name: pageTitle,

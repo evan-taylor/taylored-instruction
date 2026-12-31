@@ -1,5 +1,3 @@
-"use cache";
-
 import AhaInstructorTrainingPageContent from "@/components/AhaInstructorTrainingPageContent";
 import { ahaInstructorFAQs, getFAQSchema } from "@/lib/faqSchema";
 import { buildPageMetadata } from "@/lib/seo";
@@ -36,6 +34,7 @@ export const metadata = buildPageMetadata({
 });
 
 const AhaInstructorTrainingPage = async () => {
+  "use cache";
   const webPageSchema = getWebPageSchema({
     name: pageTitle,
     description: pageDescription,

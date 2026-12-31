@@ -1,5 +1,3 @@
-"use cache";
-
 import { cacheLife } from "next/cache";
 import HeartsaverPageContent from "@/components/HeartsaverPageContent";
 import { getFAQSchema, heartsaverFAQs } from "@/lib/faqSchema";
@@ -37,6 +35,7 @@ export const metadata = buildPageMetadata({
 });
 
 export default async function HeartsaverPage() {
+  "use cache";
   // Live dates and prices are attached to the Course markup below.
   cacheLife("hours");
   const webPageSchema = getWebPageSchema({

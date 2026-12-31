@@ -1,5 +1,3 @@
-"use cache";
-
 import AlignmentPageContent from "@/components/AlignmentPageContent";
 import { buildPageMetadata } from "@/lib/seo";
 import {
@@ -34,6 +32,7 @@ export const metadata = buildPageMetadata({
 });
 
 const AlignmentPage = async () => {
+  "use cache";
   const webPageSchema = getWebPageSchema({
     name: pageTitle,
     description: pageDescription,
