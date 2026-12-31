@@ -141,8 +141,10 @@ entry is not `worker/index.ts`, which keeps signed-in responses out of caches.
 
 ## Cutover
 
-Do not start before 6 PM Pacific on January 1, 2027 (02:00 UTC on January 2). The
-nameservers moved to Cloudflare on December 31, and until then some visitors still get their DNS from Vercel.
+The nameservers moved to Cloudflare on December 31, 2026. Until 01:25 UTC on January 2,
+2027, some visitors still get their DNS from Vercel and reach Vercel's copy of the site.
+That copy works, because both hosts use the same Convex backend. It only stays safe while
+Convex does not change, so until then merge nothing after step 3 except the PR in step 9.
 
 1. Stop merging to `main`. Wait for Vercel's last production deployment to finish.
 2. **Take Convex away from Vercel.** In Convex, check that the production deployment
@@ -184,7 +186,7 @@ nameservers moved to Cloudflare on December 31, and until then some visitors sti
    confirm in Stripe that the live webhook still delivers and that there is only one.
 9. Merge a PR that sets `workers_dev` back to `false`. Its deploy closes the second
    address.
-10. Start merging again. From the first merge that changes the site or Convex, the quick
+10. Start merging again, but not before 01:25 UTC on January 2, 2027. From the first merge that changes the site or Convex, the quick
     way back below is no longer safe.
 11. About a week later, when tabs opened before the switch no longer matter, delete the
     route with no Worker. Keep the Vercel project until then, because it serves those
