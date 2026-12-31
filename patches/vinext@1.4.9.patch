@@ -1,0 +1,32 @@
+diff --git a/dist/config/config-matchers.js b/dist/config/config-matchers.js
+index f3937cc85f97fd43e7e3dd2c50a04ff10e558027..b6ff045b1193e6d2dd78c55c576cb85b31ecd846 100644
+--- a/dist/config/config-matchers.js
++++ b/dist/config/config-matchers.js
+@@ -697,7 +697,11 @@ function sanitizeDestination(dest) {
+ * https://github.com/vercel/next.js/blob/canary/packages/next/src/server/server-route-utils.ts
+ */
+ function preserveRedirectDestinationQuery(destination, requestSearch, destinationQuery) {
+-	if (requestSearch === "" || requestSearch === "?" || isExternalUrl(destination)) return destination;
++	if (requestSearch === "" || requestSearch === "?") return destination;
++	if (isExternalUrl(destination) && !destination.includes("?")) {
++		const [target, ...fragment] = destination.split("#");
++		return [`${target}${requestSearch}`, ...fragment].join("#");
++	}
+ 	const requestParams = new URLSearchParams(requestSearch);
+ 	if ([...requestParams.keys()].length === 0) return destination;
+ 	const hashIndex = destination.indexOf("#");
+diff --git a/dist/server/app-rsc-handler.js b/dist/server/app-rsc-handler.js
+index a763942838ab8c4dbeed54b6e87432716c899106..a9822be90877f3567b4bf6c2f5c7cec93d58f888 100644
+--- a/dist/server/app-rsc-handler.js
++++ b/dist/server/app-rsc-handler.js
+@@ -424,8 +424,8 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
+ 	const configMatchers = HAS_CONFIG_REDIRECTS && options.configRedirects.length ? await import("../config/config-matchers.js") : null;
+ 	const redirect = configMatchers ? configMatchers.matchRedirect(redirectPathname, options.configRedirects, preMiddlewareRequestContext, basePathState, dispatchResponseStage ? void 0 : markConditionalRedirectCacheability) : null;
+ 	if (configMatchers && redirect) {
+-		const destination = redirect.destination;
+-		const location = isRscRequest && request.headers.get("RSC") === "1" ? await createRscRedirectLocation(configMatchers.encodeRedirectLocation(destination), request) : configMatchers.encodeRedirectLocation(configMatchers.preserveRedirectDestinationQuery(destination, url.search, redirect.destinationQuery));
++		const destination = configMatchers.preserveRedirectDestinationQuery(redirect.destination, url.search, redirect.destinationQuery);
++		const location = isRscRequest && request.headers.get("RSC") === "1" ? await createRscRedirectLocation(configMatchers.encodeRedirectLocation(destination), request) : configMatchers.encodeRedirectLocation(destination);
+ 		const response = new Response(null, {
+ 			status: redirect.statusCode,
+ 			headers: { Location: location }

@@ -105,6 +105,7 @@
   },
   "patchedDependencies": {
     "decode-named-character-reference@1.2.0": "patches/decode-named-character-reference@1.2.0.patch",
-    "@convex-dev/auth@0.0.96": "patches/@convex-dev%2Fauth@0.0.96.patch"
+    "@convex-dev/auth@0.0.96": "patches/@convex-dev%2Fauth@0.0.96.patch",
+    "vinext@1.4.9": "patches/vinext@1.4.9.patch"
   }
 }
