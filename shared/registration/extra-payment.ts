@@ -2,13 +2,14 @@ import { type Infer, v } from "convex/values";
 import { formatMoney } from "./domain";
 
 /**
- * An invoice payment that arrived after its order was already settled. It is
- * kept apart from the order's own payment so refunding one never touches the
+ * An invoice or card checkout payment that arrived after its order was already
+ * settled another way. It is kept apart from the order's own payment so refunding one never touches the
  * other.
  */
 export const extraPayment = v.object({
-  invoiceId: v.id("registrationInvoices"),
-  number: v.string(),
+  /** The invoice it paid; missing when it came through card checkout. */
+  invoiceId: v.optional(v.id("registrationInvoices")),
+  number: v.optional(v.string()),
   /** Missing when Stripe reports the invoice paid without a card or bank payment. */
   paymentIntent: v.optional(v.string()),
   cents: v.number(),
@@ -48,11 +49,15 @@ export function settledApartFromExtra(order: {
   );
 }
 
+export function extraPaymentSource(extra: Pick<ExtraPayment, "number">) {
+  return extra.number ? `invoice ${extra.number}` : "card checkout";
+}
+
 export function extraPaymentError(extras: ExtraPayment[], earlier?: string) {
   const payments = extras
     .map(
       (extra) =>
-        `${formatMoney(extra.cents)} on invoice ${extra.number} (${extra.paymentIntent ?? "no Stripe payment id"})`
+        `${formatMoney(extra.cents)} through ${extraPaymentSource(extra)} (${extra.paymentIntent ?? "no Stripe payment id"})`
     )
     .join(", ");
   return [

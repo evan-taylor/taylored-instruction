@@ -317,12 +317,14 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
     {
       title: "Refund card payment",
       description:
-        "Refunds part or all of a settled Stripe payment (amount in cents, tax included in the refundable balance). Pass the same operationKey when retrying so the refund is never duplicated. Records the refund, then submits it to Stripe; if Stripe is slow the refund stays pending and reconciles automatically. Seats are not canceled; use cancel_seat for that. If an invoice was also paid after the order was settled, get_order lists it under extraPayments and the order is an exception: pass that entry's invoiceId as extraInvoiceId to return the extra payment. Without it, the order's own payment is refunded.",
+        "Refunds part or all of a settled Stripe payment (amount in cents, tax included in the refundable balance). Pass the same operationKey when retrying so the refund is never duplicated. Records the refund, then submits it to Stripe; if Stripe is slow the refund stays pending and reconciles automatically. Seats are not canceled; use cancel_seat for that. If an invoice or card checkout was also paid after the order was settled another way, get_order lists it under extraPayments and the order is an exception: pass that entry's paymentIntent as extraPaymentIntent to return the extra payment. Without it, the order's own payment is refunded.",
       inputSchema: {
         orderId: id,
-        extraInvoiceId: id
+        extraPaymentIntent: z
+          .string()
+          .startsWith("pi_")
           .optional()
-          .describe("Refund the extra payment made on this invoice instead"),
+          .describe("Refund this extra payment instead of the order's own"),
         cents: z.number().int().min(1),
         reason: z.string().min(1),
         operationKey,
@@ -338,9 +340,7 @@ export function registerRegistrationTools(server: McpServer, ctx: McpContext) {
             cents: args.cents,
             reason: args.reason,
             key: args.operationKey ?? requestKey(),
-            extraInvoiceId: args.extraInvoiceId as
-              | Id<"registrationInvoices">
-              | undefined,
+            paymentIntent: args.extraPaymentIntent,
           }
         );
         try {
