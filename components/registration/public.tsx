@@ -67,6 +67,7 @@ import {
 import {
   type Attendee,
   CHECKOUT_HOLD_MINUTES,
+  chargedMaterials,
   couponEstimate,
   formatMoney,
   MAX_SEATS,
@@ -1106,24 +1107,6 @@ function LineItem({
   );
 }
 
-function IncludedItem({ material }: { material: Material }) {
-  return (
-    <li className="flex px-3 py-3 sm:px-4">
-      <LineItem
-        blurb={materialBlurb(material)}
-        leading={
-          <IconCircleCheck
-            aria-hidden="true"
-            className="mt-0.5 h-4 w-4 shrink-0 text-primary"
-          />
-        }
-        title={material.title}
-        trailing={material.cents ? formatMoney(material.cents) : "Included"}
-      />
-    </li>
-  );
-}
-
 /** A required material the attendee can drop if they already own it. */
 function WaivableItem({
   material,
@@ -1340,54 +1323,43 @@ function AttendeeOptions({
   onChange: (patch: Partial<Attendee>) => void;
 }) {
   const { base, optional } = groupMaterials(config.materials);
+  const waivable = base.filter((m) => m.policy === "waivable");
   return (
     <>
-      <div className="space-y-4 rounded-lg bg-slate-50 p-3 sm:p-4">
-        <div className="space-y-2">
-          <GroupLabel>Your registration</GroupLabel>
-          <ul className="list-none divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white p-0">
-            <li className="flex px-3 py-3 sm:px-4">
-              <LineItem
-                title="Tuition"
-                trailing={formatMoney(config.tuition)}
-              />
-            </li>
-            {base.map((m) =>
-              m.policy === "included" ? (
-                <IncludedItem key={m.id} material={m} />
-              ) : (
-                <WaivableItem
-                  attendee={attendee}
-                  key={m.id}
-                  material={m}
-                  onChange={onChange}
-                />
-              )
-            )}
-          </ul>
+      {waivable.length || optional.length ? (
+        <div className="space-y-4 rounded-lg bg-slate-50 p-3 sm:p-4">
+          {waivable.length ? (
+            <div className="space-y-2">
+              <GroupLabel>Required materials</GroupLabel>
+              <ul className="list-none divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white p-0">
+                {waivable.map((m) => (
+                  <WaivableItem
+                    attendee={attendee}
+                    key={m.id}
+                    material={m}
+                    onChange={onChange}
+                  />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {optional.length ? (
+            <div className="space-y-2">
+              <GroupLabel>Optional add-ons</GroupLabel>
+              <ul className="list-none space-y-2 p-0">
+                {optional.map((m) => (
+                  <OptionalItem
+                    attendee={attendee}
+                    key={m.id}
+                    material={m}
+                    onChange={onChange}
+                  />
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
-        {optional.length ? (
-          <div className="space-y-2">
-            <GroupLabel>Optional add-ons</GroupLabel>
-            <ul className="list-none space-y-2 p-0">
-              {optional.map((m) => (
-                <OptionalItem
-                  attendee={attendee}
-                  key={m.id}
-                  material={m}
-                  onChange={onChange}
-                />
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3 border-slate-200 border-t pt-3 text-sm">
-          <span className="font-semibold text-slate-900">Subtotal</span>
-          <span className="font-semibold text-slate-900 tabular-nums">
-            {formatMoney(attendeeSubtotal(config, attendee))}
-          </span>
-        </div>
-      </div>
+      ) : null}
       {config.questions.length ? (
         <div className="space-y-4">
           {config.questions.map((q) => (
@@ -1651,7 +1623,10 @@ function PurchaserCard({
           />
           {form.registeringSelf
             ? form.attendees.map((attendee) => (
-                <div className="space-y-5 sm:col-span-2" key={attendee.key}>
+                <div
+                  className="space-y-5 empty:hidden sm:col-span-2"
+                  key={attendee.key}
+                >
                   <AttendeeOptions
                     attendee={attendee}
                     config={config}
@@ -1958,6 +1933,33 @@ function CreditEstimate({ form }: { form: RegistrationForm }) {
   );
 }
 
+/** What makes up one attendee's price: tuition, then each material they pay for. */
+function PriceLines({
+  attendee,
+  config,
+}: {
+  attendee: Attendee;
+  config: Offering["config"];
+}) {
+  const paid = chargedMaterials(config, attendee).filter((m) => m.cents > 0);
+  if (!paid.length) {
+    return null;
+  }
+  return (
+    <ul className="mt-1 list-none space-y-1 p-0 pl-3 text-slate-500 text-xs">
+      {[
+        { id: "tuition", title: "Tuition", cents: config.tuition },
+        ...paid,
+      ].map((line) => (
+        <li className="flex justify-between gap-3" key={line.id}>
+          <span>{line.title}</span>
+          <span className="tabular-nums">{formatMoney(line.cents)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function OrderSummary({
   offering,
   sessionId,
@@ -1993,16 +1995,16 @@ function OrderSummary({
             {form.attendees.length ? (
               <ul className="list-none space-y-2 p-0 text-sm">
                 {form.attendees.map((a, index) => (
-                  <li
-                    className="flex items-center justify-between gap-3 text-slate-700"
-                    key={a.key}
-                  >
-                    <span className="ph-no-capture sentry-mask truncate">
-                      {a.name.trim() || `Attendee ${index + 1}`}
-                    </span>
-                    <span className="tabular-nums">
-                      {formatMoney(attendeeSubtotal(offering.config, a))}
-                    </span>
+                  <li key={a.key}>
+                    <div className="flex items-center justify-between gap-3 text-slate-700">
+                      <span className="ph-no-capture sentry-mask truncate">
+                        {a.name.trim() || `Attendee ${index + 1}`}
+                      </span>
+                      <span className="tabular-nums">
+                        {formatMoney(attendeeSubtotal(offering.config, a))}
+                      </span>
+                    </div>
+                    <PriceLines attendee={a} config={offering.config} />
                   </li>
                 ))}
               </ul>
