@@ -63,7 +63,7 @@ and development endpoints require manual review, not automatic adoption by clean
 An existing endpoint at the current preview's exact URL is tagged when the build
 updates it, and still requires its signing secret in Convex.
 
-The cleanup workflow runs every six hours, on PR closure, and manually. It always
+The cleanup workflow runs every six hours, on every push to `main`, and manually. It always
 checks out the trusted default branch, never a PR head, and uses read-only GitHub
 contents/pull-request permissions. Configure the repository Actions secret
 `STRIPE_PREVIEW_SECRET_KEY` with a **test** Stripe key for the same account as preview
@@ -77,8 +77,10 @@ stop redirecting it, and open branches from before this change still look there.
 
 Cleanup verifies GitHub state before deletion. Any open PR on the exact repository
 branch protects it. Once every PR on the branch is merged or closed, its endpoint
-is retired immediately: the closure event removes it, the schedule catches any
-missed event, and the next preview build sweeps it before creating its own.
+can be removed: a merge triggers cleanup through its push to `main`, the schedule
+catches PRs closed without merging, and the next preview build sweeps before
+creating its own endpoint. There is no trigger for closing a PR, because GitHub
+blocks `pull_request_target` in public repositories by default.
 Stripe allows only 16 test endpoints, so there is no grace period. Branches with
 no PR are retained unless GitHub confirms the branch was deleted. Unknown state,
 API errors, and rate limits fail closed. Reopening a PR after cleanup needs a new

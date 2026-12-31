@@ -1,8 +1,10 @@
 name: Clean up Stripe preview webhooks
 
 on:
-  pull_request_target:
-    types: [closed]
+  # Merging a PR pushes to main. GitHub blocks pull_request_target in public
+  # repositories by default, so the schedule catches PRs closed without merging.
+  push:
+    branches: [main]
   schedule:
     - cron: "23 */6 * * *"
   workflow_dispatch:
@@ -17,7 +19,6 @@ concurrency:
 
 jobs:
   cleanup:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
