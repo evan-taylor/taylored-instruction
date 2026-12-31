@@ -27,6 +27,10 @@ vi.mock("@/lib/registration-analytics", () => ({
 }));
 
 type Preloaded = Parameters<typeof RegistrationDetail>[0]["preloaded"];
+const REQUIRED_HEADINGS = /Required materials/gu;
+const CARD_LINES = /Certification card\$15\.00/gu;
+const ONLINE_LINES = /Online course\$38\.00/gu;
+const MASK_LINES = /Pocket mask\$20\.00/gu;
 const START = Date.now() + 7 * 86_400_000;
 const material = (title: string, policy: string, cents: number) => ({
   id: title,
@@ -79,9 +83,9 @@ function open(materials: ReturnType<typeof material>[]) {
 }
 
 function find(selector: string, text: string, index = 0) {
-  const found = [...container.querySelectorAll<HTMLElement>(selector)].filter(
-    (element) => element.textContent?.includes(text)
-  )[index];
+  const found = [...container.querySelectorAll<HTMLElement>(selector)]
+    .filter((element) => element.textContent?.includes(text))
+    .at(index);
   if (!found) {
     throw new Error(`Missing ${selector}: ${text}`);
   }
@@ -151,14 +155,14 @@ it("keeps each person's own choices when materials are mixed", () => {
   press("Add attendee");
   expect(form()).not.toContain("Participant eBook");
   expect(form()).not.toContain("Certification card");
-  expect(form().match(/Required materials/gu)).toHaveLength(2);
+  expect(form().match(REQUIRED_HEADINGS)).toHaveLength(2);
   expect(summary()).toContain("Estimated total$306.00");
 
   toggle("I already have this material");
   toggle("Pocket mask", 1);
-  expect(summary().match(/Certification card\$15\.00/gu)).toHaveLength(2);
-  expect(summary().match(/Online course\$38\.00/gu)).toHaveLength(1);
-  expect(summary().match(/Pocket mask\$20\.00/gu)).toHaveLength(1);
+  expect(summary().match(CARD_LINES)).toHaveLength(2);
+  expect(summary().match(ONLINE_LINES)).toHaveLength(1);
+  expect(summary().match(MASK_LINES)).toHaveLength(1);
   expect(summary()).toContain("Attendee 1$115.00");
   expect(summary()).toContain("Attendee 2$173.00");
   expect(summary()).toContain("Estimated total$288.00");
