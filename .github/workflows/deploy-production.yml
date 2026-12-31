@@ -22,12 +22,9 @@ jobs:
     if: vars.PRODUCTION_DEPLOY_HOST == 'cloudflare' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Limited to main in the repository settings. Infisical accepts only this
-    # environment's identity token. The name's case has to match the token.
+    # Limited to main in the repository settings. Holds every deploy secret, so
+    # each step below names only the ones it needs.
     environment: Production
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -42,39 +39,33 @@ jobs:
           bun-version: "1.3.14"
           no-cache: true
       - run: bun install --frozen-lockfile
-      # Hides every value in the logs. Later steps get only the ones they name.
-      - name: Read the deploy secrets from Infisical
-        id: infisical
-        run: bun scripts/infisical-secrets.ts
-        env:
-          INFISICAL_MACHINE_IDENTITY_ID: ${{ vars.INFISICAL_MACHINE_IDENTITY_ID }}
       - name: Check settings before changing anything
         run: bun scripts/cloudflare-preflight.ts
         env:
-          CLOUDFLARE_API_TOKEN: ${{ steps.infisical.outputs.CLOUDFLARE_API_TOKEN }}
-          CONVEX_DEPLOY_KEY: ${{ steps.infisical.outputs.CONVEX_DEPLOY_KEY }}
-          NEXT_PUBLIC_BASE_URL: ${{ steps.infisical.outputs.NEXT_PUBLIC_BASE_URL }}
-          NEXT_PUBLIC_POSTHOG_KEY: ${{ steps.infisical.outputs.NEXT_PUBLIC_POSTHOG_KEY }}
-          NEXT_PUBLIC_SENTRY_DSN: ${{ steps.infisical.outputs.NEXT_PUBLIC_SENTRY_DSN }}
-          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ steps.infisical.outputs.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
-          SENTRY_AUTH_TOKEN: ${{ steps.infisical.outputs.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ steps.infisical.outputs.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ steps.infisical.outputs.SENTRY_PROJECT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          NEXT_PUBLIC_BASE_URL: ${{ secrets.NEXT_PUBLIC_BASE_URL }}
+          NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
       # Convex pushes its functions only if the command succeeds.
       - name: Set up Stripe and Convex, build the site, then deploy Convex
         run: bunx convex deploy --cmd 'bun run build:cloudflare'
         env:
           PRODUCTION_DEPLOY_HOST: ${{ vars.PRODUCTION_DEPLOY_HOST }}
-          CONVEX_DEPLOY_KEY: ${{ steps.infisical.outputs.CONVEX_DEPLOY_KEY }}
-          NEXT_PUBLIC_BASE_URL: ${{ steps.infisical.outputs.NEXT_PUBLIC_BASE_URL }}
-          NEXT_PUBLIC_POSTHOG_HOST: ${{ steps.infisical.outputs.NEXT_PUBLIC_POSTHOG_HOST }}
-          NEXT_PUBLIC_POSTHOG_KEY: ${{ steps.infisical.outputs.NEXT_PUBLIC_POSTHOG_KEY }}
-          NEXT_PUBLIC_SENTRY_DSN: ${{ steps.infisical.outputs.NEXT_PUBLIC_SENTRY_DSN }}
-          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ steps.infisical.outputs.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
-          SENTRY_AUTH_TOKEN: ${{ steps.infisical.outputs.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ steps.infisical.outputs.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ steps.infisical.outputs.SENTRY_PROJECT }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          NEXT_PUBLIC_BASE_URL: ${{ secrets.NEXT_PUBLIC_BASE_URL }}
+          NEXT_PUBLIC_POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
+          NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
       - name: Deploy the Worker
         run: bunx wrangler deploy --config dist/server/wrangler.json
         env:
-          CLOUDFLARE_API_TOKEN: ${{ steps.infisical.outputs.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

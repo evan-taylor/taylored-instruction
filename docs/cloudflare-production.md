@@ -18,12 +18,10 @@ host has a working production deploy key; see the cutover steps.
 
 ## What one deploy does
 
-1. Signs in to Infisical with GitHub's identity token (OIDC) and reads `/build` and
-   `/ci` in `prod`. `scripts/infisical-secrets.ts` hides every value in the logs, and
-   each later step gets only the ones it names.
-2. Checks that every setting and Worker secret exists and that the Cloudflare token
-   works.
-3. Starts `convex deploy`, which runs `bun run build:cloudflare`:
+1. Checks that every setting and Worker secret exists and that the Cloudflare token
+   works. The settings are the `Production` environment's secrets on GitHub, and each
+   step gets only the ones it names.
+2. Starts `convex deploy`, which runs `bun run build:cloudflare`:
    1. Sets `SITE_URL` and `REGISTRATION_MODE=live` on Convex, checks its keys, and
       creates or updates the live Stripe webhook. `scripts/registration-backend.ts`
       holds these rules, and the Vercel build uses the same file.
@@ -31,17 +29,18 @@ host has a working production deploy key; see the cutover steps.
       and does not stop the deploy. The maps are deleted either way, so they are
       never published.
    3. Packages the Worker without uploading it, to catch a bad bundle early.
-4. Pushes the Convex functions and schema, only if step 3 succeeded.
-5. Deploys the Worker `taylored-instruction`.
+3. Pushes the Convex functions and schema, only if step 2 succeeded.
+4. Deploys the Worker `taylored-instruction`.
 
-Deploys run one at a time. The logs are public; the scripts never print secret values.
+Deploys run one at a time. The logs are public. GitHub hides the value of
+every secret in them, and the scripts never print one.
 
 ## If a deploy fails
 
 | Failed at | What is live | What to do |
 | --- | --- | --- |
-| Infisical | Old site, old Convex functions. Nothing changed. | Re-run the job. On a 403, compare the identity with step 4 of the setup. |
-| Settings, checks or build | Old site, old Convex functions. `SITE_URL`, the mode and the webhook's event list may already be updated, as on Vercel. | Fix and push. |
+| Settings check | Old site, old Convex functions. Nothing changed. | Add what it names in Infisical (settings in `/ci`, Worker secrets in `/next`), wait for the sync, then re-run the job. |
+| Stripe and Convex setup, or build | Old site, old Convex functions. `SITE_URL`, the mode and the webhook's event list may already be updated, as on Vercel. | Fix and push. |
 | Convex push | Old site, old Convex functions | Fix and push. |
 | Worker deploy | **Old site on new Convex functions** | Re-run the job. It is safe to repeat. If it keeps failing, revert the commit on `main`. |
 
@@ -63,62 +62,49 @@ Convex functions over newer ones.
 
 ## Where the secrets live
 
-In two Infisical projects, environment `prod`. "Taylored Instruction Deploy" holds only
-what this workflow reads:
+In the Infisical project "Taylored Instruction", environment `prod`. Infisical is the
+source, and two syncs copy from it. Change a value there, never in GitHub or
+Cloudflare, or the next sync overwrites it.
 
-| Folder | Holds |
-| --- | --- |
-| `/build` | `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` (optional), `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` |
-| `/ci` | `CLOUDFLARE_API_TOKEN`, `CONVEX_DEPLOY_KEY` |
-
-"Taylored Instruction" holds what the running site needs. This workflow cannot read it:
-
-| Folder | Holds | Read by |
+| Folder | Holds | Copied to |
 | --- | --- | --- |
-| `/next` | The names in `secrets.required` in `wrangler.jsonc` | The running Worker, through an Infisical sync |
-| `/shared` | `RESEND_API_KEY`, `FROM_EMAIL` | `/next` and `/convex`, by reference |
+| `/ci` | `CLOUDFLARE_API_TOKEN`, `CONVEX_DEPLOY_KEY`, `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_POSTHOG_HOST`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Secrets of the `Production` environment on GitHub, for this workflow |
+| `/next` | The names in `secrets.required` in `wrangler.jsonc` | Secrets of the Worker `taylored-instruction` |
+| `/shared` | `RESEND_API_KEY`, `FROM_EMAIL` | Nowhere. `/next` and `/convex` refer to it. |
 
-The two Convex URLs come from `convex deploy`. GitHub stores no deploy secret.
+The two Convex URLs come from `convex deploy`.
 
 ## Set up before the cutover
 
 None of this deploys anything.
 
 1. **GitHub environment.** In Settings, Environments, `Production` must accept
-   deployments only from the branch `main`. Infisical trusts that environment, so this
-   limit protects every deploy secret.
+   deployments only from the branch `main`. The repository is public and this
+   environment holds every deploy secret, so do this before the sync exists.
 2. **Convex key.** In the Convex dashboard, open the production deployment's settings
    and generate a deploy key named `github-actions`. It must start with `prod:` and
    needs `deployment:deploy`, `deployment:env:view` and `deployment:env:write`. Save it
-   as `CONVEX_DEPLOY_KEY` in the deploy project's `prod` `/ci`. From here until step 3 of
+   as `CONVEX_DEPLOY_KEY` in `prod` `/ci`. From here until step 3 of
    the cutover two hosts hold a key, so leave the switch off.
 3. **Cloudflare token.** `CLOUDFLARE_API_TOKEN`, in the same folder, needs Workers
    Scripts Edit, Workers KV Storage Edit and Account Settings Read on Taylor Labs, and
    no zone access.
-4. **Infisical identity.** Create a machine identity for this workflow alone, with OIDC
-   Auth as its only sign-in method:
+4. **GitHub sync.** In Infisical, add a GitHub sync from `prod` `/ci`:
 
    | Field | Value |
    | --- | --- |
-   | Discovery URL and issuer | `https://token.actions.githubusercontent.com` |
-   | Subject | `repo:taylor-labs-co@222641891/taylored-instruction@981819105:environment:Production` |
-   | Audience | `https://github.com/taylor-labs-co` |
-   | Claim `ref` | `refs/heads/main` |
-   | Claim `workflow_ref` | `taylor-labs-co/taylored-instruction/.github/workflows/deploy-production.yml@refs/heads/main` |
-   | Access token TTL and max TTL | 600 seconds |
+   | Include secrets from all subfolders | Off |
+   | Secret type | Actions |
+   | Scope | Repository Environment |
+   | Repository and environment | `taylor-labs-co/taylored-instruction`, `Production` |
+   | Key schema | None, so the names stay the same |
+   | Auto-sync | On |
 
-   Give it the role Viewer on "Taylored Instruction Deploy" and add it to no other
-   project. Viewer reads the whole project, which is why the deploy secrets have one of
-   their own. Never add the identity that crew machines use to this project: every agent
-   could then read the deploy keys.
-
-   The numbers in the subject are GitHub's permanent IDs. If a login is refused, compare
-   the start of the subject with
-   `gh api repos/taylor-labs-co/taylored-instruction/actions/oidc/customization/sub`.
-5. **GitHub variable.** On the `Production` environment, set
-   `INFISICAL_MACHINE_IDENTITY_ID` to that identity's ID. It is not a secret.
-6. **Worker secrets.** In Infisical, add a Cloudflare Workers sync from `prod` `/next`
-   in "Taylored Instruction" to the Worker `taylored-instruction`, with the
+   Do not choose the scope Repository or Organization. Workflows outside the
+   `Production` environment could then read the keys. Afterwards, all 10 names must be
+   listed under the environment's secrets on GitHub, and none under the repository's.
+5. **Worker secrets.** In Infisical, add a Cloudflare Workers sync from `prod` `/next`
+   to the Worker `taylored-instruction`, with the
    variable type Secret and **Prevent secret deletion** on. Deploys keep these values. The settings check stops a deploy
    while any required one is missing.
 
@@ -174,8 +160,13 @@ deployment is still there. Convex stays with GitHub Actions, so stop merging to
 **Full.** Hand Convex back in the reverse order, so two hosts never hold a key:
 
 1. Stop merging. Delete `PRODUCTION_DEPLOY_HOST` and wait for any running deploy.
-2. Delete `CONVEX_DEPLOY_KEY` from the deploy project's `prod` `/ci`, and that key
-   in Convex.
+2. Remove the key from GitHub's side, in this order:
+   1. Delete `CONVEX_DEPLOY_KEY` from `prod` `/ci` in Infisical. If it is deleted only
+      on GitHub, the next sync puts it back.
+   2. Delete it from the `Production` environment's secrets on GitHub if it is still
+      there. A sync with **Prevent secret deletion** on never removes it.
+   3. Delete the key `github-actions` in the Convex dashboard. This is what makes any
+      leftover copy useless.
 3. Generate a new Convex production key and save it in Vercel's Production
    environment.
 4. Remove the `vercel.json` change, and set `workers_dev` to `false` if it is still on.
@@ -185,17 +176,17 @@ deployment is still there. Convex stays with GitHub Actions, so stop merging to
 
 ## Who can reach the deploy secrets
 
-- GitHub stores none. Infisical gives them only to a run of this workflow file, on
-  `main`, in the `Production` environment. That environment accepts only `main`, so a
-  pull request run cannot open it, even one that edits the workflow.
-- Only this workflow names the environment or asks for an identity token. A test fails
-  if another one does.
+- GitHub gives them only to a job in the `Production` environment. That environment
+  accepts only `main`, so a pull request run cannot open it, even one that edits the
+  workflow.
+- Only this workflow names the environment. A test fails if another one does.
 - Each secret is passed only to the steps that need it, and actions are pinned to
-  commits. The identity token is different: GitHub offers it to every step of the job,
-  so code that runs here, including installed packages, could sign in and read both
-  folders. That is why the identity can open no other project.
-- Anyone added to "Taylored Instruction Deploy" in Infisical can read them too, so keep
-  that list short and leave crew machines off it.
+  commits. Installing packages gets none. A test fails if a step is given another one.
+- GitHub never shows a stored value again, but a repository admin can change the
+  environment's branch limit, so keep that list short too.
+- Every person and machine identity that can read `prod` `/ci` in Infisical has the
+  deploy keys. The site's other secrets are in the same project, so limit access by
+  folder, and give agents and other automation no access to `prod` `/ci`.
 - Anyone who can merge to `main` can change what runs here, as with Vercel today.
 
 ## Branch previews
