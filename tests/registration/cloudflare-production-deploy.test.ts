@@ -25,7 +25,7 @@ const DEPLOY_WORKFLOW = "deploy-production.yml";
 const PINNED_ACTION = /^\s*(?:- )?uses: [\w./-]+@[0-9a-f]{40} # v[\d.]+$/;
 const USES_ACTION = /^\s*(?:- )?uses:/;
 const DEPLOY_SETTINGS =
-  /environment:|CONVEX_DEPLOY_KEY|CLOUDFLARE_API_TOKEN|SENTRY_AUTH_TOKEN/;
+  /environment:|id-token:|INFISICAL|CONVEX_DEPLOY_KEY|CLOUDFLARE_API_TOKEN|SENTRY_AUTH_TOKEN/;
 
 let stripeKey = "sk_live_mock";
 
@@ -134,6 +134,10 @@ it("pins every action in the deploy workflow to a commit", () => {
   for (const line of uses) {
     expect(line).toMatch(PINNED_ACTION);
   }
+});
+
+it("takes no deploy secret from GitHub", () => {
+  expect(workflow(DEPLOY_WORKFLOW)).not.toContain("{{ secrets.");
 });
 
 it("keeps deploy secrets out of every other workflow", () => {

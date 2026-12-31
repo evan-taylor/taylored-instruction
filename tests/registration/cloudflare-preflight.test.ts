@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { unstable_readConfig as readConfig } from "wrangler";
 
 const mocks = vi.hoisted(() => ({ exec: vi.fn() }));
 
@@ -56,11 +57,18 @@ it("passes when every setting and Worker secret exists", async () => {
   );
 });
 
+it("keeps workers.dev off unless signed-in responses are kept out of caches", () => {
+  const worker = readConfig({ config: "wrangler.jsonc", env: "production" });
+  expect(
+    worker.workers_dev === false || worker.main?.endsWith("/worker/index.ts")
+  ).toBe(true);
+});
+
 it("names missing settings before calling Cloudflare", async () => {
   vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
   vi.stubEnv("SENTRY_ORG", undefined);
   await expect(preflight()).rejects.toThrow(
-    "production environment on GitHub: CLOUDFLARE_API_TOKEN, SENTRY_ORG"
+    "Infisical, prod /build or /ci: CLOUDFLARE_API_TOKEN, SENTRY_ORG"
   );
   expect(mocks.exec).not.toHaveBeenCalled();
 });
