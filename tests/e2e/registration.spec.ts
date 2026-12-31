@@ -178,3 +178,62 @@ test("self-registration reuses purchaser details and switching modes preserves a
     page.getByRole("textbox", { name: "First name", exact: true })
   ).toHaveValue("Other");
 });
+
+/** True when the control, its label, and its error sit between the sticky bars. */
+function clearOfBars(control: Element) {
+  const describedBy = control.getAttribute("aria-describedby")?.split(" ");
+  const error = describedBy?.find((id) => id.endsWith("-error"));
+  const parts = [
+    control,
+    document.querySelector(`label[for="${control.id}"]`),
+    error ? document.getElementById(error) : null,
+  ].flatMap((part) => (part ? [part.getBoundingClientRect()] : []));
+  const header = document.querySelector("header")?.getBoundingClientRect();
+  const bar = document
+    .querySelector("form > .sticky.bottom-0")
+    ?.getBoundingClientRect();
+  const top = header?.bottom ?? 0;
+  const bottom = bar?.height ? bar.top : window.innerHeight;
+  return parts.every((part) => part.top >= top && part.bottom <= bottom);
+}
+
+for (const [name, value] of [
+  ["Your first name", ""],
+  ["Your email", ""],
+  ["Your phone", ""],
+  ["Your phone", "555"],
+  ["I accept the course participation policy (required)", null],
+  ["I have read and agree to the Cancellation Policy", null],
+] as const) {
+  test(`a failed submit shows "${name}" (${value || "missing"}) clear of the sticky bars`, async ({
+    page,
+  }) => {
+    await page.goto("/s/registration-test-public", {
+      waitUntil: "networkidle",
+    });
+    const textbox = (label: string) =>
+      page.getByRole("textbox", { name: label, exact: true });
+    const checkbox = (label: string) =>
+      page.getByRole("checkbox", { name: label, exact: true });
+    await textbox("Your first name").fill("Safe");
+    await textbox("Your last name").fill("Test Buyer");
+    await textbox("Your email").fill("buyer@example.test");
+    await textbox("Your phone").fill("(503) 555-0123");
+    await checkbox(
+      "I accept the course participation policy (required)"
+    ).check();
+    await checkbox("I have read and agree to the Cancellation Policy").check();
+    const control = value === null ? checkbox(name) : textbox(name);
+    if (value === null) {
+      await control.uncheck();
+    } else {
+      await control.fill(value);
+    }
+    await page
+      .getByRole("complementary")
+      .getByRole("button", { name: "Continue to payment", exact: true })
+      .click();
+    await expect(control).toBeFocused();
+    await expect.poll(() => control.evaluate(clearOfBars)).toBe(true);
+  });
+}
