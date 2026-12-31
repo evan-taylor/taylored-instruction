@@ -23,6 +23,8 @@
   "env": {
     "production": {
       "name": "taylored-instruction",
+      // On only during the cutover check. See docs/cloudflare-production.md.
+      "workers_dev": false,
       "preview_urls": false,
       "images": { "binding": "IMAGES" },
       "kv_namespaces": [{ "binding": "VINEXT_KV_CACHE" }],
