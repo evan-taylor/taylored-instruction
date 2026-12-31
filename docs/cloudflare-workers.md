@@ -3,17 +3,22 @@
 The site builds for two hosts from the same code. Vercel runs `next build`
 (`bun run build:vercel`) and serves production. Cloudflare Workers runs
 [vinext](https://vinext.dev), which rebuilds the Next.js API on Vite, and only
-serves a preview for now.
+serves a preview for now. The production deploy is built but switched off; see
+[cloudflare-production.md](cloudflare-production.md).
 
 | Command | What it does |
 | --- | --- |
 | `bun run build:workers` | Builds the Worker into `dist/` |
 | `bun run preview:workers` | Runs that build locally in workerd |
-| `bun run deploy:workers` | Builds, then deploys to the account in `wrangler.jsonc` |
+| `bun run deploy:workers` | Builds, then deploys the preview Worker in `wrangler.jsonc` |
+| `bun run build:cloudflare` | Production only, run by GitHub Actions inside `convex deploy` |
 
 `NEXT_PUBLIC_*` values are fixed at build time, so set them before building.
 Server-only values are Worker secrets (`wrangler secret put`). For a local
 preview, put them in `dist/server/.dev.vars`, which each build clears.
+
+With `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` set, the build uploads
+source maps to Sentry and then deletes them from `dist/`. Without them it makes none.
 
 ## Why vinext
 
