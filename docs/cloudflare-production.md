@@ -84,7 +84,7 @@ None of this deploys anything.
 2. **Convex key.** In the Convex dashboard, open the production deployment's settings
    and generate a deploy key named `github-actions`. It must start with `prod:` and
    needs `deployment:deploy`, `deployment:env:view` and `deployment:env:write`. Save it
-   as `CONVEX_DEPLOY_KEY` in `prod` `/ci`. From here until step 3 of
+   as `CONVEX_DEPLOY_KEY` in `prod` `/ci`. From here until step 2 of
    the cutover two hosts hold a key, so leave the switch off.
 3. **Cloudflare token.** `CLOUDFLARE_API_TOKEN`, in the same folder, needs Workers
    Scripts Edit, Workers KV Storage Edit and Account Settings Read on Taylor Labs, and
@@ -107,55 +107,102 @@ None of this deploys anything.
    to the Worker `taylored-instruction`, with the
    variable type Secret and **Prevent secret deletion** on. Deploys keep these values. The settings check stops a deploy
    while any required one is missing.
+6. **Zone settings.** These start to apply once a DNS record is proxied. On
+   `tayloredinstruction.com`, turn **Always Use HTTPS** on, because Vercel redirects
+   `http://` today and the Worker does not. Turn **Email Address Obfuscation** and
+   **Rocket Loader** off, because they rewrite the page before React reads it. Turn
+   **Bot Fight Mode** and **Browser Integrity Check** off, because they can block agents
+   on `/api/mcp` and Revnu's calls.
 
 The first deploy creates the KV namespace. The workflow never changes domains.
+
+## Routes
+
+The domains reach the Worker through routes that are set in Cloudflare, not in
+`wrangler.jsonc`. A deploy leaves them alone while the file lists no routes, also when
+`workers_dev` changes. Do not add `routes` to the file: each deploy would then replace
+the Worker's whole list, and the deploy token would need Workers Routes Edit on the zone.
+
+With a route, a Worker's request to its own hostname normally skips the Worker and goes
+to the DNS record's address, which is Vercel. `global_fetch_strictly_public` in
+`wrangler.jsonc` sends it back through the Worker instead. The blog's 404 page depends on
+it, so keep that flag. It has no effect in local workerd.
 
 ## The workers.dev address
 
 `workers_dev` in the `production` part of `wrangler.jsonc` decides whether the Worker
 also answers on `workers.dev`. Every deploy applies it, so a change in the Cloudflare
-dashboard lasts only until the next one. It is `false`, and it must stay in the file:
-without it, production inherits `true` from the preview Worker.
+dashboard lasts only until the next one. It must stay in the file: without it,
+production inherits `true` from the preview Worker.
 
-It is on only for the check in the cutover. A test fails if it is on while the Worker's
+It is `true` only for the check in the cutover, and step 9 sets it back to `false`. A
+test fails if it is on while the Worker's
 entry is not `worker/index.ts`, which keeps signed-in responses out of caches.
 
 ## Cutover
 
+The nameservers moved to Cloudflare on December 31, 2026. Until 01:25 UTC on January 2,
+2027, some visitors still get their DNS from Vercel and reach Vercel's copy of the site.
+That copy works, because both hosts use the same Convex backend. It only stays safe while
+Convex does not change, so until then merge nothing after step 3 except the PR in step 9.
+
 1. Stop merging to `main`. Wait for Vercel's last production deployment to finish.
-2. Merge a PR with two changes. The switch is still off, so merging deploys nothing.
-   - In `vercel.json`, add this. Vercel then ignores `main` and keeps building PR
-     previews:
-
-     ```json
-     "git": { "deploymentEnabled": { "main": false } }
-     ```
-
-   - In `wrangler.jsonc`, set the production `workers_dev` to `true`. CI refuses this
-     until `worker/index.ts` is the Worker's entry.
-
-3. **Take Convex away from Vercel.** In Vercel, delete `CONVEX_DEPLOY_KEY` for the
-   Production environment only; Preview has its own. Then delete that key in the
-   Convex dashboard. This is what guarantees a single deployer: a manual redeploy on
-   Vercel now fails before it changes Convex or Stripe. The live Vercel site keeps
-   working.
+2. **Take Convex away from Vercel.** In Convex, check that the production deployment
+   has two deploy keys: `github-actions` and Vercel's. In Vercel, delete
+   `CONVEX_DEPLOY_KEY` for the Production environment only; Preview has its own. Then
+   delete Vercel's key in Convex. This is what guarantees a single deployer: any
+   production build on Vercel now fails before it changes Convex or Stripe. The live
+   Vercel site keeps working.
+3. Merge the PR with these two changes. The switch is still off, so merging deploys
+   nothing.
+   - In `vercel.json`, `"git": { "deploymentEnabled": { "main": false } }`. Vercel then
+     ignores `main` and keeps building PR previews. Vercel does not document whether
+     this covers the commit that adds it, which is why step 2 comes first. If Vercel
+     tries to build that commit, the build fails and the live site stays as it is.
+   - In `wrangler.jsonc`, the production `workers_dev` set to `true`.
 4. Set the repository variable `PRODUCTION_DEPLOY_HOST` to `cloudflare`.
 5. In Actions, run "Deploy production to Cloudflare" on `main`.
-6. Check `https://taylored-instruction.taylor-labs.workers.dev`: pages, `/classes`, the blog and a share
-   image. It uses the production backend, so do not place test orders.
-7. Attach the apex, `www` and `shop` domains to the Worker. The Cloudflare Migration
-   Captain does this.
+6. Check `https://taylored-instruction.taylor-labs.workers.dev` signed out: pages,
+   `/classes`, the blog and a share image. It uses the production backend, so do not
+   place test orders.
+7. Move the domains to the Worker with Worker routes, one at a time: `shop`, then
+   `www`, then the apex. The first two only redirect, so they prove the steps before the
+   site itself moves. The Cloudflare Migration Captain does this. For each one:
+   1. Add the route `<host>/*` to the Worker while the DNS record is still DNS-only. It
+      has no effect yet.
+   2. Switch that same record to proxied. New lookups reach the Worker, and visitors
+      with the old answer still reach Vercel. The name always resolves.
+   3. Check it over HTTPS before moving the next one.
+
+   Before the apex, also add the route `tayloredinstruction.com/_next/static/immutable/*`
+   with **no Worker**. Only Vercel's build uses that path. The route keeps sending it to
+   Vercel, so a tab opened before the switch can still load its scripts. Without it, the
+   next click in such a tab can show a blank page until the visitor reloads. Note one
+   script address from that path first, and check that it still loads after the switch.
+
+   Leave the record values as they are and all three domains on the Vercel project. Going
+   back needs both.
 8. On the real domain, check sign-in by email code and Google, open a checkout, and
    confirm in Stripe that the live webhook still delivers and that there is only one.
 9. Merge a PR that sets `workers_dev` back to `false`. Its deploy closes the second
    address.
-10. Start merging again.
+10. Start merging again, but not before 01:25 UTC on January 2, 2027. From the first merge that changes the site or Convex, the quick
+    way back below is no longer safe.
+11. About a week later, when tabs opened before the switch no longer matter, delete the
+    route with no Worker. Keep the Vercel project until then, because it serves those
+    files.
 
 ## Going back to Vercel
 
-**Quick, site only.** Point the domains back at Vercel, whose last production
-deployment is still there. Convex stays with GitHub Actions, so stop merging to
-`main` until this is settled: a merge would update Convex but not the Vercel site.
+**Before step 4.** Nothing has moved. Generate a new Convex production key, save it in
+Vercel's Production environment, and revert the PR if it was merged.
+
+**Quick, site only.** Switch the DNS record back to DNS-only, then delete its route, for
+the apex first. The record still points at Vercel, whose last production deployment is
+still there. Convex stays with GitHub Actions, so stop merging to `main` until this is
+settled: a merge would update Convex but not the Vercel site. Use this only until step
+10. After that, Vercel's copy is older than the Convex functions and may not work with
+them.
 
 **Full.** Hand Convex back in the reverse order, so two hosts never hold a key:
 
@@ -170,9 +217,10 @@ deployment is still there. Convex stays with GitHub Actions, so stop merging to
 3. Generate a new Convex production key and save it in Vercel's Production
    environment.
 4. Remove the `vercel.json` change, and set `workers_dev` to `false` if it is still on.
-   That merge makes Vercel deploy production.
-5. Point the domains back at Vercel. If `workers.dev` was on, turn it off in the
-   Cloudflare dashboard too, because no deploy will do it now. Then start merging again.
+   That merge makes Vercel deploy production. Wait for it to finish.
+5. Put the domains back on Vercel as in the quick way. If `workers.dev` was on, turn it
+   off in the Cloudflare dashboard too, because no deploy will do it now. Then start
+   merging again.
 
 ## Who can reach the deploy secrets
 
@@ -185,8 +233,8 @@ deployment is still there. Convex stays with GitHub Actions, so stop merging to
 - GitHub never shows a stored value again, but a repository admin can change the
   environment's branch limit, so keep that list short too.
 - Every person and machine identity that can read `prod` `/ci` in Infisical has the
-  deploy keys. The site's other secrets are in the same project, so limit access by
-  folder, and give agents and other automation no access to `prod` `/ci`.
+  deploy keys. The site's other secrets are in the same project, so access to the whole
+  project includes them.
 - Anyone who can merge to `main` can change what runs here, as with Vercel today.
 
 ## Branch previews
