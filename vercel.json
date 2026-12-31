@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "bun install --frozen-lockfile",
-  "buildCommand": "bunx convex deploy --cmd 'bun run build:vercel'"
+  "buildCommand": "bunx convex deploy --cmd 'bun run build:vercel'",
+  "git": { "deploymentEnabled": { "main": false } }
 }
