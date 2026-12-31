@@ -45,7 +45,9 @@ that backend's client and HTTP URLs. The build script sets `SITE_URL` and regist
 mode, validates backend prerequisites, creates or updates the matching Stripe endpoint,
 and saves newly issued signing secrets directly to Convex. Existing endpoints require
 their existing secret; builds do not rotate secrets. It then builds Next.js, and Convex
-pushes the functions/schema only after the frontend build succeeds. This requires the
+pushes the functions/schema only after the frontend build succeeds. The Cloudflare
+deploy, switched off for now, follows the same steps; both use
+`scripts/registration-backend.ts`. See [cloudflare-production.md](cloudflare-production.md). This requires the
 Stripe key to have webhook endpoint management permission.
 
 New preview backends inherit the project's preview defaults (test Stripe credential,

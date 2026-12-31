@@ -82,7 +82,7 @@ configuration and any data access its routes require. Neither command deploys Co
 
 `bun run build:vercel` is not a local build shortcut. Vercel invokes it through
 `convex deploy`; it configures backend settings and creates or updates Stripe
-webhooks. Keep that command in the trusted deployment lane.
+webhooks. Keep that command, and `build:cloudflare`, in the trusted deployment lane.
 
 For Playwright, run `bun run test:e2e:install` first. On Linux CI, install system
 dependencies with `bunx playwright install --with-deps chromium`. Playwright uses
