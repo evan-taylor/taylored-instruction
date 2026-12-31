@@ -135,9 +135,9 @@ also answers on `workers.dev`. Every deploy applies it, so a change in the Cloud
 dashboard lasts only until the next one. It must stay in the file: without it,
 production inherits `true` from the preview Worker.
 
-It is `true` only for the check in the cutover, and step 9 sets it back to `false`. A
-test fails if it is on while the Worker's
-entry is not `worker/index.ts`, which keeps signed-in responses out of caches.
+It is `false`. The cutover turned it on only for the check in step 6. A test fails if it
+is on while the Worker's entry is not `worker/index.ts`, which keeps signed-in responses
+out of caches.
 
 ## Cutover
 
