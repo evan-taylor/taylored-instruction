@@ -5,6 +5,7 @@ import {
   requestContextFromRequest,
 } from "vinext/config/config-matchers";
 import { expect, it } from "vitest";
+import { createAppRscRequestHandler } from "../../node_modules/vinext/dist/server/app-rsc-handler.js";
 
 type Redirects = Parameters<typeof matchRedirect>[1];
 type NextConfig = { redirects: () => Promise<Redirects> };
@@ -49,4 +50,27 @@ it.each([
   [`${APEX}/basic-life-support/a?x=1`, "/bls?x=1#red-cross-bls"],
 ])("redirects %s to %s", async (address, expected) => {
   expect(await redirectFor(address)).toBe(expected);
+});
+
+it("keeps the query when a link inside the site is redirected", async () => {
+  const handle = createAppRscRequestHandler({
+    basePath: "",
+    configHeaders: [],
+    configRedirects: await nextConfig.redirects(),
+    configRewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
+    registerCacheAdapters: () => null,
+    skipTrailingSlashRedirect: true,
+  } as unknown as Parameters<typeof createAppRscRequestHandler>[0]);
+
+  const response = await handle(
+    new Request(`${APEX}/ecards?x=1&x=2`, { headers: { RSC: "1" } }),
+    null
+  );
+
+  expect(response.status).toBe(308);
+  const { pathname, searchParams } = new URL(
+    response.headers.get("Location") ?? ""
+  );
+  expect(pathname).toBe("/instructor/shop");
+  expect(searchParams.getAll("x")).toEqual(["1", "2"]);
 });
