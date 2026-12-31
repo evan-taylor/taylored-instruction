@@ -7,6 +7,7 @@
   "compatibility_date": "2026-12-30",
   // proxy.ts fetches its own origin to render the blog 404 page.
   "compatibility_flags": ["global_fetch_strictly_public"],
+  "limits": { "cpu_ms": 10000 },
   "workers_dev": true,
   "assets": {
     "directory": "dist/client",
