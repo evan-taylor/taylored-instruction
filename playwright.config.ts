@@ -15,5 +15,11 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" },
     },
+    {
+      // Safari scrolls to a focused field differently from Chrome.
+      name: "mobile-safari",
+      grep: /failed submit/u,
+      use: { ...devices["iPhone 13"], launchOptions: {} },
+    },
   ],
 });

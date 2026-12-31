@@ -84,7 +84,8 @@ configuration and any data access its routes require. Neither command deploys Co
 `convex deploy`; it configures backend settings and creates or updates Stripe
 webhooks. Keep that command, and `build:cloudflare`, in the trusted deployment lane.
 
-For Playwright, run `bun run test:e2e:install` first. On Linux CI, install system
+For Playwright, run `bun run test:e2e:install` first. The `mobile-safari`
+project also needs `bunx playwright install webkit`. On Linux CI, install system
 dependencies with `bunx playwright install --with-deps chromium`. Playwright uses
 its matching browser by default; `PLAYWRIGHT_CHROMIUM` is an explicit override.
 Start the app against a disposable backend before `bun run test:e2e`. Admin QA
