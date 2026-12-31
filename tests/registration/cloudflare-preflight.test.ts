@@ -68,7 +68,7 @@ it("names missing settings before calling Cloudflare", async () => {
   vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
   vi.stubEnv("SENTRY_ORG", undefined);
   await expect(preflight()).rejects.toThrow(
-    "Infisical, prod /build or /ci: CLOUDFLARE_API_TOKEN, SENTRY_ORG"
+    "Infisical syncs from prod /ci: CLOUDFLARE_API_TOKEN, SENTRY_ORG"
   );
   expect(mocks.exec).not.toHaveBeenCalled();
 });

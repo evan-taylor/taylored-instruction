@@ -24,8 +24,21 @@ const WORKFLOWS = ".github/workflows";
 const DEPLOY_WORKFLOW = "deploy-production.yml";
 const PINNED_ACTION = /^\s*(?:- )?uses: [\w./-]+@[0-9a-f]{40} # v[\d.]+$/;
 const USES_ACTION = /^\s*(?:- )?uses:/;
+const COMMENT = /#.*$/gm;
+const STEP = /^ {6}- /m;
+const STEP_NAME = /^name: (.+)$/m;
+const SECRET = /\bsecrets\b(?:\.(\w+))?/g;
+const BUILD_SECRETS = [
+  "NEXT_PUBLIC_BASE_URL",
+  "NEXT_PUBLIC_POSTHOG_KEY",
+  "NEXT_PUBLIC_SENTRY_DSN",
+  "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
+  "SENTRY_AUTH_TOKEN",
+  "SENTRY_ORG",
+  "SENTRY_PROJECT",
+];
 const DEPLOY_SETTINGS =
-  /environment:|id-token:|INFISICAL|CONVEX_DEPLOY_KEY|CLOUDFLARE_API_TOKEN|SENTRY_AUTH_TOKEN/;
+  /environment:|id-token:|CONVEX_DEPLOY_KEY|CLOUDFLARE_API_TOKEN|SENTRY_AUTH_TOKEN/;
 
 let stripeKey = "sk_live_mock";
 
@@ -136,8 +149,29 @@ it("pins every action in the deploy workflow to a commit", () => {
   }
 });
 
-it("takes no deploy secret from GitHub", () => {
-  expect(workflow(DEPLOY_WORKFLOW)).not.toContain("{{ secrets.");
+it("gives each deploy step only the secrets it needs", () => {
+  const [job, ...steps] = workflow(DEPLOY_WORKFLOW).split(STEP);
+  const secretsIn = (text: string) =>
+    [...text.matchAll(SECRET)].map((match) => match[1] ?? "every secret");
+  expect(secretsIn(job.replaceAll(COMMENT, ""))).toEqual([]);
+  const named = Object.fromEntries(
+    steps
+      .filter((step) => secretsIn(step).length > 0)
+      .map((step) => [STEP_NAME.exec(step)?.[1], secretsIn(step).sort()])
+  );
+  expect(named).toEqual({
+    "Check settings before changing anything": [
+      "CLOUDFLARE_API_TOKEN",
+      "CONVEX_DEPLOY_KEY",
+      ...BUILD_SECRETS,
+    ],
+    "Set up Stripe and Convex, build the site, then deploy Convex": [
+      "CONVEX_DEPLOY_KEY",
+      ...BUILD_SECRETS,
+      "NEXT_PUBLIC_POSTHOG_HOST",
+    ].sort(),
+    "Deploy the Worker": ["CLOUDFLARE_API_TOKEN"],
+  });
 });
 
 it("keeps deploy secrets out of every other workflow", () => {

@@ -17,7 +17,7 @@ const REQUIRED = [
 const missing = REQUIRED.filter((name) => !process.env[name]);
 if (missing.length > 0) {
   throw new Error(
-    `Add to Taylored Instruction Deploy in Infisical, prod /build or /ci: ${missing.join(", ")}`
+    `Missing from the Production environment's secrets on GitHub, which Infisical syncs from prod /ci: ${missing.join(", ")}`
   );
 }
 if (!process.env.CONVEX_DEPLOY_KEY?.startsWith("prod:")) {
