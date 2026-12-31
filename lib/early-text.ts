@@ -10,12 +10,12 @@ const early = new Map<TextField, string>();
 const ready = new WeakSet<TextField>();
 let lastEntered: TextField | null = null;
 
+/** Only the shared text inputs, which carry `data-early-text`, are restored. */
 function isTextField(target: unknown): target is TextField {
   return (
-    target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLInputElement &&
-      target.type !== "checkbox" &&
-      target.type !== "radio")
+    (target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLInputElement && target.type !== "file")) &&
+    target.dataset.earlyText !== undefined
   );
 }
 
@@ -31,7 +31,7 @@ function remember(field: unknown) {
 }
 
 if (typeof document !== "undefined") {
-  for (const field of document.querySelectorAll("input, textarea")) {
+  for (const field of document.querySelectorAll("[data-early-text]")) {
     if (isTextField(field) && field.value !== field.defaultValue) {
       remember(field);
     }

@@ -105,6 +105,7 @@ export function TextInput({
   return (
     <input
       className={cn(controlClass, className)}
+      data-early-text=""
       ref={useEarlyText(ref)}
       {...props}
     />
@@ -118,6 +119,7 @@ export function TextArea({
   return (
     <textarea
       className={cn(controlClass, "min-h-20", className)}
+      data-early-text=""
       ref={useEarlyText(ref)}
       {...props}
     />

@@ -109,3 +109,14 @@ it("leaves fields nobody touched empty", async () => {
   });
   expect(shown()).toEqual(["", "", "|"]);
 });
+
+it("does not reuse text from other inputs with the same label", async () => {
+  container.innerHTML =
+    '<label for="other">Your first name*</label><input id="other" />';
+  enter("input", "Marisol");
+  container.innerHTML = renderToString(<Form />);
+  await act(() => {
+    root = hydrateRoot(container, <Form />);
+  });
+  expect(shown()).toEqual(["", "", "|"]);
+});
