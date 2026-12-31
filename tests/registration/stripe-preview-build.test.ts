@@ -32,7 +32,7 @@ const owned = {
   url,
   livemode: false,
   metadata: {
-    repository: "evan-taylor/taylored-instruction",
+    repository: "taylor-labs-co/taylored-instruction",
     branch: "feature/test",
     environment: "preview",
   },
