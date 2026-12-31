@@ -11,6 +11,6 @@ export default defineConfig({
       "tests/seo/**/*.test.{ts,tsx}",
       "tests/shop/**/*.test.{ts,tsx}",
     ],
-    server: { deps: { inline: ["convex-test"] } },
+    server: { deps: { inline: ["convex-test", "@convex-dev/auth"] } },
   },
 });

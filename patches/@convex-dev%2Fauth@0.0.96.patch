@@ -1,0 +1,13 @@
+diff --git a/dist/nextjs/server/index.js b/dist/nextjs/server/index.js
+index a4bf0fc027ba11900c20bab40f2c9a38c6013f52..f50a07c1bb5dfa3d9d9183c5d3cd2cf51f1ca163 100644
+--- a/dist/nextjs/server/index.js
++++ b/dist/nextjs/server/index.js
+@@ -109,7 +109,7 @@ handler, options = {}) {
+         // Port the cookies from the auth middleware to the response
+         if (authResult.kind === "refreshTokens" &&
+             authResult.refreshTokens !== undefined) {
+-            const nextResponse = NextResponse.next(response);
++            const nextResponse = new NextResponse(response.body, response);
+             await setAuthCookies(nextResponse, authResult.refreshTokens, cookieConfig);
+             return nextResponse;
+         }
