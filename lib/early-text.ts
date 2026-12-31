@@ -63,7 +63,7 @@ export function restoreEarlyText(field: TextField) {
     return;
   }
   early.delete(source);
-  const text = source.value;
+  const { value: text, selectionStart, selectionEnd } = source;
   if (source !== field && source === lastEntered) {
     field.focus({ preventScroll: true });
   }
@@ -76,4 +76,9 @@ export function restoreEarlyText(field: TextField) {
       : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(field, text);
   field.dispatchEvent(new Event("input", { bubbles: true }));
+  // Email fields report no cursor position. React writes the value once more
+  // before this runs, which would move the cursor again.
+  if (selectionStart !== null && document.activeElement === field) {
+    queueMicrotask(() => field.setSelectionRange(selectionStart, selectionEnd));
+  }
 }

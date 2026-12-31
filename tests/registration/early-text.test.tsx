@@ -102,6 +102,18 @@ it("keeps the text and focus when React replaces the server's fields", async () 
   expect(document.activeElement).toBe(after);
 });
 
+it("leaves the cursor where the visitor put it", async () => {
+  container.innerHTML = renderToString(<Form />);
+  enter("input", "Marsol");
+  const field = container.querySelector("input");
+  field?.setSelectionRange(3, 3);
+  await act(() => {
+    root = hydrateRoot(container, <Form />);
+  });
+  expect(shown()).toEqual(["Marsol", "", "Marsol|"]);
+  expect([field?.selectionStart, field?.selectionEnd]).toEqual([3, 3]);
+});
+
 it("leaves fields nobody touched empty", async () => {
   container.innerHTML = renderToString(<Form />);
   await act(() => {
