@@ -16,6 +16,7 @@ const OUTPUTS =
 const request = vi.fn();
 let folder = "";
 let printed = "";
+let outputWhileMasking = "";
 
 const output = () => {
   try {
@@ -46,6 +47,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   folder = mkdtempSync(join(tmpdir(), "infisical-"));
   printed = "";
+  outputWhileMasking = "";
   vi.stubEnv("ACTIONS_ID_TOKEN_REQUEST_URL", TOKEN_URL);
   vi.stubEnv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-mock");
   vi.stubEnv("GITHUB_OUTPUT", join(folder, "output"));
@@ -53,10 +55,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", request);
   request.mockImplementation((url: string) => Promise.resolve(respond(url)));
   vi.spyOn(process.stdout, "write").mockImplementation((text) => {
-    // Every value must be hidden before any of them can be used.
-    expect(output()).toBe(
-      String(text).startsWith("::add-mask::") ? "" : output()
-    );
+    if (String(text).startsWith("::add-mask::")) {
+      outputWhileMasking += output();
+    }
     printed += text;
     return true;
   });
@@ -75,6 +76,8 @@ it("masks every value, then passes them on by name", async () => {
   expect(printed).toBe(
     "::add-mask::sentry-mock\n::add-mask::prod:example|50%25%0Asecond-line\nRead SENTRY_AUTH_TOKEN, CONVEX_DEPLOY_KEY.\n"
   );
+  // Every value must be hidden before any of them can be used.
+  expect(outputWhileMasking).toBe("");
   expect(output()).toMatch(OUTPUTS);
 });
 

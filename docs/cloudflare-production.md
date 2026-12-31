@@ -97,7 +97,7 @@ None of this deploys anything.
    | Subject | `repo:taylor-labs-co@222641891/taylored-instruction@981819105:environment:Production` |
    | Audience | `https://github.com/taylor-labs-co` |
    | Claim `ref` | `refs/heads/main` |
-   | Claim `job_workflow_ref` | `taylor-labs-co/taylored-instruction/.github/workflows/deploy-production.yml@refs/heads/main` |
+   | Claim `workflow_ref` | `taylor-labs-co/taylored-instruction/.github/workflows/deploy-production.yml@refs/heads/main` |
    | Access token TTL and max TTL | 600 seconds |
 
    In the project, give it the role No Access. Then, in `prod`, give it the folder role
