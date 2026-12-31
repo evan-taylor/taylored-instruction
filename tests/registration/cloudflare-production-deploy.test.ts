@@ -24,6 +24,7 @@ const WORKFLOWS = ".github/workflows";
 const DEPLOY_WORKFLOW = "deploy-production.yml";
 const PINNED_ACTION = /^\s*(?:- )?uses: [\w./-]+@[0-9a-f]{40} # v[\d.]+$/;
 const USES_ACTION = /^\s*(?:- )?uses:/;
+const COMMENT = /#.*$/gm;
 const STEP = /^ {6}- /m;
 const STEP_NAME = /^name: (.+)$/m;
 const SECRET = /\bsecrets\b(?:\.(\w+))?/g;
@@ -152,7 +153,7 @@ it("gives each deploy step only the secrets it needs", () => {
   const [job, ...steps] = workflow(DEPLOY_WORKFLOW).split(STEP);
   const secretsIn = (text: string) =>
     [...text.matchAll(SECRET)].map((match) => match[1] ?? "every secret");
-  expect(secretsIn(job.replaceAll(/#.*$/gm, ""))).toEqual([]);
+  expect(secretsIn(job.replaceAll(COMMENT, ""))).toEqual([]);
   const named = Object.fromEntries(
     steps
       .filter((step) => secretsIn(step).length > 0)
