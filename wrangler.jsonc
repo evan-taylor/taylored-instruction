@@ -3,7 +3,7 @@
   "name": "taylored-instruction-preview",
   // Taylor Labs
   "account_id": "853682ba759ca49e5c56961f8a7f8e97",
-  "main": "vinext/server/fetch-handler",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-30",
   // proxy.ts fetches its own origin to render the blog 404 page.
   "compatibility_flags": ["global_fetch_strictly_public"],
