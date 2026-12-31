@@ -4,10 +4,12 @@ import {
   assertPreviewTarget,
   branchIsRetired,
   cleanupPreviews,
+  currentRepository,
   isOwnedPreview,
   PREVIEW_REPOSITORY,
   previewCreationKey,
   previewMetadata,
+  retirementCheck,
 } from "../../scripts/stripe-preview-lifecycle";
 
 function endpoint(overrides: Partial<Stripe.WebhookEndpoint> = {}) {
@@ -20,13 +22,22 @@ function endpoint(overrides: Partial<Stripe.WebhookEndpoint> = {}) {
   } as Stripe.WebhookEndpoint;
 }
 
-function pull(state: "open" | "closed", closedAt: string | null = null) {
+const OWNERS = [
+  "evan-taylor/taylored-instruction",
+  "taylor-labs-co/taylored-instruction",
+];
+
+function pull(
+  state: "open" | "closed",
+  closedAt: string | null = null,
+  repository = PREVIEW_REPOSITORY
+) {
   return {
     state,
     closed_at: closedAt,
     head: {
       ref: "feature/exact-branch",
-      repo: { full_name: PREVIEW_REPOSITORY },
+      repo: { full_name: repository },
     },
   };
 }
@@ -47,9 +58,14 @@ describe("preview ownership", () => {
       endpoint({
         metadata: { ...previewMetadata("dev"), environment: "development" },
       }),
-      endpoint({
-        metadata: { ...previewMetadata("branch"), repository: "other/repo" },
-      }),
+      ...[
+        "other/repo",
+        "someone-else/taylored-instruction",
+        "taylor-labs-co/other",
+        "evan-taylor/taylored-instruction-fork",
+      ].map((repository) =>
+        endpoint({ metadata: { ...previewMetadata("branch"), repository } })
+      ),
       ...[
         "http://example.convex.site/registration/stripe",
         "https://example.convex.site.evil.com/registration/stripe",
@@ -82,30 +98,40 @@ describe("GitHub retirement verification", () => {
       pull("closed", "2020-01-01T00:00:00Z"),
       pull("open"),
     ]);
-    expect(await branchIsRetired("feature/exact-branch", request)).toBe(false);
+    expect(
+      await branchIsRetired("feature/exact-branch", PREVIEW_REPOSITORY, request)
+    ).toBe(false);
   });
 
   it("retires a branch as soon as every PR on it is merged or closed", async () => {
     expect(
       await branchIsRetired(
         "feature/exact-branch",
+        PREVIEW_REPOSITORY,
         github([pull("closed", new Date().toISOString())])
       )
     ).toBe(true);
     expect(
       await branchIsRetired(
         "feature/exact-branch",
+        PREVIEW_REPOSITORY,
         github([pull("closed", "2020-01-01T00:00:00Z"), pull("closed")])
       )
     ).toBe(true);
   });
 
   it("retains unknown active branches but retires verified deleted branches", async () => {
-    expect(await branchIsRetired("feature/exact-branch", github([]))).toBe(
-      false
-    );
+    expect(
+      await branchIsRetired(
+        "feature/exact-branch",
+        PREVIEW_REPOSITORY,
+        github([])
+      )
+    ).toBe(false);
     const request = github([], 404);
-    expect(await branchIsRetired("feature/exact-branch", request)).toBe(true);
+    expect(
+      await branchIsRetired("feature/exact-branch", PREVIEW_REPOSITORY, request)
+    ).toBe(true);
     expect(String(request.mock.calls[1][0])).toContain(
       "feature%2Fexact-branch"
     );
@@ -115,8 +141,12 @@ describe("GitHub retirement verification", () => {
     const request = vi
       .fn<typeof fetch>()
       .mockResolvedValue(new Response(null, { status: 403 }));
-    await expect(branchIsRetired("branch", request)).rejects.toThrow();
-    await expect(branchIsRetired("branch", github([], 500))).rejects.toThrow();
+    await expect(
+      branchIsRetired("branch", PREVIEW_REPOSITORY, request)
+    ).rejects.toThrow();
+    await expect(
+      branchIsRetired("branch", PREVIEW_REPOSITORY, github([], 500))
+    ).rejects.toThrow();
   });
 
   it("reads every PR page before allowing deletion", async () => {
@@ -130,7 +160,9 @@ describe("GitHub retirement verification", () => {
         )
       )
       .mockResolvedValueOnce(Response.json([pull("open")]));
-    expect(await branchIsRetired("feature/exact-branch", request)).toBe(false);
+    expect(
+      await branchIsRetired("feature/exact-branch", PREVIEW_REPOSITORY, request)
+    ).toBe(false);
     expect(request).toHaveBeenCalledTimes(2);
   });
 });
@@ -210,4 +242,109 @@ describe("safe cleanup", () => {
       await cleanupPreviews(stripe, [endpoint()], undefined, retired)
     ).toEqual([]);
   });
+});
+
+describe.each(OWNERS)("while the repository belongs to %s", (current) => {
+  const [currentOwner] = current.split("/");
+
+  // Mirrors GitHub: only the current owner's name finds pull requests.
+  function hosted(pulls: ReturnType<typeof pull>[], branchStatus = 404) {
+    return vi.fn<typeof fetch>((input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/repositories/981819105") {
+        return Promise.resolve(Response.json({ full_name: current }));
+      }
+      if (url.pathname === "/repositories/981819105/pulls") {
+        const [owner] = url.searchParams.get("head")?.split(":") ?? [];
+        return Promise.resolve(
+          Response.json(owner === currentOwner ? pulls : [])
+        );
+      }
+      return Promise.resolve(new Response(null, { status: branchStatus }));
+    });
+  }
+
+  function tagged(repository: string) {
+    return endpoint({
+      metadata: { ...previewMetadata("feature/exact-branch"), repository },
+    });
+  }
+
+  function client(stored: Stripe.WebhookEndpoint) {
+    const del = vi.fn().mockResolvedValue({ deleted: true });
+    const retrieve = vi.fn().mockResolvedValue(stored);
+    return {
+      stripe: { webhookEndpoints: { retrieve, del } } as unknown as Stripe,
+      del,
+    };
+  }
+
+  it.each(OWNERS)("removes a retired endpoint tagged %s", async (tag) => {
+    const { stripe, del } = client(tagged(tag));
+    const request = hosted([pull("closed", null, current)], 200);
+    expect(
+      await cleanupPreviews(
+        stripe,
+        [tagged(tag)],
+        undefined,
+        retirementCheck(request)
+      )
+    ).toEqual([]);
+    expect(del).toHaveBeenCalledOnce();
+  });
+
+  it.each(OWNERS)(
+    "keeps an endpoint tagged %s with an open PR",
+    async (tag) => {
+      const { stripe, del } = client(tagged(tag));
+      const request = hosted([
+        pull("closed", null, current),
+        pull("open", null, current),
+      ]);
+      expect(
+        await cleanupPreviews(
+          stripe,
+          [tagged(tag)],
+          undefined,
+          retirementCheck(request)
+        )
+      ).toHaveLength(1);
+      expect(del).not.toHaveBeenCalled();
+    }
+  );
+
+  it("looks the owner up once and deletes nothing when that fails", async () => {
+    const request = hosted([pull("closed", null, current)]);
+    const retired = retirementCheck(request);
+    await retired("feature/exact-branch");
+    await retired("feature/exact-branch");
+    expect(request).toHaveBeenCalledTimes(3);
+
+    const { stripe, del } = client(tagged(current));
+    await expect(
+      cleanupPreviews(
+        stripe,
+        [tagged(current)],
+        undefined,
+        retirementCheck(
+          vi
+            .fn<typeof fetch>()
+            .mockResolvedValue(new Response(null, { status: 403 }))
+        )
+      )
+    ).rejects.toThrow("no cleanup is safe");
+    expect(del).not.toHaveBeenCalled();
+  });
+});
+
+it("refuses to clean up for any other repository owner", async () => {
+  await expect(
+    currentRepository(
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          Response.json({ full_name: "someone-else/taylored-instruction" })
+        )
+    )
+  ).rejects.toThrow("Unexpected repository owner");
 });

@@ -55,7 +55,7 @@ defaults. Fixture password auth is forbidden on hosted builds.
 
 ### Preview webhook lifecycle
 
-Preview builds tag test endpoints with `repository=evan-taylor/taylored-instruction`,
+Preview builds tag test endpoints with `repository=taylor-labs-co/taylored-instruction`,
 `environment=preview`, and the exact `VERCEL_GIT_COMMIT_REF` as `branch`. Production
 endpoints are never tagged or cleaned up. Cleanup requires all tags, test mode, and
 an exact `https://<deployment>.convex.site/registration/stripe` URL; legacy unowned
@@ -69,6 +69,11 @@ contents/pull-request permissions. Configure the repository Actions secret
 `STRIPE_PREVIEW_SECRET_KEY` with a **test** Stripe key for the same account as preview
 defaults, with webhook endpoint management access. The workflow becomes effective
 once it exists on the default branch; no live key belongs in this secret.
+
+The repository moved from `evan-taylor` to `taylor-labs-co`. Cleanup accepts a tag
+with either owner and no other, and finds the repository by its GitHub ID, which a
+transfer keeps. Do not create a repository or fork at the old name: GitHub would
+stop redirecting it, and open branches from before this change still look there.
 
 Cleanup verifies GitHub state before deletion. Any open PR on the exact repository
 branch protects it. Once every PR on the branch is merged or closed, its endpoint
