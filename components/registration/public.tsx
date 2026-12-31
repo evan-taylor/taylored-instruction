@@ -94,6 +94,7 @@ import { rememberOrderInBrowser, STORED_ORDER } from "./handoff";
 import { InvitationActions } from "./invitation";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
+import { showStep } from "./show-step";
 import { useRegistrationRecovery } from "./use-registration-recovery";
 
 type Offering = NonNullable<FunctionReturnType<typeof api.registration.detail>>;
@@ -732,6 +733,7 @@ function useRegistrationForm(
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
+  const [restarted, setRestarted] = useState(false);
   const authoritativeReview = useQuery(
     api.registrationPortal.review,
     review ? { orderId: review.orderId, requestKey: review.requestKey } : "skip"
@@ -945,6 +947,7 @@ function useRegistrationForm(
     });
     attempt.current = { signature: "", key: "" };
     setReview(null);
+    setRestarted(true);
     setError("");
   }
   return {
@@ -993,6 +996,7 @@ function useRegistrationForm(
     setError,
     busy,
     review,
+    restarted,
     authoritativeReview,
     submit,
     reset,
@@ -1534,8 +1538,10 @@ function AttendeeCard({
 function RegistrationMode({ form }: { form: RegistrationForm }) {
   return (
     <fieldset
-      className="space-y-3"
+      className="scroll-mt-32 space-y-3 outline-hidden"
       disabled={form.busy || form.review !== null}
+      ref={form.restarted ? showStep : undefined}
+      tabIndex={-1}
     >
       <legend className="font-semibold text-slate-900">
         Who are you registering?
