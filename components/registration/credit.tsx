@@ -20,6 +20,7 @@ import {
 } from "@/shared/registration/credit";
 import { formatMoney } from "@/shared/registration/domain";
 import { errorText } from "./errors";
+import { showInvalid } from "./show-step";
 
 const STATES =
   "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI AS MP".split(
@@ -170,7 +171,7 @@ export function CreditStep({
     );
   }
   return (
-    <form className="space-y-4" onSubmit={calculate}>
+    <form className="space-y-4" onInvalid={showInvalid} onSubmit={calculate}>
       <fieldset className="min-w-0 space-y-4 border-0 p-0" disabled={busy}>
         <legend className="mb-1 font-semibold text-slate-900">
           Billing address

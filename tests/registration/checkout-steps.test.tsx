@@ -152,7 +152,7 @@ const paymentHeading = () =>
     (h) => h.textContent === "Payment"
   );
 
-async function continueToPayment() {
+async function continueToPayment(phone = "(503) 555-0123") {
   act(() =>
     root.render(
       <RegistrationDetail
@@ -166,7 +166,7 @@ async function continueToPayment() {
   type("Your first name", "Quinn");
   type("Your last name", "Tester");
   type("Your email", "quinn@example.test");
-  type("Your phone", "(503) 555-0123");
+  type("Your phone", phone);
   agree();
   await press("Continue to payment");
 }
@@ -245,4 +245,38 @@ it("shows each step of an emailed payment request", async () => {
   await act(() => vi.advanceTimersByTimeAsync(HOLD_MS + 1000));
   await press("Start again");
   expectShown(container.querySelector("h1"));
+});
+
+/** The field has focus and was the last thing scrolled to the middle. */
+function expectFieldShown(element: Element) {
+  expect(document.activeElement).toBe(element);
+  expect(scrolled.mock.contexts.at(-1)).toBe(element);
+  expect(scrolled).toHaveBeenLastCalledWith({
+    behavior: "instant",
+    block: "center",
+  });
+}
+
+it("shows the first field the browser rejects", async () => {
+  await continueToPayment("");
+  expectFieldShown(field("Your phone"));
+  type("Your email", "");
+  await press("Continue to payment");
+  expectFieldShown(field("Your email"));
+  expect(paymentHeading()).toBeUndefined();
+});
+
+it("shows a phone number that can't be used", async () => {
+  await continueToPayment("555");
+  expectFieldShown(field("Your phone"));
+  expect(field("Your phone").getAttribute("aria-invalid")).toBe("true");
+  expect(paymentHeading()).toBeUndefined();
+});
+
+it("shows a missing part of the billing address", async () => {
+  order.credit = 5000;
+  await continueToPayment();
+  type("Street address", "100 Main St");
+  await press("Apply credit and see total");
+  expectFieldShown(field("City"));
 });

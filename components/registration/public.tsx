@@ -30,6 +30,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -94,7 +95,7 @@ import { rememberOrderInBrowser, STORED_ORDER } from "./handoff";
 import { InvitationActions } from "./invitation";
 import { PaymentStep } from "./payment-step";
 import { PolicyAgreement, policyAgreement } from "./policy-agreement";
-import { showStep } from "./show-step";
+import { showField, showInvalid, showStep } from "./show-step";
 import { useRegistrationRecovery } from "./use-registration-recovery";
 
 type Offering = NonNullable<FunctionReturnType<typeof api.registration.detail>>;
@@ -823,7 +824,7 @@ function useRegistrationForm(
     }
     return attempt.current.key;
   }
-  async function submit() {
+  async function submit(fields: HTMLFormElement) {
     if (submitting.current || review || seats) {
       return;
     }
@@ -832,8 +833,11 @@ function useRegistrationForm(
         course_id: offering.courseId,
         error_stage: "phone",
       });
-      setAttempted(true);
-      setError(PHONE_INVALID_SUMMARY);
+      flushSync(() => {
+        setAttempted(true);
+        setError(PHONE_INVALID_SUMMARY);
+      });
+      showField(fields.querySelector<HTMLElement>('[aria-invalid="true"]'));
       return;
     }
     if (!agreed) {
@@ -2350,7 +2354,8 @@ function OfferingPage({
         ) : (
           <form
             className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px]"
-            onInvalid={() => {
+            onInvalid={(e) => {
+              showInvalid(e);
               form.markAttempted();
               trackRegistration("registration_validation_failed", {
                 course_id: offering.courseId,
@@ -2359,7 +2364,7 @@ function OfferingPage({
             }}
             onSubmit={(e) => {
               e.preventDefault();
-              form.submit();
+              form.submit(e.currentTarget);
             }}
           >
             <div className="min-w-0 space-y-6">
