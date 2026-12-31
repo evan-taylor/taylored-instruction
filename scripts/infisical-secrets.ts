@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
 const API = "https://app.infisical.com/api";
-const PROJECT_ID = "5981bad0-a496-4ffd-96c6-4e9024025be2";
+// "Taylored Instruction Deploy", which holds nothing but these two folders.
+const PROJECT_ID = "c9eb0d88-a86a-4368-875b-476c43fc69fd";
 const FOLDERS = ["/build", "/ci"];
 const ATTEMPTS = 3;
 

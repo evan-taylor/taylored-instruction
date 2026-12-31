@@ -81,19 +81,20 @@ it("masks every value, then passes them on by name", async () => {
   expect(output()).toMatch(OUTPUTS);
 });
 
-it("reads only /build and /ci in prod", async () => {
+it("reads only prod /build and /ci in the deploy project", async () => {
   await read();
   const reads = request.mock.calls
     .map(([url]) => new URL(url))
     .filter((url) => url.pathname.endsWith("/secrets"));
   expect(
     reads.map(({ searchParams }) => [
+      searchParams.get("projectId"),
       searchParams.get("environment"),
       searchParams.get("secretPath"),
     ])
   ).toEqual([
-    ["prod", "/build"],
-    ["prod", "/ci"],
+    ["c9eb0d88-a86a-4368-875b-476c43fc69fd", "prod", "/build"],
+    ["c9eb0d88-a86a-4368-875b-476c43fc69fd", "prod", "/ci"],
   ]);
 });
 
