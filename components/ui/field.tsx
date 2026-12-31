@@ -1,6 +1,7 @@
 "use client";
 import type * as React from "react";
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
+import { restoreEarlyText } from "@/lib/early-text";
 import { cn } from "@/lib/utils";
 import { formatMoney, parseDollars } from "@/shared/registration/domain";
 
@@ -66,18 +67,62 @@ export function Field({
   );
 }
 
+/** The field's ref, which also keeps text entered before React was ready. */
+function useEarlyText<T extends HTMLInputElement | HTMLTextAreaElement>(
+  ref: React.Ref<T> | undefined
+) {
+  return useCallback(
+    (field: T) => {
+      restoreEarlyText(field);
+      if (typeof ref === "function") {
+        const cleanup = ref(field);
+        return () => {
+          if (typeof cleanup === "function") {
+            cleanup();
+          } else {
+            ref(null);
+          }
+        };
+      }
+      if (ref) {
+        ref.current = field;
+      }
+      return () => {
+        if (ref) {
+          ref.current = null;
+        }
+      };
+    },
+    [ref]
+  );
+}
+
 export function TextInput({
   className,
+  ref,
   ...props
 }: React.ComponentProps<"input">) {
-  return <input className={cn(controlClass, className)} {...props} />;
+  return (
+    <input
+      className={cn(controlClass, className)}
+      data-early-text=""
+      ref={useEarlyText(ref)}
+      {...props}
+    />
+  );
 }
 export function TextArea({
   className,
+  ref,
   ...props
 }: React.ComponentProps<"textarea">) {
   return (
-    <textarea className={cn(controlClass, "min-h-20", className)} {...props} />
+    <textarea
+      className={cn(controlClass, "min-h-20", className)}
+      data-early-text=""
+      ref={useEarlyText(ref)}
+      {...props}
+    />
   );
 }
 export function Select({
