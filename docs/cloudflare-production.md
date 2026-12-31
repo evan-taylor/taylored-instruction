@@ -111,7 +111,8 @@ None of this deploys anything.
    `tayloredinstruction.com`, turn **Always Use HTTPS** on, because Vercel redirects
    `http://` today and the Worker does not. Turn **Email Address Obfuscation** and
    **Rocket Loader** off, because they rewrite the page before React reads it. Turn
-   **Bot Fight Mode** off, because it can block agents on `/api/mcp` and Revnu's calls.
+   **Bot Fight Mode** and **Browser Integrity Check** off, because they can block agents
+   on `/api/mcp` and Revnu's calls.
 
 The first deploy creates the KV namespace. The workflow never changes domains.
 
@@ -140,8 +141,8 @@ entry is not `worker/index.ts`, which keeps signed-in responses out of caches.
 
 ## Cutover
 
-Do not start before January 2, 2027. The nameservers moved to Cloudflare on December
-31, and until then some visitors still get their DNS from Vercel.
+Do not start before 6 PM Pacific on January 1, 2027 (02:00 UTC on January 2). The
+nameservers moved to Cloudflare on December 31, and until then some visitors still get their DNS from Vercel.
 
 1. Stop merging to `main`. Wait for Vercel's last production deployment to finish.
 2. **Take Convex away from Vercel.** In Convex, check that the production deployment
@@ -174,7 +175,8 @@ Do not start before January 2, 2027. The nameservers moved to Cloudflare on Dece
    Before the apex, also add the route `tayloredinstruction.com/_next/static/immutable/*`
    with **no Worker**. Only Vercel's build uses that path. The route keeps sending it to
    Vercel, so a tab opened before the switch can still load its scripts. Without it, the
-   next click in such a tab can show a blank page until the visitor reloads.
+   next click in such a tab can show a blank page until the visitor reloads. Note one
+   script address from that path first, and check that it still loads after the switch.
 
    Leave the record values as they are and all three domains on the Vercel project. Going
    back needs both.
@@ -184,6 +186,9 @@ Do not start before January 2, 2027. The nameservers moved to Cloudflare on Dece
    address.
 10. Start merging again. From the first merge that changes the site or Convex, the quick
     way back below is no longer safe.
+11. About a week later, when tabs opened before the switch no longer matter, delete the
+    route with no Worker. Keep the Vercel project until then, because it serves those
+    files.
 
 ## Going back to Vercel
 
