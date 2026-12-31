@@ -107,8 +107,25 @@ None of this deploys anything.
    to the Worker `taylored-instruction`, with the
    variable type Secret and **Prevent secret deletion** on. Deploys keep these values. The settings check stops a deploy
    while any required one is missing.
+6. **Zone settings.** These start to apply once a DNS record is proxied. On
+   `tayloredinstruction.com`, turn **Always Use HTTPS** on, because Vercel redirects
+   `http://` today and the Worker does not. Turn **Email Address Obfuscation** and
+   **Rocket Loader** off, because they rewrite the page before React reads it. Turn
+   **Bot Fight Mode** off, because it can block agents on `/api/mcp` and Revnu's calls.
 
 The first deploy creates the KV namespace. The workflow never changes domains.
+
+## Routes
+
+The domains reach the Worker through routes that are set in Cloudflare, not in
+`wrangler.jsonc`. A deploy leaves them alone while the file lists no routes, also when
+`workers_dev` changes. Do not add `routes` to the file: each deploy would then replace
+the Worker's whole list, and the deploy token would need Workers Routes Edit on the zone.
+
+With a route, a Worker's request to its own hostname normally skips the Worker and goes
+to the DNS record's address, which is Vercel. `global_fetch_strictly_public` in
+`wrangler.jsonc` sends it back through the Worker instead. The blog's 404 page depends on
+it, so keep that flag. It has no effect in local workerd.
 
 ## The workers.dev address
 
@@ -145,16 +162,22 @@ Do not start before January 2, 2027. The nameservers moved to Cloudflare on Dece
 6. Check `https://taylored-instruction.taylor-labs.workers.dev` signed out: pages,
    `/classes`, the blog and a share image. It uses the production backend, so do not
    place test orders.
-7. Move the domains to the Worker, one at a time: `shop`, then `www`, then the apex.
-   The first two only redirect, so they prove the steps before the site itself moves.
-   The Cloudflare Migration Captain does this. For each one:
-   1. Write down its DNS record. Going back needs it.
-   2. Delete that record, then at once add the hostname to the Worker as a custom
-      domain. Cloudflare refuses a custom domain while another record exists for the
-      name, and the name does not resolve in between.
+7. Move the domains to the Worker with Worker routes, one at a time: `shop`, then
+   `www`, then the apex. The first two only redirect, so they prove the steps before the
+   site itself moves. The Cloudflare Migration Captain does this. For each one:
+   1. Add the route `<host>/*` to the Worker while the DNS record is still DNS-only. It
+      has no effect yet.
+   2. Switch that same record to proxied. New lookups reach the Worker, and visitors
+      with the old answer still reach Vercel. The name always resolves.
    3. Check it over HTTPS before moving the next one.
 
-   Leave all three domains on the Vercel project. Going back needs them there.
+   Before the apex, also add the route `tayloredinstruction.com/_next/static/immutable/*`
+   with **no Worker**. Only Vercel's build uses that path. The route keeps sending it to
+   Vercel, so a tab opened before the switch can still load its scripts. Without it, the
+   next click in such a tab can show a blank page until the visitor reloads.
+
+   Leave the record values as they are and all three domains on the Vercel project. Going
+   back needs both.
 8. On the real domain, check sign-in by email code and Google, open a checkout, and
    confirm in Stripe that the live webhook still delivers and that there is only one.
 9. Merge a PR that sets `workers_dev` back to `false`. Its deploy closes the second
@@ -167,9 +190,9 @@ Do not start before January 2, 2027. The nameservers moved to Cloudflare on Dece
 **Before step 4.** Nothing has moved. Generate a new Convex production key, save it in
 Vercel's Production environment, and revert the PR if it was merged.
 
-**Quick, site only.** Remove the custom domain from the Worker and put back the DNS
-record from step 7, for the apex first. Vercel's last production deployment is still
-there. Convex stays with GitHub Actions, so stop merging to `main` until this is
+**Quick, site only.** Switch the DNS record back to DNS-only, then delete its route, for
+the apex first. The record still points at Vercel, whose last production deployment is
+still there. Convex stays with GitHub Actions, so stop merging to `main` until this is
 settled: a merge would update Convex but not the Vercel site. Use this only until step
 10. After that, Vercel's copy is older than the Convex functions and may not work with
 them.
@@ -203,8 +226,8 @@ them.
 - GitHub never shows a stored value again, but a repository admin can change the
   environment's branch limit, so keep that list short too.
 - Every person and machine identity that can read `prod` `/ci` in Infisical has the
-  deploy keys. The site's other secrets are in the same project, so limit access by
-  folder, and give agents and other automation no access to `prod` `/ci`.
+  deploy keys. The site's other secrets are in the same project, so access to the whole
+  project includes them.
 - Anyone who can merge to `main` can change what runs here, as with Vercel today.
 
 ## Branch previews
