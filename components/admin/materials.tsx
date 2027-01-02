@@ -423,7 +423,7 @@ function MaterialsTable({
     );
   }
   return (
-    <Table wrapperClassName="rounded-none border-0">
+    <Table wrapperClassName="relative rounded-none border-0">
       <THead>
         <TR>
           <TH>Material</TH>
