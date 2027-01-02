@@ -135,28 +135,30 @@ const sendBuildFile = async (file: Response) => {
     { ASSETS: assets },
     {}
   );
-  expect(assets.fetch).toHaveBeenCalledOnce();
-  expect(mocks.fetch).not.toHaveBeenCalled();
-  return response;
+  return { assets, response };
 };
 
 it("does not let a browser remember that a build file is missing", async () => {
-  const response = await sendBuildFile(
+  const { assets, response } = await sendBuildFile(
     new Response(null, {
       status: 404,
       headers: { "Cache-Control": BUILD_FILE_CACHE },
     })
   );
 
+  expect(assets.fetch).toHaveBeenCalledOnce();
+  expect(mocks.fetch).not.toHaveBeenCalled();
   expect(response.status).toBe(404);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
 });
 
 it("keeps build files cached for a year", async () => {
-  const response = await sendBuildFile(
+  const { assets, response } = await sendBuildFile(
     new Response("script", { headers: { "Cache-Control": BUILD_FILE_CACHE } })
   );
 
+  expect(assets.fetch).toHaveBeenCalledOnce();
+  expect(mocks.fetch).not.toHaveBeenCalled();
   expect(response.headers.get("Cache-Control")).toBe(BUILD_FILE_CACHE);
   expect(await response.text()).toBe("script");
 });
