@@ -210,14 +210,21 @@ export const Header = () => {
     };
   }, []);
 
+  // After a deploy, a refresh reloads the page and would clear a form.
   useEffect(() => {
+    let typedPath = "";
+    const onInput = () => {
+      typedPath = window.location.pathname;
+    };
     const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) {
+      if (e.persisted && typedPath !== window.location.pathname) {
         router.refresh();
       }
     };
+    document.addEventListener("input", onInput);
     window.addEventListener("pageshow", onPageShow);
     return () => {
+      document.removeEventListener("input", onInput);
       window.removeEventListener("pageshow", onPageShow);
     };
   }, [router]);

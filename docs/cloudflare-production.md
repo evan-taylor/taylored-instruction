@@ -28,12 +28,34 @@ host has a working production deploy key; see the cutover steps.
    2. Builds the Worker and uploads source maps to Sentry. A failed upload is logged
       and does not stop the deploy. The maps are deleted either way, so they are
       never published.
-   3. Packages the Worker without uploading it, to catch a bad bundle early.
+   3. Copies recently replaced browser files from the live site into the build. See
+      [Tabs that were open before a deploy](#tabs-that-were-open-before-a-deploy).
+   4. Packages the Worker without uploading it, to catch a bad bundle early.
 3. Pushes the Convex functions and schema, only if step 2 succeeded.
 4. Deploys the Worker `taylored-instruction`.
 
 Deploys run one at a time. The logs are public. GitHub hides the value of
 every secret in them, and the scripts never print one.
+
+## Tabs that were open before a deploy
+
+Cloudflare serves only the newest deploy's files, but an open tab still asks for the
+ones its page was built with. `scripts/keep-open-tabs.ts` adds the older files to each
+new build, so those tabs keep working. It reads `/_next/static/kept-files.json` on the
+live site, downloads what that build has and the new one lacks, and drops a file seven
+days after it was replaced.
+
+- It needs no extra service. Cloudflare does not charge for stored files, and allows
+  100,000 per deploy. A deploy replaces between about 75 and 200.
+- It never stops a deploy. If the live site does not answer, the run shows the warning
+  "Open tabs may break" and older tabs may need a reload.
+- A rollback in the Cloudflare dashboard brings back that version's files only. Tabs
+  opened on the version you left may need a reload.
+- On the next link, a tab from before the deploy usually loads the whole page, which
+  moves it to the new build. vinext does this because page data differs between builds.
+- A deploy takes a few seconds to reach every Cloudflare location. A page opened in
+  those seconds can miss a new file and need a reload. `worker/index.ts` marks the
+  missing file `no-store`, so the reload works.
 
 ## If a deploy fails
 

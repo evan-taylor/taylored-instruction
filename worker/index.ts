@@ -5,6 +5,23 @@ const SESSION_COOKIE =
 const STATIC_FILE_TYPE =
   /^(?:image|font)\/|^text\/(?:css|javascript)|^application\/javascript/;
 
+type Assets = { fetch: (request: Request) => Promise<Response> };
+
+/**
+ * Cloudflare's own 404 for a build file carries the file's one-year cache
+ * header. A browser that asks while a deploy is still spreading would remember
+ * that the file is missing and keep failing after it arrives.
+ */
+const fetchBuildFile = async (request: Request, assets: Assets) => {
+  const response = await assets.fetch(request);
+  return response.status === 404
+    ? new Response(null, {
+        status: 404,
+        headers: { "Cache-Control": "no-store" },
+      })
+    : response;
+};
+
 /**
  * Signed-in responses can carry the visitor's session token: in the page, in
  * the data fetched for a client navigation, or in a refreshed session cookie.
@@ -31,7 +48,11 @@ const withPrivateSession = (request: Request, response: Response) => {
 
 export default {
   ...handler,
-  async fetch(request: Request, env: unknown, ctx: unknown) {
+  async fetch(request: Request, env: { ASSETS?: Assets }, ctx: unknown) {
+    const { pathname } = new URL(request.url);
+    if (env.ASSETS && pathname.startsWith("/_next/static/")) {
+      return fetchBuildFile(request, env.ASSETS);
+    }
     return withPrivateSession(request, await handler.fetch(request, env, ctx));
   },
 };
