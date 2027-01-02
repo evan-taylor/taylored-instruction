@@ -18,9 +18,10 @@ init({
   tracesSampleRate: 1,
 
   // Preserve user context without enabling v11's new payload collection defaults.
+  // Cookies stay out: Sentry's filter does not recognize the order hand-off cookie.
   dataCollection: {
     userInfo: true,
-    cookies: true,
+    cookies: false,
     httpHeaders: { request: true, response: false },
     urlQueryParams: true,
     httpBodies: ["incomingRequest"],
