@@ -5,8 +5,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { applyAppMiddleware } from "../../node_modules/vinext/dist/server/app-middleware.js";
 import { createAppRscRequestHandler } from "../../node_modules/vinext/dist/server/app-rsc-handler.js";
-// biome-ignore lint/performance/noNamespaceImport: vinext runs the whole module.
-import * as proxyModule from "../../proxy";
+import proxy, { config } from "../../proxy";
 
 const state = vi.hoisted(() => {
   // next.config.js adds the Sentry rewrite only when all three are set.
@@ -69,7 +68,7 @@ const handle = createAppRscRequestHandler({
       filePath: "proxy.ts",
       i18nConfig: null,
       isProxy: true,
-      module: proxyModule,
+      module: { default: proxy, config },
       skipTrailingSlashRedirect: true,
       trailingSlash: false,
     } as unknown as Parameters<typeof applyAppMiddleware>[0]),
@@ -120,7 +119,5 @@ it.each(addresses)(
 );
 
 it.each(addresses)("runs on %s under Next.js", (url) => {
-  expect(
-    unstable_doesMiddlewareMatch({ config: proxyModule.config, url })
-  ).toBe(true);
+  expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
 });
