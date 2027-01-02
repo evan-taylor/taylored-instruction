@@ -33,6 +33,7 @@ import { certificateStatus } from "./registrationCertificates";
 import { live } from "./registrationCreditLedger";
 import {
   activeSeatMaterials,
+  entitlementUrl,
   hash,
   materialJobEntitlementId,
 } from "./registrationHelpers";
@@ -1179,9 +1180,7 @@ export const claim = internalMutation({
         .filter((e) => e.state === "ready")
         .map(async (e) => ({
           title: e.title,
-          url: e.storageId
-            ? await ctx.storage.getUrl(e.storageId)
-            : (e.url ?? null),
+          url: await entitlementUrl(ctx, e),
         }))
     );
     const context = await messageContext(ctx, job, seat, session);

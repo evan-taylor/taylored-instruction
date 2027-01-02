@@ -10,7 +10,11 @@ import {
   certificateStatus,
   certificateStatusValidator,
 } from "./registrationCertificates";
-import { activeSeatMaterials, portalEmail } from "./registrationHelpers";
+import {
+  activeSeatMaterials,
+  entitlementUrl,
+  portalEmail,
+} from "./registrationHelpers";
 
 export const portalMaterial = v.object({
   id: v.id("registrationEntitlements"),
@@ -92,9 +96,7 @@ export async function openEntitlement(
   ) {
     throw new ConvexError("Material access denied");
   }
-  const url = entitlement.storageId
-    ? await ctx.storage.getUrl(entitlement.storageId)
-    : (entitlement.url ?? null);
+  const url = await entitlementUrl(ctx, entitlement);
   if (url) {
     const now = Date.now();
     await ctx.db.patch(entitlement._id, {
@@ -255,9 +257,7 @@ export const materialUrl = query({
     ) {
       throw new ConvexError("Material access denied");
     }
-    return entitlement.storageId
-      ? await ctx.storage.getUrl(entitlement.storageId)
-      : (entitlement.url ?? null);
+    return await entitlementUrl(ctx, entitlement);
   },
 });
 export const accessMaterial = mutation({

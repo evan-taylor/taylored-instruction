@@ -103,7 +103,7 @@ export function registerFulfillmentTools(server: McpServer, ctx: McpContext) {
     {
       title: "Create or update material",
       description:
-        "Creates a material or merges fields into an existing one. kind: pdf (provide pdfBase64 to upload a new version), link (url), keycode (stock added with add_keycodes), physical (shipped by hand). perSession=true makes a keycode material keep a separate bank of links for every session (set at creation; cannot change later). manualProvider (for example HSI) makes a keycode material whose links staff paste per student with set_online_access instead of loading a bank; students see that we'll email their link once they're enrolled with that provider until then (set at creation; not with perSession). Saving a changed PDF creates a new version; earlier recipients keep theirs.",
+        "Creates a material or merges fields into an existing one. kind: pdf (provide pdfBase64 to upload a new version), link (url), keycode (stock added with add_keycodes), physical (shipped by hand). perSession=true makes a keycode material keep a separate bank of links for every session (set at creation; cannot change later). manualProvider (for example HSI) makes a keycode material whose links staff paste per student with set_online_access instead of loading a bank; students see that we'll email their link once they're enrolled with that provider until then (set at creation; not with perSession). Saving a changed PDF creates a new version; earlier recipients keep theirs. Changing a link's url updates it for everyone who already has it, without emailing them.",
       inputSchema: {
         id: id.optional(),
         title: z.string().min(1).optional(),
