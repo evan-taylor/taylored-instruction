@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import type { Rewrite } from "next/dist/lib/load-custom-routes";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -21,12 +22,9 @@ vi.mock("next/headers", () => ({
   headers: () => state.request?.headers,
 }));
 
-type Rewrite = { source: string; destination: string };
-type NextConfig = { rewrites: () => Promise<Rewrite[]> };
-
-const nextConfig = createRequire(import.meta.url)(
-  "../../next.config.js"
-) as NextConfig;
+const nextConfig = createRequire(import.meta.url)("../../next.config.js") as {
+  rewrites: () => Promise<Rewrite[]>;
+};
 const rewrites = await nextConfig.rewrites();
 
 const SITE = "https://example.test";
