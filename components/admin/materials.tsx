@@ -1,8 +1,9 @@
 "use client";
 import { IconChecklist } from "@central-icons-react/round-outlined-radius-2-stroke-2";
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import { useMaterials } from "@/components/registration/catalog";
 import { errorText } from "@/components/registration/errors";
 import { pluralize } from "@/components/registration/format";
 import { InventoryManager } from "@/components/registration/inventory";
@@ -40,12 +41,14 @@ import { formatMoney, inventoryPreview } from "@/shared/registration/domain";
 
 type Material = Doc<"registrationMaterials">;
 type Kind = Material["kind"];
-type PaginationStatus =
-  | "LoadingFirstPage"
-  | "CanLoadMore"
-  | "LoadingMore"
-  | "Exhausted";
+type Filters = {
+  search: string;
+  kind: Kind | "";
+  status: "active" | "archived" | "all";
+};
 type EditorState = { open: boolean; material?: Material };
+
+const DEFAULT_FILTERS: Filters = { search: "", kind: "", status: "active" };
 
 const LOW_STOCK = 5;
 const KIND_LABELS: Record<Kind, string> = {
@@ -60,6 +63,14 @@ const KIND_TONES = {
   link: "neutral",
   keycode: "primary",
 } as const;
+
+function matchesSearchAndKind(material: Material, filters: Filters) {
+  const needle = filters.search.trim().toLowerCase();
+  return (
+    (filters.kind === "" || material.kind === filters.kind) &&
+    `${material.title} ${material.sku ?? ""}`.toLowerCase().includes(needle)
+  );
+}
 
 function materialKindLabel(material: Material) {
   if (material.manualProvider) {
@@ -212,26 +223,197 @@ function MaterialRow({
   );
 }
 
-function MaterialsTable({
-  materials,
-  status,
-  onLoadMore,
-  onNew,
-  onEdit,
-  onRestock,
-  onInventory,
-  inventoryId,
+function MaterialFilters({
+  filters,
+  onChange,
+  statusRef,
 }: {
-  materials: Material[];
-  status: PaginationStatus;
-  onLoadMore: () => void;
+  filters: Filters;
+  onChange: (filters: Filters) => void;
+  statusRef: RefObject<HTMLSelectElement | null>;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3 border-slate-100 border-b p-4 sm:grid-cols-3">
+      <Field
+        className="col-span-2 sm:col-span-1"
+        label={<span className="sr-only">Search materials</span>}
+      >
+        {(props) => (
+          <TextInput
+            {...props}
+            onChange={(e) => onChange({ ...filters, search: e.target.value })}
+            placeholder="Search name or SKU"
+            type="search"
+            value={filters.search}
+          />
+        )}
+      </Field>
+      <Field label={<span className="sr-only">Kind</span>}>
+        {(props) => (
+          <Select
+            {...props}
+            onChange={(e) =>
+              onChange({ ...filters, kind: e.target.value as Filters["kind"] })
+            }
+            value={filters.kind}
+          >
+            <option value="">All kinds</option>
+            <option value="physical">Physical items</option>
+            <option value="pdf">PDFs</option>
+            <option value="link">Shared links</option>
+            <option value="keycode">Keycodes</option>
+          </Select>
+        )}
+      </Field>
+      <Field label={<span className="sr-only">Status</span>}>
+        {(props) => (
+          <Select
+            {...props}
+            onChange={(e) =>
+              onChange({
+                ...filters,
+                status: e.target.value as Filters["status"],
+              })
+            }
+            ref={statusRef}
+            value={filters.status}
+          >
+            <option value="active">Active</option>
+            <option value="archived">Archived</option>
+            <option value="all">All statuses</option>
+          </Select>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+function MaterialsCard({
+  materials,
+  onNew,
+  ...table
+}: {
+  materials: Material[] | undefined;
   onNew: () => void;
   onEdit: (m: Material) => void;
   onRestock: (m: Material) => void;
   onInventory: (m: Material) => void;
   inventoryId: Id<"registrationMaterials"> | undefined;
 }) {
-  if (status === "LoadingFirstPage") {
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const statusRef = useRef<HTMLSelectElement>(null);
+  if (materials?.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-5">
+          <EmptyState
+            action={
+              <Button onClick={onNew} size="sm" type="button">
+                New material
+              </Button>
+            }
+            description="Attach materials to course templates. Digital access is delivered after payment; staff records physical handoffs."
+            title="No materials yet"
+          />
+        </CardContent>
+      </Card>
+    );
+  }
+  const matches = (materials ?? []).filter((m) =>
+    matchesSearchAndKind(m, filters)
+  );
+  const visible = matches.filter(
+    (m) =>
+      filters.status === "all" || m.archived === (filters.status === "archived")
+  );
+  const hiddenArchived =
+    filters.status === "active" ? matches.length - visible.length : 0;
+  const filtered =
+    filters.search.trim() !== "" ||
+    filters.kind !== "" ||
+    filters.status !== "active";
+  const applyFilters = (next: Filters) => {
+    setFilters(next);
+    statusRef.current?.focus();
+  };
+  const empty = materials !== undefined && visible.length === 0;
+  const actions = (
+    <div className="flex flex-wrap gap-2">
+      {hiddenArchived ? (
+        <Button
+          onClick={() => applyFilters({ ...filters, status: "all" })}
+          size="xs"
+          type="button"
+          variant="secondary"
+        >
+          Show archived
+        </Button>
+      ) : null}
+      {filtered ? (
+        <Button
+          onClick={() => applyFilters(DEFAULT_FILTERS)}
+          size="xs"
+          type="button"
+          variant="secondary"
+        >
+          Clear filters
+        </Button>
+      ) : null}
+    </div>
+  );
+  return (
+    <Card>
+      <MaterialFilters
+        filters={filters}
+        onChange={setFilters}
+        statusRef={statusRef}
+      />
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-slate-100 border-b px-4 py-2 text-slate-600 text-sm">
+        <p role="status">
+          {materials
+            ? `${pluralize(visible.length, "material")}${hiddenArchived ? ` · ${hiddenArchived} archived hidden` : ""}`
+            : "Loading materials…"}
+        </p>
+        {empty ? null : actions}
+      </div>
+      <CardContent className="p-0">
+        {empty ? (
+          <div className="p-5">
+            <EmptyState
+              action={actions}
+              description={
+                hiddenArchived
+                  ? "Only archived materials match."
+                  : "Try a different name, kind, or status."
+              }
+              title={filtered ? "No matching materials" : "No active materials"}
+            />
+          </div>
+        ) : (
+          <MaterialsTable
+            {...table}
+            materials={materials ? visible : undefined}
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function MaterialsTable({
+  materials,
+  onEdit,
+  onRestock,
+  onInventory,
+  inventoryId,
+}: {
+  materials: Material[] | undefined;
+  onEdit: (m: Material) => void;
+  onRestock: (m: Material) => void;
+  onInventory: (m: Material) => void;
+  inventoryId: Id<"registrationMaterials"> | undefined;
+}) {
+  if (materials === undefined) {
     return (
       <div className="space-y-2 p-4">
         {["a", "b", "c", "d"].map((k) => (
@@ -240,62 +422,32 @@ function MaterialsTable({
       </div>
     );
   }
-  if (materials.length === 0) {
-    return (
-      <div className="p-5">
-        <EmptyState
-          action={
-            <Button onClick={onNew} size="sm" type="button">
-              New material
-            </Button>
-          }
-          description="Attach materials to course templates. Digital access is delivered after payment; staff records physical handoffs."
-          title="No materials yet"
-        />
-      </div>
-    );
-  }
   return (
-    <>
-      <Table wrapperClassName="rounded-none border-0">
-        <THead>
-          <TR>
-            <TH>Material</TH>
-            <TH>Kind</TH>
-            <TH>Stock</TH>
-            <TH>Status</TH>
-            <TH className="text-right">
-              <span className="sr-only">Actions</span>
-            </TH>
-          </TR>
-        </THead>
-        <TBody>
-          {materials.map((m) => (
-            <MaterialRow
-              inventoryOpen={inventoryId === m._id}
-              key={m._id}
-              material={m}
-              onEdit={() => onEdit(m)}
-              onInventory={() => onInventory(m)}
-              onRestock={() => onRestock(m)}
-            />
-          ))}
-        </TBody>
-      </Table>
-      {status === "CanLoadMore" || status === "LoadingMore" ? (
-        <div className="flex justify-center border-slate-100 border-t px-4 py-3">
-          <Button
-            disabled={status === "LoadingMore"}
-            onClick={onLoadMore}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {status === "LoadingMore" ? "Loading…" : "Load more"}
-          </Button>
-        </div>
-      ) : null}
-    </>
+    <Table wrapperClassName="rounded-none border-0">
+      <THead>
+        <TR>
+          <TH>Material</TH>
+          <TH>Kind</TH>
+          <TH>Stock</TH>
+          <TH>Status</TH>
+          <TH className="text-right">
+            <span className="sr-only">Actions</span>
+          </TH>
+        </TR>
+      </THead>
+      <TBody>
+        {materials.map((m) => (
+          <MaterialRow
+            inventoryOpen={inventoryId === m._id}
+            key={m._id}
+            material={m}
+            onEdit={() => onEdit(m)}
+            onInventory={() => onInventory(m)}
+            onRestock={() => onRestock(m)}
+          />
+        ))}
+      </TBody>
+    </Table>
   );
 }
 
@@ -823,11 +975,7 @@ export function RestockModal({
 
 export function MaterialAdmin() {
   const params = useSearchParams();
-  const materials = usePaginatedQuery(
-    api.registrationOperations.materials,
-    {},
-    { initialNumItems: 20 }
-  );
+  const materials = useMaterials();
   const [editor, setEditor] = useState<EditorState>({ open: false });
   const [restocking, setRestocking] = useState<Material>();
   const [inventoryId, setInventoryId] = useState<Id<"registrationMaterials">>();
@@ -838,9 +986,7 @@ export function MaterialAdmin() {
     }
   }, [params]);
 
-  const inventoryMaterial = materials.results.find(
-    (m) => m._id === inventoryId
-  );
+  const inventoryMaterial = materials?.find((m) => m._id === inventoryId);
 
   return (
     <div className="space-y-6">
@@ -857,24 +1003,16 @@ export function MaterialAdmin() {
         description="PDFs, shared links, and keycode inventories you attach to course templates."
         title="Materials & keycodes"
       />
-      <Card>
-        <CardContent className="p-0">
-          <MaterialsTable
-            inventoryId={inventoryId}
-            materials={materials.results}
-            onEdit={(m) => setEditor({ open: true, material: m })}
-            onInventory={(m) =>
-              setInventoryId((current) =>
-                current === m._id ? undefined : m._id
-              )
-            }
-            onLoadMore={() => materials.loadMore(20)}
-            onNew={() => setEditor({ open: true })}
-            onRestock={setRestocking}
-            status={materials.status}
-          />
-        </CardContent>
-      </Card>
+      <MaterialsCard
+        inventoryId={inventoryId}
+        materials={materials}
+        onEdit={(m) => setEditor({ open: true, material: m })}
+        onInventory={(m) =>
+          setInventoryId((current) => (current === m._id ? undefined : m._id))
+        }
+        onNew={() => setEditor({ open: true })}
+        onRestock={setRestocking}
+      />
       {inventoryMaterial ? (
         <Card id="inventory">
           <CardHeader>

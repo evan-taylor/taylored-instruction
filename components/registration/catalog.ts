@@ -44,6 +44,20 @@ export function useCoupons() {
   return status === "Exhausted" ? results : undefined;
 }
 
+export function useMaterials() {
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.registrationOperations.materials,
+    {},
+    { initialNumItems: 50 }
+  );
+  useEffect(() => {
+    if (status === "CanLoadMore") {
+      loadMore(50);
+    }
+  }, [status, loadMore]);
+  return status === "Exhausted" ? results : undefined;
+}
+
 export function useOrganizations() {
   const {
     results,
