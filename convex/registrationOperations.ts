@@ -43,6 +43,7 @@ import {
   scheduleEmails,
   settle,
   staff,
+  withCurrentLink,
 } from "./registrationHelpers";
 import {
   onlineAccessValidator,
@@ -1976,7 +1977,10 @@ export const seatMaterials = query({
   returns: v.array(doc(schema, "registrationEntitlements")),
   handler: async (ctx, args) => {
     await staff(ctx);
-    return await activeSeatMaterials(ctx, args.seatId);
+    const entitlements = await activeSeatMaterials(ctx, args.seatId);
+    return await Promise.all(
+      entitlements.map((entitlement) => withCurrentLink(ctx, entitlement))
+    );
   },
 });
 export const missingMaterials = query({

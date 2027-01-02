@@ -450,6 +450,33 @@ export async function activeSeatMaterials(
   return pages.flat();
 }
 
+/**
+ * A link material always opens its current URL, so replacing an expired link
+ * reaches everyone who already has it. Keycodes and links pasted by hand
+ * belong to one person and stay as assigned.
+ */
+export async function withCurrentLink(
+  ctx: QueryCtx,
+  entitlement: Doc<"registrationEntitlements">
+) {
+  if (entitlement.kind !== "link") {
+    return entitlement;
+  }
+  const material = await ctx.db.get(entitlement.materialId);
+  return { ...entitlement, url: material?.url ?? entitlement.url };
+}
+
+/** Where a material opens: its stored file, or its link. */
+export async function entitlementUrl(
+  ctx: QueryCtx,
+  entitlement: Doc<"registrationEntitlements">
+) {
+  if (entitlement.storageId) {
+    return await ctx.storage.getUrl(entitlement.storageId);
+  }
+  return (await withCurrentLink(ctx, entitlement)).url ?? null;
+}
+
 /** Older material mail jobs recorded their entitlement only in the dedupe key. */
 export function materialJobEntitlementId(
   ctx: QueryCtx,
