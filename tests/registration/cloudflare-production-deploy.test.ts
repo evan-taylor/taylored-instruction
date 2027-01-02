@@ -6,9 +6,13 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   list: vi.fn(),
   exec: vi.fn(),
+  keep: vi.fn(),
 }));
 
 vi.mock("node:child_process", () => ({ execFileSync: mocks.exec }));
+vi.mock("../../scripts/keep-open-tabs", () => ({
+  keepOpenTabsWorking: mocks.keep,
+}));
 vi.mock("stripe", () => ({
   default: class {
     webhookEndpoints = {
@@ -105,6 +109,15 @@ it("prepares the live backend, then builds and packages the production Worker", 
     CLOUDFLARE_ENV: "production",
     NEXT_PUBLIC_BASE_URL: "https://www.example.com",
   });
+  expect(mocks.keep).toHaveBeenCalledWith(
+    "https://www.example.com",
+    "dist/client"
+  );
+  const [buildOrder, packageOrder] =
+    mocks.exec.mock.invocationCallOrder.slice(-2);
+  const [keepOrder] = mocks.keep.mock.invocationCallOrder;
+  expect(keepOrder).toBeGreaterThan(buildOrder);
+  expect(keepOrder).toBeLessThan(packageOrder);
 });
 
 it("does not reach Stripe or the build with a test key", async () => {

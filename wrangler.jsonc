@@ -14,7 +14,8 @@
     "binding": "ASSETS",
     "html_handling": "none",
     "not_found_handling": "none",
-    "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*"]
+    // worker/index.ts also answers for missing scripts. See docs/cloudflare-workers.md.
+    "run_worker_first": true
   },
   "images": { "binding": "IMAGES" },
   "kv_namespaces": [{ "binding": "VINEXT_KV_CACHE" }],

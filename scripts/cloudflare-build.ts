@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { keepOpenTabsWorking } from "./keep-open-tabs";
 import { prepareRegistrationBackend } from "./registration-backend";
 
 const STRIPE_SECRET = /\b(?:sk|rk|whsec)_\S+/g;
@@ -26,6 +27,7 @@ const env = {
   NEXT_PUBLIC_BASE_URL: origin,
 };
 execFileSync("bun", ["run", "build:workers"], { stdio: "inherit", env });
+await keepOpenTabsWorking(origin, "dist/client");
 // Convex is pushed next, so catch a Worker that cannot be packaged now.
 execFileSync(
   "bunx",

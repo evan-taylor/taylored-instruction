@@ -51,7 +51,12 @@ serve the old page for about a minute.
 `worker/index.ts` is the Worker's entry. It sends `Cache-Control: private,
 no-store` on every response to a signed-in visitor, and on any response that sets
 a session cookie, because those can carry the session token. Images, fonts,
-stylesheets and scripts keep their own caching unless they set that cookie. Vercel
+stylesheets and scripts keep their own caching unless they set that cookie.
+
+It also serves `/_next/static`, so that a missing file is sent with `no-store`.
+Cloudflare's own 404 there carries the files' one-year cache header, and a browser
+would remember that the file is missing. Each of these files therefore counts as a
+Worker request. Vercel
 does not run this file. Do not add a Cloudflare "cache everything" rule.
 
 ## Plan and limits

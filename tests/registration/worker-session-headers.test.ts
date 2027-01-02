@@ -10,6 +10,7 @@ vi.mock("vinext/server/fetch-handler", () => ({
 const WORKER_ENTRY = "worker/index.ts";
 const PRIVATE = "private, no-store";
 const OG_CACHE = "public, max-age=86400, s-maxage=31536000";
+const BUILD_FILE_CACHE = "public, max-age=31536000, immutable";
 const SESSION =
   "theme=dark; __Host-__convexAuthJWT=test; __Host-__convexAuthRefreshToken=test";
 const REFRESHED = "__Host-__convexAuthJWT=new; Path=/; Secure; HttpOnly";
@@ -122,6 +123,50 @@ it("leaves signed-out responses cacheable", async () => {
   );
 
   expect(response.headers.get("Cache-Control")).toBe("public, s-maxage=300");
+});
+
+const sendBuildFile = async (file: Response) => {
+  const assets = { fetch: vi.fn().mockResolvedValue(file) };
+  const { default: worker } = await import("@/worker/index");
+  const response = await worker.fetch(
+    new Request("https://example.test/_next/static/chunks/app.js", {
+      headers: { Cookie: SESSION },
+    }),
+    { ASSETS: assets },
+    {}
+  );
+  return { assets, response };
+};
+
+it("does not let a browser remember that a build file is missing", async () => {
+  const { assets, response } = await sendBuildFile(
+    new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": BUILD_FILE_CACHE },
+    })
+  );
+
+  expect(assets.fetch).toHaveBeenCalledOnce();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(response.status).toBe(404);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+});
+
+it("keeps build files cached for a year", async () => {
+  const { assets, response } = await sendBuildFile(
+    new Response("script", { headers: { "Cache-Control": BUILD_FILE_CACHE } })
+  );
+
+  expect(assets.fetch).toHaveBeenCalledOnce();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(response.headers.get("Cache-Control")).toBe(BUILD_FILE_CACHE);
+  expect(await response.text()).toBe("script");
+});
+
+it("runs the Worker for build files too", () => {
+  expect(readFileSync("wrangler.jsonc", "utf8")).toContain(
+    '"run_worker_first": true'
+  );
 });
 
 it("leaves images cacheable for signed-in visitors", async () => {
