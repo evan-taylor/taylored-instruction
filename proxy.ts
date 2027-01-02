@@ -3,7 +3,11 @@ import {
   createRouteMatcher,
   nextjsMiddlewareRedirect,
 } from "@convex-dev/auth/nextjs/server";
-import { NextResponse } from "next/server";
+import {
+  type NextFetchEvent,
+  type NextRequest,
+  NextResponse,
+} from "next/server";
 import { getBlogPathStatus } from "@/lib/blogPathIndex";
 import {
   LOGIN_PATH,
@@ -14,6 +18,11 @@ import {
 import { AUTH_SESSION_SECONDS } from "@/shared/authSession";
 
 const isLoginPage = createRouteMatcher([LOGIN_PATH]);
+const isAnalyticsProxy = createRouteMatcher([
+  "/ingest",
+  "/ingest/(.*)",
+  "/monitoring",
+]);
 const isDebugRoute = createRouteMatcher(["/debug-auth"]);
 const isProtectedRoute = createRouteMatcher([
   "/my-account(.*)",
@@ -93,7 +102,7 @@ const renderBlogNotFound = async (url: URL, method: string) => {
   });
 };
 
-export default convexAuthNextjsMiddleware(
+const authProxy = convexAuthNextjsMiddleware(
   async (request, { convexAuth }) => {
     const url = new URL(request.url);
 
@@ -151,13 +160,32 @@ export default convexAuthNextjsMiddleware(
   { cookieConfig: { maxAge: AUTH_SESSION_SECONDS } }
 );
 
+// next.config.js forwards these paths to PostHog and Sentry with the headers
+// they arrive with, so the visitor's credentials are removed first. Newer
+// PostHog SDKs send the public project key as Authorization; ours does not.
+const withoutCredentials = (request: NextRequest) => {
+  const headers = new Headers(request.headers);
+  headers.delete("cookie");
+  headers.delete("authorization");
+  return NextResponse.next({ request: { headers } });
+};
+
+const proxy = (request: NextRequest, event: NextFetchEvent) =>
+  isAnalyticsProxy(request)
+    ? withoutCredentials(request)
+    : authProxy(request, event);
+
+export default proxy;
+
 export const config = {
   // The following matcher runs middleware on all routes
-  // except static assets.
+  // except static assets. Proxied PostHog scripts are included, in any letter
+  // case because rewrites ignore case.
   matcher: [
     "/((?!.*\\..*|_next).*)",
     "/",
     "/(api|trpc)(.*)",
     "/blog/((?!sitemap\\.xml$).*)",
+    "/([iI][nN][gG][eE][sS][tT]/.*)",
   ],
 };
